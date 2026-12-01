@@ -141,46 +141,48 @@ function Workspace({
   active: string;
   onActiveChange: (id: string) => void;
 }) {
+  const current = scenarioById(active);
+
   return (
     <Tabs.Root value={active} onValueChange={(next) => onActiveChange(String(next))}>
-      <Tabs.List className="flex flex-wrap rounded-[2px] border border-line bg-surface-panel">
-        {SCENARIOS.map((scenario, index) => {
-          const isActive = active === scenario.id;
-          return (
-            <Tabs.Tab
-              key={scenario.id}
-              value={scenario.id}
-              className={cx(
-                "group relative min-h-[44px] min-w-[7.5rem] flex-1 border-b-2 px-3 py-2.5 text-left font-mono uppercase sm:min-h-[40px]",
-                "text-[10px] tracking-[0.12em] transition-colors sm:px-4 sm:py-3 sm:text-[11px]",
-                "border-r border-line last:border-r-0",
-                isActive
-                  ? "border-b-accent bg-surface-elevated text-ink"
-                  : "border-b-transparent text-ink-faint hover:bg-surface-recessed hover:text-ink-dim",
-              )}
-            >
-              <span className="flex items-center justify-between gap-2">
+      <div className="rounded-[2px] border border-line bg-surface-panel">
+        <Tabs.List className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
+          {SCENARIOS.map((scenario, index) => {
+            const isActive = active === scenario.id;
+            return (
+              <Tabs.Tab
+                key={scenario.id}
+                value={scenario.id}
+                className={cx(
+                  "group relative flex min-h-[44px] items-center justify-between gap-2 border-b-2 bg-surface-panel px-3 py-2.5 text-left font-mono uppercase sm:min-h-[42px]",
+                  "text-[10px] tracking-[0.12em] transition-colors sm:px-4 sm:py-3 sm:text-[11px]",
+                  "focus-visible:z-10",
+                  isActive
+                    ? "border-b-accent bg-surface-elevated text-ink"
+                    : "border-b-transparent text-ink-faint hover:bg-surface-recessed hover:text-ink-dim",
+                )}
+              >
                 <span>{scenario.label}</span>
                 <span
                   aria-hidden="true"
                   className={cx(
-                    "num-tech text-[9px] tracking-[0.14em]",
+                    "num-tech shrink-0 text-[9px] tracking-[0.14em]",
                     isActive ? "text-accent" : "text-ink-muted group-hover:text-ink-faint",
                   )}
                 >
                   {String(index + 1).padStart(2, "0")}
                 </span>
-              </span>
-            </Tabs.Tab>
-          );
-        })}
-      </Tabs.List>
+              </Tabs.Tab>
+            );
+          })}
+        </Tabs.List>
 
-      <div className="mt-2.5 mb-3.5 flex items-baseline gap-2 px-0.5 font-mono text-[11px] leading-relaxed text-ink-dim">
-        <span className="text-accent" aria-hidden="true">
-          ▸
-        </span>
-        <p>{scenarioById(active).summary}</p>
+        <div className="flex items-baseline gap-2 border-t border-line bg-surface-recessed/50 px-3 py-2 font-mono text-[11px] leading-relaxed text-ink-dim sm:px-4">
+          <span className="text-accent" aria-hidden="true">
+            ▸
+          </span>
+          <p>{current.summary}</p>
+        </div>
       </div>
 
       {/**
@@ -190,8 +192,8 @@ function Workspace({
        * stacks two reports down the page. Keying a single panel by the active id
        * guarantees exactly one report is on screen.
        */}
-      <Tabs.Panel key={active} value={active}>
-        <BuildReport engine={engine} scenario={scenarioById(active)} />
+      <Tabs.Panel key={active} value={active} className="mt-4">
+        <BuildReport engine={engine} scenario={current} />
       </Tabs.Panel>
     </Tabs.Root>
   );

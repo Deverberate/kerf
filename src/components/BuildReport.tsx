@@ -6,6 +6,7 @@ import type { Scenario } from "@/core/scenarios";
 import { DataSheet } from "./DataSheet";
 import { Disclosures } from "./Disclosures";
 import { PartsPanel } from "./PartsPanel";
+import { Panel } from "./ui";
 import { VerdictSection } from "./VerdictSection";
 import { WhyReceipt } from "./WhyReceipt";
 
@@ -43,16 +44,18 @@ export function BuildReport({ engine, scenario }: { engine: RigFitEngine; scenar
   const { evaluation } = result;
 
   return (
-    <div className="grid gap-px overflow-hidden rounded-[2px] border border-line bg-line lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="min-w-0 bg-surface-panel">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <Panel className="min-w-0 overflow-hidden">
         <VerdictSection evaluation={evaluation} />
         <WhyReceipt evaluation={evaluation} />
         <Disclosures evaluation={evaluation} dataIssues={engine.dataIssues} />
-      </div>
+      </Panel>
 
-      <aside className="min-w-0 bg-surface-panel">
-        <PartsPanel evaluation={evaluation} />
-        <DataSheet evaluation={evaluation} catalog={catalog} />
+      <aside className="min-w-0 lg:sticky lg:top-4">
+        <Panel className="overflow-hidden">
+          <PartsPanel evaluation={evaluation} />
+          <DataSheet evaluation={evaluation} catalog={catalog} />
+        </Panel>
       </aside>
     </div>
   );

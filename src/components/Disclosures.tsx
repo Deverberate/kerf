@@ -3,7 +3,7 @@ import type { DataIssue } from "@/core/engine";
 import { cx } from "@/lib/cx";
 import { SLOT_LABEL } from "@/core/catalog";
 
-import { SectionHead, ToneDot } from "./ui";
+import { SectionHead, StatusIcon, ToneDot } from "./ui";
 
 /**
  * Everything the engine wants the user to know before trusting the verdict:
@@ -58,14 +58,14 @@ export function Disclosures({
       <SectionHead
         index="03"
         title="Disclosures"
-        aside={<span className="label-drafting text-ink-faint">{rows.length}</span>}
+        aside={<span className="label-drafting num-tech text-ink-faint">{rows.length}</span>}
       />
 
       <ul className="divide-y divide-line">
         {rows.map((row, index) => (
-          <li key={`${row.label}-${index}`} className="flex gap-2.5 px-4 py-2.5 sm:px-6">
-            <span className="pt-[6px]">
-              <ToneDot tone={row.tone} />
+          <li key={`${row.label}-${index}`} className="flex items-start gap-2.5 px-4 py-2.5 sm:px-6">
+            <span className={cx("pt-[4px]", row.tone === "fail" && "text-fail", row.tone === "warn" && "text-warn")}>
+              {row.tone === "neutral" ? <ToneDot tone="neutral" /> : <StatusIcon tone={row.tone} className="size-3" />}
             </span>
             <p className="text-[13px] leading-relaxed text-ink-dim">
               <span

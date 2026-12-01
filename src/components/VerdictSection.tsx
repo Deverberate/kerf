@@ -26,6 +26,14 @@ export function VerdictSection({ evaluation }: { evaluation: BuildEvaluation }) 
 
   const overshoot = drawable ? drawable.delta > 0 : false;
 
+  const counts = {
+    fail: evaluation.rules.filter((r) => r.outcome === "INCOMPATIBLE").length,
+    unknown: evaluation.rules.filter((r) => r.outcome === "INSUFFICIENT_DATA").length,
+    warn: evaluation.rules.filter((r) => r.outcome === "COMPATIBLE_WITH_DISCLAIMERS").length,
+    pass: evaluation.rules.filter((r) => r.outcome === "COMPATIBLE").length,
+  };
+  const emptyCount = evaluation.missing_slots.length;
+
   return (
     <div className={cx("border-l-2 px-4 py-5 sm:px-6 sm:py-6", presentation.rule)}>
       <div className="flex flex-wrap items-center gap-3">
@@ -55,6 +63,34 @@ export function VerdictSection({ evaluation }: { evaluation: BuildEvaluation }) 
         {presentation.headline}
       </p>
 
+      <div className="num-tech mt-3.5 flex flex-wrap items-center gap-2">
+        {counts.fail > 0 ? (
+          <Chip tone="fail" showIcon>
+            {counts.fail} {counts.fail === 1 ? "failure" : "failures"}
+          </Chip>
+        ) : null}
+        {counts.unknown > 0 ? (
+          <Chip tone="unknown" showIcon>
+            {counts.unknown} unknown
+          </Chip>
+        ) : null}
+        {counts.warn > 0 ? (
+          <Chip tone="warn" showIcon>
+            {counts.warn} {counts.warn === 1 ? "disclaimer" : "disclaimers"}
+          </Chip>
+        ) : null}
+        {counts.pass > 0 ? (
+          <Chip tone="pass" showIcon>
+            {counts.pass} passed
+          </Chip>
+        ) : null}
+        {emptyCount > 0 ? (
+          <Chip tone="neutral">
+            {emptyCount} {emptyCount === 1 ? "slot empty" : "slots empty"}
+          </Chip>
+        ) : null}
+      </div>
+
       {primaryRule ? (
         <InsetFrame className="mt-5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line px-3.5 py-2">
@@ -62,19 +98,21 @@ export function VerdictSection({ evaluation }: { evaluation: BuildEvaluation }) 
             <span className="label-drafting text-ink-faint">{primaryRule.reason_code}</span>
           </div>
 
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 px-3.5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-3.5 py-3.5">
             {primaryEvidence ? (
               <>
-                <span className="num-tech text-2xl font-medium text-ink sm:text-[28px]">
-                  {formatQuantity(primaryEvidence.unit, primaryEvidence.actual)}
-                </span>
-                <span className="font-mono text-sm text-ink-faint">vs</span>
-                <span className="num-tech text-base text-ink-dim">
-                  {formatQuantity(primaryEvidence.unit, primaryEvidence.limit)} limit
-                </span>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="num-tech text-2xl font-medium text-ink sm:text-[28px]">
+                    {formatQuantity(primaryEvidence.unit, primaryEvidence.actual)}
+                  </span>
+                  <span className="font-mono text-sm text-ink-faint">vs</span>
+                  <span className="num-tech text-base text-ink-dim">
+                    {formatQuantity(primaryEvidence.unit, primaryEvidence.limit)} limit
+                  </span>
+                </div>
                 <span
                   className={cx(
-                    "num-tech ml-auto rounded-[2px] border px-2.5 py-1 text-sm font-medium",
+                    "num-tech rounded-[2px] border px-2.5 py-1 text-sm font-medium",
                     overshoot
                       ? "border-fail-border bg-fail-surface text-fail"
                       : "border-line-strong bg-surface-elevated text-ink-dim",

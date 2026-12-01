@@ -5,7 +5,7 @@ import type { Verdict } from "@/core/generated/Verdict";
 import { cx } from "@/lib/cx";
 import { formatDelta, formatQuantity } from "@/lib/format";
 
-import { Chip, SectionHead, VERDICT_TONE, ruleTitle } from "./ui";
+import { Chip, SectionHead, ToneDot, VERDICT_TONE, ruleTitle, type Tone } from "./ui";
 
 const RANK: Record<Verdict, number> = {
   COMPATIBLE: 0,
@@ -18,6 +18,12 @@ const SEVERITY_LABEL: Record<Severity, string> = {
   blocker: "blocker",
   warning: "warning",
   info: "note",
+};
+
+const SEVERITY_TONE: Record<Severity, Tone> = {
+  blocker: "fail",
+  warning: "warn",
+  info: "neutral",
 };
 
 /** Worst first, then by the size of the difference. Ordering only. */
@@ -39,8 +45,8 @@ export function WhyReceipt({ evaluation }: { evaluation: BuildEvaluation }) {
         index="02"
         title="Why"
         aside={
-          <span className="label-drafting text-ink-faint">
-            {findings} {findings === 1 ? "finding" : "findings"}
+          <span className="label-drafting num-tech text-ink-faint">
+            {ordered.length} rules · {findings} {findings === 1 ? "finding" : "findings"}
           </span>
         }
       />
@@ -59,21 +65,23 @@ export function WhyReceipt({ evaluation }: { evaluation: BuildEvaluation }) {
                 rule.outcome === "INSUFFICIENT_DATA" && "bg-unknown-surface/50",
               )}
             >
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
-                <span className="num-tech text-[11px] text-ink-faint">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <span className="text-sm font-medium text-ink">{ruleTitle(rule.rule_id)}</span>
-                <Chip tone={VERDICT_TONE[rule.outcome]} showIcon>
-                  {rule.outcome.replace(/_/g, " ")}
-                </Chip>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                  <span className="num-tech text-[11px] text-ink-faint">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className="text-sm font-medium text-ink">{ruleTitle(rule.rule_id)}</span>
+                  <Chip tone={VERDICT_TONE[rule.outcome]} showIcon>
+                    {rule.outcome.replace(/_/g, " ")}
+                  </Chip>
+                </div>
 
                 {evidence ? (
-                  <span className="num-tech ml-auto text-[11px] text-ink-faint">
+                  <span className="num-tech text-[11px] text-ink-faint">
                     {formatQuantity(evidence.unit, evidence.actual)}
                     <span className="mx-1.5 text-line-strong">/</span>
                     {formatQuantity(evidence.unit, evidence.limit)}
-                    <span className={cx("ml-2", wrong ? "text-fail" : "text-ink-dim")}>
+                    <span className={cx("ml-2 font-medium", wrong ? "text-fail" : "text-ink-dim")}>
                       {formatDelta(evidence.unit, evidence.delta)}
                     </span>
                   </span>
@@ -81,21 +89,15 @@ export function WhyReceipt({ evaluation }: { evaluation: BuildEvaluation }) {
               </div>
 
               {rule.findings.length > 0 ? (
-                <ul className="mt-2 space-y-1.5">
+                <ul className="mt-2.5 space-y-1.5">
                   {rule.findings.map((finding, findingIndex) => (
                     <li
                       key={`${rule.rule_id}-${findingIndex}`}
                       className="flex gap-2.5 text-[13px] leading-relaxed"
                     >
-                      <span
-                        className={cx(
-                          "mt-[7px] size-1 shrink-0",
-                          finding.severity === "blocker" && "bg-fail",
-                          finding.severity === "warning" && "bg-warn",
-                          finding.severity === "info" && "bg-line-strong",
-                        )}
-                        aria-hidden="true"
-                      />
+                      <span className="pt-[7px]">
+                        <ToneDot tone={SEVERITY_TONE[finding.severity]} />
+                      </span>
                       <span>
                         <span className="mr-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-faint">
                           {SEVERITY_LABEL[finding.severity]}
