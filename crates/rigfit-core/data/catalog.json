@@ -101,6 +101,19 @@
       "expansion_slots": "3",
       "layout": "sandwich"
     },
+    "facts": {
+      "riser_included": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/q58",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "Lian Li Q58 page states an included PCIe 3.0 or PCIe 4.0 riser cable for vertically mounted GPU (Q58X3/Q58W3 vs Q58X4/Q58W4)."
+        }
+      }
+    },
     "ports": [
       { "id": "q58-hub-fan", "kind": "fan_header", "capacity": 3 },
       { "id": "q58-hub-argb", "kind": "argb_header", "capacity": 3 }
@@ -244,10 +257,34 @@
       "riser_pcie_gen": "3.0",
       "layout": "classic-itx"
     },
+    "facts": {
+      "riser_included": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "Accessories table states '1x PCIe 3.0 x16 riser cable'."
+        }
+      },
+      "riser_bios_gen3_required": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "NR200P-specific Cooler Master note instructs selecting PCI-E 3.0 in BIOS before installation with PCI-E 4.0 motherboards; never generalized to aftermarket risers."
+        }
+      }
+    },
     "ports": [],
     "notes": [
       "Original MasterBox NR200P (MCB-NR200P-KGNN-S00 / WGNN-S00), strictly distinct from NR200P V2 and V3.",
-      "Includes 1x PCIe 3.0 x16 riser cable in the box (queued for typed BoolFact riser_included in M4.1b).",
+      "Includes 1x PCIe 3.0 x16 riser cable in the box (typed BoolFact riser_included = true).",
       "Cooler Master Note: If using the included PCIe 3.0 riser with a PCIe 4.0 motherboard, select PCI-E 3.0 in BIOS before installation."
     ]
   },
@@ -352,6 +389,19 @@
       "psu_support": "sfx,sfx-l",
       "expansion_slots": "3",
       "layout": "sandwich"
+    },
+    "facts": {
+      "riser_included": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/a4h2o",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "Lian Li A4-H2O product page confirms vertical GPU PCIe riser cable included in the box."
+        }
+      }
     },
     "ports": [],
     "notes": [
@@ -460,6 +510,19 @@
       "psu_support": "atx",
       "expansion_slots": "6+1",
       "layout": "dual-chamber"
+    },
+    "facts": {
+      "riser_included": {
+        "value": false,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/o11-vision/",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "Lian Li O11 Vision lists vertical GPU mounting as an optional accessory (VG4-5-V4X / VG4-5-V4W); no riser cable is included out of the box."
+        }
+      }
     },
     "ports": [
       { "id": "o11-fan-mounts", "kind": "fan_header", "capacity": 8 }
@@ -619,6 +682,19 @@
       "form_factor": "mini-itx",
       "pcie_x16_gen": "5.0"
     },
+    "facts": {
+      "supports_pcie_link_downgrade": {
+        "value": null,
+        "provenance": {
+          "source_url": null,
+          "source_kind": "authored_estimate",
+          "confidence": "unknown",
+          "verification": "unverified",
+          "last_checked": "2026-12-02",
+          "note": "Not yet verified against ASUS ROG Strix B650E-I BIOS manual PDF; PCIe x16 link-speed downgrade setting must not be assumed."
+        }
+      }
+    },
     "ports": [
       { "id": "b650ei-fan", "kind": "fan_header", "capacity": 3 },
       { "id": "b650ei-argb", "kind": "argb_header", "capacity": 1 },
@@ -658,6 +734,19 @@
       "socket": "am5",
       "form_factor": "atx",
       "pcie_x16_gen": "4.0"
+    },
+    "facts": {
+      "supports_pcie_link_downgrade": {
+        "value": null,
+        "provenance": {
+          "source_url": null,
+          "source_kind": "authored_estimate",
+          "confidence": "unknown",
+          "verification": "unverified",
+          "last_checked": "2026-12-02",
+          "note": "Not yet verified against MSI MAG B650 Tomahawk WiFi BIOS manual PDF; PCIe x16 link-speed downgrade setting must not be assumed."
+        }
+      }
     },
     "ports": [
       { "id": "tomahawk-fan", "kind": "fan_header", "capacity": 8 },

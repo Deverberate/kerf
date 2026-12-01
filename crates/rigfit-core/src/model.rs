@@ -208,7 +208,7 @@ impl VerificationStatus {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Provenance {
     /// Required and https for manufacturer/verified values. `None` only for
     /// values this project authored itself, such as indicative prices.
@@ -321,6 +321,39 @@ impl Spec {
     }
 }
 
+/// A boolean catalog fact paired with provenance.
+///
+/// Always encoded as JSON `true` / `false` / `null` (never strings). `None`
+/// indicates an admitted unknown or not-yet-verified fact — never `false`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoolFact {
+    #[serde(default)]
+    pub value: Option<bool>,
+    pub provenance: Provenance,
+}
+
+impl BoolFact {
+    pub fn known(value: bool, provenance: Provenance) -> Self {
+        BoolFact {
+            value: Some(value),
+            provenance,
+        }
+    }
+
+    pub fn unknown(provenance: Provenance) -> Self {
+        BoolFact {
+            value: None,
+            provenance,
+        }
+    }
+
+    pub fn is_verified(&self) -> bool {
+        self.value.is_some()
+            && !self.provenance.confidence.is_weak()
+            && self.provenance.verification != VerificationStatus::Unverified
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Connections
 // ---------------------------------------------------------------------------
@@ -388,9 +421,13 @@ pub struct Component {
     #[serde(default)]
     pub specs: BTreeMap<String, Vec<Spec>>,
     /// Categorical facts (socket, form factor, support lists). Kept separate
-    /// from numeric specs so rules cannot accidentally compare them.
+    /// from numeric specs and boolean facts so rules cannot confuse them.
     #[serde(default)]
     pub attrs: BTreeMap<String, String>,
+    /// Typed boolean facts with provenance (e.g. `riser_included`,
+    /// `supports_pcie_link_downgrade`). Never stored as string booleans.
+    #[serde(default)]
+    pub facts: BTreeMap<String, BoolFact>,
     #[serde(default)]
     pub ports: Vec<Port>,
     #[serde(default)]
@@ -441,6 +478,25 @@ impl Component {
 
     pub fn attr(&self, key: &str) -> Option<&str> {
         self.attrs.get(key).map(|s| s.as_str())
+    }
+
+    pub fn fact(&self, key: &str) -> Option<&BoolFact> {
+        self.facts.get(key)
+    }
+
+    pub fn bool_fact(&self, key: &str) -> Option<bool> {
+        let fact = self.facts.get(key)?;
+        if fact.provenance.confidence == Confidence::Unknown {
+            return None;
+        }
+        fact.value
+    }
+
+    pub fn is_fact_unknown(&self, key: &str) -> bool {
+        self.facts
+            .get(key)
+            .map(|f| f.value.is_none())
+            .unwrap_or(false)
     }
 
     /// Parses a comma separated support list, e.g. "am5,am4,lga1700".
@@ -494,10 +550,51 @@ impl Component {
 }
 
 // ---------------------------------------------------------------------------
-// Build state
+// Build state & configuration
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum GpuOrientation {
+    #[default]
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum PanelMode {
+    #[default]
+    Steel,
+    TemperedGlass,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+#[serde(rename_all = "snake_case")]
+pub enum BiosPcieLinkSpeed {
+    Auto,
+    Gen3,
+    Gen4,
+    Gen5,
+    #[default]
+    Unknown,
+}
+
+impl BiosPcieLinkSpeed {
+    pub fn is_unknown(&self) -> bool {
+        matches!(self, BiosPcieLinkSpeed::Unknown)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct BuildState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub case: Option<String>,
@@ -513,6 +610,18 @@ pub struct BuildState {
     pub gpu: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub psu: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gpu_orientation: Option<GpuOrientation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel_mode: Option<PanelMode>,
+    /// User's active riser installation state. `None` means unknown/unconfirmed,
+    /// never `false`. Distinct from catalog `riser_included`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uses_riser: Option<bool>,
+    /// BIOS PCIe link-speed setting. Single canonical `Unknown` state when missing
+    /// or explicitly `"unknown"`. Distinct from confirmed `Auto`.
+    #[serde(default, skip_serializing_if = "BiosPcieLinkSpeed::is_unknown")]
+    pub bios_pcie_link_speed: BiosPcieLinkSpeed,
 }
 
 impl BuildState {
@@ -543,6 +652,39 @@ impl BuildState {
     pub fn with(mut self, category: Category, id: &str) -> Self {
         self.set(category, Some(id.to_string()));
         self
+    }
+
+    pub fn with_gpu_orientation(mut self, orientation: GpuOrientation) -> Self {
+        self.gpu_orientation = Some(orientation);
+        self
+    }
+
+    pub fn with_panel_mode(mut self, mode: PanelMode) -> Self {
+        self.panel_mode = Some(mode);
+        self
+    }
+
+    /// Sets the user's active riser installation configuration (`None` means unknown).
+    pub fn with_uses_riser(mut self, uses_riser: Option<bool>) -> Self {
+        self.uses_riser = uses_riser;
+        self
+    }
+
+    pub fn with_bios_pcie_link_speed(mut self, speed: BiosPcieLinkSpeed) -> Self {
+        self.bios_pcie_link_speed = speed;
+        self
+    }
+
+    pub fn effective_gpu_orientation(&self) -> GpuOrientation {
+        self.gpu_orientation.unwrap_or_default()
+    }
+
+    pub fn effective_panel_mode(&self) -> PanelMode {
+        self.panel_mode.unwrap_or_default()
+    }
+
+    pub fn effective_bios_pcie_link_speed(&self) -> BiosPcieLinkSpeed {
+        self.bios_pcie_link_speed
     }
 
     pub fn selected_count(&self) -> usize {

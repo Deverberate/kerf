@@ -24,9 +24,13 @@ pub mod power;
 pub mod recommend;
 pub mod rules;
 
-pub use catalog::{Catalog, CATALOG_JSON, SCHEMA_VERSION};
+pub use catalog::{
+    Catalog, CATALOG_JSON, CATALOG_SCHEMA_VERSION, ENGINE_PROTOCOL_VERSION, SCHEMA_VERSION,
+};
 pub use evaluate::{evaluate, BuildEvaluation};
-pub use model::{BuildState, Category, Verdict};
+pub use model::{
+    BiosPcieLinkSpeed, BoolFact, BuildState, Category, GpuOrientation, PanelMode, Verdict,
+};
 
 /// Evaluates a JSON build payload and returns a JSON evaluation.
 ///

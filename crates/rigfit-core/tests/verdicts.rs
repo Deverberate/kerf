@@ -11,10 +11,10 @@
 use rigfit_core::demo::DemoKind;
 use rigfit_core::evaluate::evaluate;
 use rigfit_core::model::{
-    BuildState, Category, Confidence, Provenance, SourceKind, Spec, Unit, VerificationStatus,
-    Verdict,
+    BiosPcieLinkSpeed, BoolFact, BuildState, Category, Confidence, GpuOrientation, PanelMode,
+    Provenance, SourceKind, Spec, Unit, VerificationStatus, Verdict,
 };
-use rigfit_core::Catalog;
+use rigfit_core::{Catalog, CATALOG_SCHEMA_VERSION, ENGINE_PROTOCOL_VERSION};
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -568,4 +568,224 @@ fn catalog_matches_the_audited_manifest() {
             "{id}: {key} must remain explicitly unknown"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// M4.1b model, typed BoolFact & versioning tests
+// ---------------------------------------------------------------------------
+
+#[test]
+fn typed_bool_fact_preserves_values_and_provenance_across_roundtrip() {
+    let verified_true = BoolFact::known(
+        true,
+        Provenance::manufacturer("https://example.com/spec", "2026-12-02"),
+    );
+    let verified_false = BoolFact::known(
+        false,
+        Provenance::manufacturer("https://example.com/spec", "2026-12-02")
+            .with_verification(VerificationStatus::CrossChecked),
+    );
+    let unpublished_checked = BoolFact::unknown(Provenance {
+        source_url: Some("https://example.com/manual".to_string()),
+        source_kind: SourceKind::DatasheetPdf,
+        confidence: Confidence::Unknown,
+        verification: VerificationStatus::SourceAccessed,
+        last_checked: "2026-12-02".to_string(),
+        note: Some("Checked official datasheet; capability omitted by OEM.".to_string()),
+    });
+    let not_yet_verified = BoolFact::unknown(Provenance::unknown(
+        "Not yet verified against BIOS manual PDF.",
+        "2026-12-02",
+    ));
+
+    let payload = serde_json::to_string(&vec![
+        &verified_true,
+        &verified_false,
+        &unpublished_checked,
+        &not_yet_verified,
+    ])
+    .expect("serialize BoolFact");
+
+    // Booleans must be native JSON booleans/null, never strings.
+    let raw: serde_json::Value = serde_json::from_str(&payload).unwrap();
+    assert_eq!(raw[0]["value"], serde_json::Value::Bool(true));
+    assert_eq!(raw[1]["value"], serde_json::Value::Bool(false));
+    assert_eq!(raw[2]["value"], serde_json::Value::Null);
+    assert_eq!(raw[3]["value"], serde_json::Value::Null);
+
+    let decoded: Vec<BoolFact> = serde_json::from_str(&payload).expect("deserialize BoolFact");
+    assert_eq!(decoded[0], verified_true);
+    assert_eq!(decoded[1], verified_false);
+    assert_eq!(decoded[2], unpublished_checked);
+    assert_eq!(decoded[3], not_yet_verified);
+
+    assert!(decoded[0].is_verified());
+    assert!(decoded[1].is_verified());
+    assert!(!decoded[2].is_verified());
+    assert!(!decoded[3].is_verified());
+    assert_eq!(
+        decoded[2].provenance.verification,
+        VerificationStatus::SourceAccessed
+    );
+    assert_eq!(
+        decoded[3].provenance.verification,
+        VerificationStatus::Unverified
+    );
+}
+
+#[test]
+fn embedded_catalog_separates_riser_inclusion_and_preserves_unverified_mb_downgrade() {
+    let catalog = Catalog::embedded();
+
+    let nr200p = catalog.get("case-cm-nr200p").expect("nr200p present");
+    assert_eq!(nr200p.bool_fact("riser_included"), Some(true));
+    assert_eq!(nr200p.bool_fact("riser_bios_gen3_required"), Some(true));
+
+    let o11 = catalog.get("case-lian-li-o11-vision").expect("o11 present");
+    assert_eq!(o11.bool_fact("riser_included"), Some(false));
+    assert_eq!(o11.fact("riser_bios_gen3_required"), None);
+
+    for mb_id in ["mb-asus-rog-strix-b650e-i", "mb-msi-mag-b650-tomahawk"] {
+        let mb = catalog.get(mb_id).unwrap();
+        let downgrade = mb
+            .fact("supports_pcie_link_downgrade")
+            .expect("motherboard declares downgrade fact");
+        assert!(mb.is_fact_unknown("supports_pcie_link_downgrade"));
+        assert_eq!(mb.bool_fact("supports_pcie_link_downgrade"), None);
+        assert_eq!(downgrade.provenance.confidence, Confidence::Unknown);
+        assert_eq!(
+            downgrade.provenance.verification,
+            VerificationStatus::Unverified
+        );
+    }
+}
+
+#[test]
+fn build_state_config_enums_and_optional_uses_riser_roundtrip() {
+    // Legacy minimal JSON keeps optional config fields unset; missing uses_riser stays None,
+    // and missing bios_pcie_link_speed collapses to the single canonical Unknown state.
+    let legacy: BuildState =
+        serde_json::from_str(r#"{"case":"case-cm-nr200p","gpu":"gpu-msi-rtx-4090-suprim-x"}"#)
+            .unwrap();
+    let explicit_unknown: BuildState = serde_json::from_str(
+        r#"{"case":"case-cm-nr200p","gpu":"gpu-msi-rtx-4090-suprim-x","bios_pcie_link_speed":"unknown"}"#,
+    )
+    .unwrap();
+    assert_eq!(legacy, explicit_unknown);
+    assert_eq!(legacy.gpu_orientation, None);
+    assert_eq!(legacy.panel_mode, None);
+    assert_eq!(legacy.uses_riser, None);
+    assert_eq!(legacy.bios_pcie_link_speed, BiosPcieLinkSpeed::Unknown);
+    assert_eq!(legacy.effective_gpu_orientation(), GpuOrientation::Horizontal);
+    assert_eq!(legacy.effective_panel_mode(), PanelMode::Steel);
+
+    // Every BiosPcieLinkSpeed variant serializes and roundtrips distinctly.
+    for (variant, expected_json) in [
+        (BiosPcieLinkSpeed::Auto, "auto"),
+        (BiosPcieLinkSpeed::Gen3, "gen3"),
+        (BiosPcieLinkSpeed::Gen4, "gen4"),
+        (BiosPcieLinkSpeed::Gen5, "gen5"),
+    ] {
+        let state = BuildState::default().with_bios_pcie_link_speed(variant);
+        let serialized: serde_json::Value =
+            serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+        assert_eq!(serialized["bios_pcie_link_speed"], expected_json);
+        let roundtripped: BuildState =
+            serde_json::from_value(serialized).expect("roundtrip link speed");
+        assert_eq!(roundtripped.bios_pcie_link_speed, variant);
+    }
+
+    let configured = BuildState::default()
+        .with(Category::Case, "case-cm-nr200p")
+        .with(Category::Gpu, "gpu-msi-rtx-4090-suprim-x")
+        .with_gpu_orientation(GpuOrientation::Vertical)
+        .with_panel_mode(PanelMode::TemperedGlass)
+        .with_uses_riser(Some(false))
+        .with_bios_pcie_link_speed(BiosPcieLinkSpeed::Gen3);
+
+    let json = serde_json::to_string(&configured).unwrap();
+    let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(value["gpu_orientation"], "vertical");
+    assert_eq!(value["panel_mode"], "tempered_glass");
+    assert_eq!(value["uses_riser"], false);
+    assert_eq!(value["bios_pcie_link_speed"], "gen3");
+
+    let parsed: BuildState = serde_json::from_str(&json).unwrap();
+    assert_eq!(parsed, configured);
+    assert_eq!(parsed.uses_riser, Some(false));
+}
+
+#[test]
+fn catalog_validation_rejects_string_booleans_and_bad_bool_facts() {
+    let mut case_part = Catalog::embedded()
+        .get("case-cm-nr200p")
+        .unwrap()
+        .clone();
+    case_part
+        .attrs
+        .insert("legacy_flag".to_string(), "true".to_string());
+    case_part.facts.insert(
+        "bad_unknown".to_string(),
+        BoolFact {
+            value: Some(true),
+            provenance: Provenance::unknown("Should fail", "2026-12-02"),
+        },
+    );
+
+    let issues = Catalog::from_slice(vec![case_part]).validate();
+    assert!(issues
+        .iter()
+        .any(|i| i.message.contains("encodes a boolean string")));
+    assert!(issues
+        .iter()
+        .any(|i| i.message.contains("unknown boolean fact must not carry true/false")));
+}
+
+#[test]
+fn catalog_schema_versions_and_migration_are_independent_of_engine_protocol() {
+    assert_ne!(CATALOG_SCHEMA_VERSION, ENGINE_PROTOCOL_VERSION);
+    assert_eq!(CATALOG_SCHEMA_VERSION, 2);
+    assert_eq!(ENGINE_PROTOCOL_VERSION, 3);
+
+    // Embedded array format migrates cleanly with source version 1, while v2 envelope reports 2.
+    let embedded = Catalog::embedded();
+    assert_eq!(embedded.schema_version(), 1);
+    assert!(embedded.validate().is_empty());
+
+    let envelope = format!(
+        r#"{{"catalog_schema_version": {CATALOG_SCHEMA_VERSION}, "components": {}}}"#,
+        rigfit_core::CATALOG_JSON
+    );
+    let parsed_v2 = Catalog::from_json(&envelope).expect("v2 envelope parses");
+    assert_eq!(parsed_v2.schema_version(), CATALOG_SCHEMA_VERSION);
+    assert!(parsed_v2.validate().is_empty());
+
+    // Unsupported future schema version is rejected cleanly.
+    let future = r#"{"catalog_schema_version": 99, "components": []}"#;
+    let err = Catalog::from_json(future).expect_err("future catalog schema must fail");
+    assert!(err.contains("unsupported catalog schema version"));
+
+    // Legacy v1 bare component missing BoolFact facts must fail validation rather than fabricating true/false.
+    let v1_missing_facts = r#"[{
+      "id": "mb-minimal",
+      "category": "motherboard",
+      "brand": "Test",
+      "model": "Test Board",
+      "provenance": {
+        "source_url": "https://example.com/board",
+        "source_kind": "manufacturer_page",
+        "confidence": "manufacturer",
+        "verification": "source_accessed",
+        "last_checked": "2026-12-02"
+      },
+      "specs": {},
+      "attrs": { "socket": "am5", "form_factor": "mini-itx" },
+      "ports": [],
+      "notes": []
+    }]"#;
+    let migrated = Catalog::from_json(v1_missing_facts).expect("legacy array parses");
+    let validation = migrated.validate();
+    assert!(validation
+        .iter()
+        .any(|i| i.message.contains("supports_pcie_link_downgrade")));
 }

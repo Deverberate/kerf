@@ -10,19 +10,31 @@
 //! unverified; an approximation or an admitted unknown needs a written
 //! explanation; and an unknown figure may not carry a number.
 
-use crate::model::{Category, Component, Confidence, Provenance, Spec, Unit, VerificationStatus};
+use crate::model::{
+    BoolFact, Category, Component, Confidence, Provenance, Spec, Unit, VerificationStatus,
+};
+use serde::Deserialize;
 use std::collections::HashMap;
 
 /// The embedded hardware catalog. One JSON file, one source of truth.
 pub const CATALOG_JSON: &str = include_str!("../data/catalog.json");
 
-/// Bumped whenever the payload shape changes. The TS client asserts on it.
-pub const SCHEMA_VERSION: u32 = 3;
+/// Version of the hardware catalog JSON schema (`specs`, `facts: BoolFact`, `attrs`, `ports`).
+/// Strictly independent of `ENGINE_PROTOCOL_VERSION`.
+pub const CATALOG_SCHEMA_VERSION: u32 = 2;
+
+/// Version of the WASM <-> TypeScript runtime evaluation protocol payload.
+/// Strictly independent of `CATALOG_SCHEMA_VERSION`. (Remains v3 in M4.1b until M4.1d.)
+pub const ENGINE_PROTOCOL_VERSION: u32 = 3;
+
+/// Backwards-compatible alias pointing to `ENGINE_PROTOCOL_VERSION` for existing callers.
+pub const SCHEMA_VERSION: u32 = ENGINE_PROTOCOL_VERSION;
 
 #[derive(Debug, Clone)]
 pub struct Catalog {
     components: Vec<Component>,
     index: HashMap<String, usize>,
+    source_schema_version: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -140,10 +152,56 @@ fn check_spec(id: &str, key: &str, spec: &Spec, issues: &mut Vec<ValidationIssue
     }
 }
 
+/// A single boolean fact: provenance and value/confidence agreement.
+fn check_bool_fact(id: &str, key: &str, fact: &BoolFact, issues: &mut Vec<ValidationIssue>) {
+    check_provenance(id, key, &fact.provenance, issues);
+
+    match (fact.value, fact.provenance.confidence) {
+        (None, Confidence::Unknown) => {}
+        (None, other) => issues.push(ValidationIssue::new(
+            id,
+            format!(
+                "{key}: confidence '{}' must carry a boolean value, or be declared unknown",
+                other.label()
+            ),
+        )),
+        (Some(_), Confidence::Unknown) => issues.push(ValidationIssue::new(
+            id,
+            format!("{key}: an unknown boolean fact must not carry true/false"),
+        )),
+        (Some(_), _) => {}
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum CatalogInput {
+    Envelope {
+        catalog_schema_version: u32,
+        components: Vec<Component>,
+    },
+    LegacyArray(Vec<Component>),
+}
+
 impl Catalog {
     pub fn from_json(json: &str) -> Result<Catalog, String> {
-        let components: Vec<Component> =
+        let parsed: CatalogInput =
             serde_json::from_str(json).map_err(|e| format!("catalog parse error: {e}"))?;
+
+        let (source_schema_version, components) = match parsed {
+            CatalogInput::Envelope {
+                catalog_schema_version,
+                components,
+            } => {
+                if catalog_schema_version == 0 || catalog_schema_version > CATALOG_SCHEMA_VERSION {
+                    return Err(format!(
+                        "unsupported catalog schema version {catalog_schema_version} (max supported {CATALOG_SCHEMA_VERSION})"
+                    ));
+                }
+                (catalog_schema_version, components)
+            }
+            CatalogInput::LegacyArray(components) => (1, components),
+        };
 
         let mut index = HashMap::new();
         for (i, c) in components.iter().enumerate() {
@@ -152,7 +210,15 @@ impl Catalog {
             }
         }
 
-        Ok(Catalog { components, index })
+        Ok(Catalog {
+            components,
+            index,
+            source_schema_version,
+        })
+    }
+
+    pub fn schema_version(&self) -> u32 {
+        self.source_schema_version
     }
 
     /// Loads the embedded catalog. Panics only if the build itself is broken,
@@ -166,7 +232,11 @@ impl Catalog {
         for (i, c) in components.iter().enumerate() {
             index.insert(c.id.clone(), i);
         }
-        Catalog { components, index }
+        Catalog {
+            components,
+            index,
+            source_schema_version: CATALOG_SCHEMA_VERSION,
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<&Component> {
@@ -202,11 +272,24 @@ impl Catalog {
             }
             check_provenance(&c.id, "primary", &c.provenance, &mut issues);
 
-            if c.specs.is_empty() && c.attrs.is_empty() && c.ports.is_empty() {
+            if c.specs.is_empty() && c.attrs.is_empty() && c.facts.is_empty() && c.ports.is_empty()
+            {
                 issues.push(ValidationIssue::new(
                     &c.id,
-                    "component carries no specs, attrs or ports",
+                    "component carries no specs, attrs, facts or ports",
                 ));
+            }
+
+            for (key, value) in &c.attrs {
+                let normalized = value.trim().to_ascii_lowercase();
+                if matches!(normalized.as_str(), "true" | "false" | "yes" | "no") {
+                    issues.push(ValidationIssue::new(
+                        &c.id,
+                        format!(
+                            "attr '{key}' encodes a boolean string ('{value}'); use BoolFact in 'facts' instead"
+                        ),
+                    ));
+                }
             }
 
             for (key, specs) in &c.specs {
@@ -216,6 +299,10 @@ impl Catalog {
                 for spec in specs {
                     check_spec(&c.id, key, spec, &mut issues);
                 }
+            }
+
+            for (key, fact) in &c.facts {
+                check_bool_fact(&c.id, key, fact, &mut issues);
             }
 
             if let Some(price) = &c.price_inr {
@@ -262,6 +349,12 @@ impl Catalog {
                             ));
                         }
                     }
+                    if !c.facts.contains_key("supports_pcie_link_downgrade") {
+                        issues.push(ValidationIssue::new(
+                            &c.id,
+                            "motherboard requires bool fact 'supports_pcie_link_downgrade'",
+                        ));
+                    }
                 }
                 Category::Case => {
                     for key in ["mb_support", "psu_support"] {
@@ -283,6 +376,12 @@ impl Catalog {
                                 format!("case requires spec '{key}'"),
                             ));
                         }
+                    }
+                    if !c.facts.contains_key("riser_included") {
+                        issues.push(ValidationIssue::new(
+                            &c.id,
+                            "case requires bool fact 'riser_included'",
+                        ));
                     }
                 }
                 Category::Cooler => {

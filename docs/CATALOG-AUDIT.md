@@ -348,7 +348,7 @@ This addendum records the primary-source manufacturer verification for M4.1a (`m
 | `mb_support` | `mini-itx,mini-dtx` | `Mini-ITX, Mini-DTX, Max. size: 244 x 226mm` | Known |
 | `expansion_slots` | `3` | `Expansion Slots: 3` | Known |
 | `riser_pcie_gen` | `3.0` | `Accessories: 1x PCIe 3.0 x16 riser cable` | Known |
-| Riser BIOS fallback doc | Case-specific note | *"only compatible for devices that support the PCI-E 3.0 specification. If you use this product with a motherboard that supports PCI-E 4.0, please enter into BIOS option and select PCI-E 3.0 before installation."* | Known (notes; typed M4.1b `BoolFact` queued) |
+| Riser BIOS fallback doc | `riser_bios_gen3_required` (`true`, NR200P-only `BoolFact`) | *"only compatible for devices that support the PCI-E 3.0 specification. If you use this product with a motherboard that supports PCI-E 4.0, please enter into BIOS option and select PCI-E 3.0 before installation."* | Known (case-specific to NR200P; never generalized) |
 | `price_inr` | `8,900 INR` (`estimated`) | Indicative Indian street price in RigFit's own budget model (`source_url: null`, `verification: unverified`, not manufacturer-verified) | Estimated (authored budget figure) |
 
 ### 8.2 GPU Dimension Definitions, Orientation Mapping & Provisional Status
@@ -390,19 +390,19 @@ To prepare M4.1b/M4.1c multi-axis rules without pinning unverified assumptions e
 ### 8.5 Existing Cases Dimensional Re-Audit (`Q58`, `A4-H2O`, `O11 Vision`)
 
 Live Lian Li specification pages (`https://lian-li.com/product/q58/`, `https://lian-li.com/product/a4h2o/`, `https://lian-li.com/product/o11-vision/`) were re-read on `2026-12-02`:
-- **`case-lian-li-q58`:** Confirms `gpu_max_length_mm = 320.0`, `cooler_max_height_mm = 67.0`, `psu_max_length_mm = 160.0`, `expansion_slots = 3`. **Lian Li does not publish GPU height or thickness limits in millimetres**, so `gpu_max_height_mm` and `gpu_max_thickness_mm` are recorded as **`unknown`** (`null`). Notes record `Q58X3` (PCIe 3.0 riser + Gen3 BIOS note) vs `Q58X4` (PCIe 4.0 riser) SKU split; single SKU selection/ambiguity stays unresolved until typed `BoolFact` + variant audit in M4.1b.
-- **`case-lian-li-a4-h2o`:** Confirms `gpu_max_length_mm = 322.0`, `cooler_max_height_mm = 55.0`, `psu_max_length_mm = unknown`, `expansion_slots = 3`. **`gpu_max_height_mm` and `gpu_max_thickness_mm` are explicitly unpublished in mm (`unknown`).** Current Lian Li page (`A4H20 X5 / A5`) specifies a PCIe 5.0 riser cable (prior production batches shipped with PCIe 3.0 / 4.0).
-- **`case-lian-li-o11-vision`:** Confirms `gpu_max_length_mm = 430.0`, `cooler_max_height_mm = 174.0`, `psu_max_length_mm = 232.0`, `expansion_slots = 6+1`. **`gpu_max_height_mm` and `gpu_max_thickness_mm` are explicitly unpublished in mm (`unknown`).**
+- **`case-lian-li-q58`:** Confirms `gpu_max_length_mm = 320.0`, `cooler_max_height_mm = 67.0`, `psu_max_length_mm = 160.0`, `expansion_slots = 3`. Supports up to **three-slot-thick GPUs** in its vertical mounting configuration, and ships with either a **PCIe 3.0 riser** (`Q58X3` / `Q58W3`) or **PCIe 4.0 riser** (`Q58X4` / `Q58W4`) depending on exact SKU (`riser_included = true`). **Do not convert slot-based measurements (3-slot) into invented millimetre values:** `gpu_max_height_mm` and `gpu_max_thickness_mm` remain recorded as **`unknown`** (`null`).
+- **`case-lian-li-a4-h2o`:** Confirms `gpu_max_length_mm = 322.0`, `cooler_max_height_mm = 55.0`, `psu_max_length_mm = unknown`, `expansion_slots = 3` (`riser_included = true`). Current Lian Li page (`A4H20 X5 / A5`) specifies a PCIe 5.0 riser cable (prior production batches shipped with PCIe 3.0 / 4.0). Slot-based GPU support is not converted into invented mm limits: `gpu_max_height_mm` and `gpu_max_thickness_mm` remain **`unknown`** (`null`).
+- **`case-lian-li-o11-vision`:** Confirms `gpu_max_length_mm = 430.0`, `cooler_max_height_mm = 174.0`, `psu_max_length_mm = 232.0`, `expansion_slots = 6+1`. O11 Vision's vertical GPU riser kit (`VG4-5-V4X` / `VG4-5-V4W`) is an **optional accessory and is not included with the base case** (`riser_included = false`). Slot counts (`6+1` / optional 4-slot kit) are never converted into invented millimetre clearances: `gpu_max_height_mm` and `gpu_max_thickness_mm` remain **`unknown`** (`null`).
 - **Motherboard PCIe Gen Verified (`2026-12-02`):** `mb-asus-rog-strix-b650e-i` (`pcie_x16_gen = "5.0"` per `rog.asus.com`) and `mb-msi-mag-b650-tomahawk` (`pcie_x16_gen = "4.0"` per `msi.com`).
 
-### 8.6 Typed `BoolFact` Schema Requirements (Queued for M4.1b)
+### 8.6 Typed `BoolFact` Schema (Implemented in M4.1b)
 
-String booleans (`"true"` / `"false"` in `attrs`) must never be introduced. M4.1b will add `facts: BTreeMap<String, BoolFact>` to `Component` in Rust where `BoolFact { value: Option<bool>, provenance: Provenance }` mirrors `Spec` validation in `Catalog::validate()`:
+String booleans (`"true"` / `"false"` in `attrs`) are rejected by `Catalog::validate()`. `Component.facts` (`BTreeMap<String, BoolFact>`) pairs `Option<bool>` with `Provenance` via `check_bool_fact`:
 - `Confidence::Manufacturer | Verified` requires `value: Some(bool)`, `https://` `source_url`, and non-`unverified` status.
 - `Confidence::Unknown` requires `value: None` and a written explanatory `note`.
-- Initial keys queued after M4.1b struct lands:
-  - `Case`: `riser_included` (`case-cm-nr200p: Some(true)`), `riser_has_bios_fallback_doc` (`case-cm-nr200p: Some(true)`). *(Note: `Q58` `riser_pcie_gen` / `riser_has_bios_fallback_doc` depends on pinning `Q58X3` vs `Q58X4` or declaring `unknown` cleanly.)*
-  - `Motherboard`: `supports_pcie_link_downgrade` (**Unresolved / Not Yet Audited** from ASUS/MSI BIOS manuals; must be marked `Unknown` unless verified in manual PDFs during M4.1b).
+- Populated M4.1b keys:
+  - `Case`: `riser_included` (`case-cm-nr200p: true`, `case-lian-li-q58: true`, `case-lian-li-a4-h2o: true`, `case-lian-li-o11-vision: false`); plus `case-cm-nr200p`-only `riser_bios_gen3_required: true` (never generalized to aftermarket risers or other cases).
+  - `Motherboard`: `supports_pcie_link_downgrade` (**Unverified / `value: null`** — preserved unverified until official ASUS/MSI BIOS manual PDFs are checked).
 
 ### 8.7 Required Minimal Additions Queued (Strict `Not Yet Verified` Status)
 
