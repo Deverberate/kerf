@@ -84,9 +84,9 @@ export function Disclosures({
         ))}
       </ul>
 
-      <p className="border-t border-line px-4 py-2.5 font-mono text-[11px] leading-relaxed text-ink-faint sm:px-6">
+      <p className="border-t border-line bg-surface-recessed/40 px-4 py-2.5 font-mono text-[11px] leading-relaxed text-ink-faint sm:px-6">
         Power figures are estimates, not measurements:{" "}
-        <span className="text-ink-dim">{evaluation.power.basis}</span>.
+        <span className="num-tech text-ink-dim">{evaluation.power.basis}</span>.
       </p>
     </div>
   );

@@ -30,7 +30,7 @@ export function BuildReport({ engine, scenario }: { engine: RigFitEngine; scenar
   if (!result.ok) {
     const message = result.cause instanceof Error ? result.cause.message : String(result.cause);
     return (
-      <div className="border border-fail/40 bg-fail/[0.06] px-4 py-5 sm:px-6">
+      <div className="rounded-[2px] border border-fail-border bg-fail-surface px-4 py-5 sm:px-6">
         <p className="label-drafting text-fail">Evaluation failed</p>
         <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-ink-dim">{message}</p>
         <p className="mt-2 font-mono text-[11px] text-ink-faint">
@@ -43,14 +43,14 @@ export function BuildReport({ engine, scenario }: { engine: RigFitEngine; scenar
   const { evaluation } = result;
 
   return (
-    <div className="grid gap-px border border-line bg-line lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="min-w-0 bg-carbon-900">
+    <div className="grid gap-px overflow-hidden rounded-[2px] border border-line bg-line lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="min-w-0 bg-surface-panel">
         <VerdictSection evaluation={evaluation} />
         <WhyReceipt evaluation={evaluation} />
         <Disclosures evaluation={evaluation} dataIssues={engine.dataIssues} />
       </div>
 
-      <aside className="min-w-0 bg-carbon-900">
+      <aside className="min-w-0 bg-surface-panel">
         <PartsPanel evaluation={evaluation} />
         <DataSheet evaluation={evaluation} catalog={catalog} />
       </aside>

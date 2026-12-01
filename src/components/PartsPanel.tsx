@@ -39,7 +39,7 @@ export function PartsPanel({ evaluation }: { evaluation: BuildEvaluation }) {
                 )}
               </span>
               {part?.price_inr != null ? (
-                <span className="shrink-0 font-mono text-[11px] text-ink-faint">
+                <span className="num-tech shrink-0 text-[11px] text-ink-faint">
                   {formatInr(part.price_inr)}
                 </span>
               ) : null}
@@ -48,7 +48,7 @@ export function PartsPanel({ evaluation }: { evaluation: BuildEvaluation }) {
         })}
       </ul>
 
-      <dl className="border-t border-line px-4 py-3 font-mono text-[11px]">
+      <dl className="num-tech border-t border-line bg-surface-recessed/40 px-4 py-3 text-[11px]">
         <div className="flex items-baseline justify-between gap-3 py-1">
           <dt className="text-ink-faint">Total</dt>
           <dd className="text-ink">

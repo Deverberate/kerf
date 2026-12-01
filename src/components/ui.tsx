@@ -1,10 +1,65 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { cva, type VariantProps } from "class-variance-authority";
+import { AlertTriangle, Check, HelpCircle, XOctagon } from "lucide-react";
 
 import type { Verdict } from "@/core/generated/Verdict";
 import { cx } from "@/lib/cx";
 
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx("border border-line bg-carbon-900/85", className)}>{children}</section>;
+  return (
+    <section className={cx("rounded-[2px] border border-line bg-surface-panel/95", className)}>
+      {children}
+    </section>
+  );
+}
+
+export function InsetFrame({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div className={cx("rounded-[2px] border border-line bg-surface-recessed/80", className)}>
+      {children}
+    </div>
+  );
+}
+
+const buttonVariants = cva(
+  [
+    "inline-flex items-center justify-center gap-2 rounded-[2px] border font-mono",
+    "text-[11px] uppercase tracking-[0.12em] transition-colors",
+    "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent",
+    "disabled:pointer-events-none disabled:opacity-45",
+  ],
+  {
+    variants: {
+      variant: {
+        default:
+          "border-line bg-surface-elevated text-ink hover:border-line-strong hover:bg-surface-interactive",
+        accent:
+          "border-accent-border bg-accent-surface text-accent hover:border-accent hover:bg-accent/15",
+        ghost:
+          "border-transparent bg-transparent text-ink-dim hover:border-line hover:bg-surface-recessed hover:text-ink",
+      },
+      size: {
+        sm: "min-h-[36px] px-2.5 py-1 sm:min-h-[30px]",
+        md: "min-h-[44px] px-3.5 py-1.5 sm:min-h-[36px]",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+      size: "md",
+    },
+  },
+);
+
+export function Button({
+  className,
+  variant,
+  size,
+  type = "button",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof buttonVariants>) {
+  return (
+    <button type={type} className={cx(buttonVariants({ variant, size }), className)} {...props} />
+  );
 }
 
 /** `01 / CLEARANCE` — the drafting-sheet way of numbering a block. */
@@ -12,14 +67,22 @@ export function SectionHead({
   index,
   title,
   aside,
+  className,
 }: {
   index: string;
   title: string;
   aside?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="flex items-center gap-3 border-b border-line px-4 py-2.5">
-      <span className="label-drafting text-ink-faint">{index}</span>
+    <div
+      className={cx(
+        "flex items-center gap-3 border-b border-line bg-surface-recessed/50 px-4 py-2.5",
+        className,
+      )}
+    >
+      <span className="label-drafting num-tech text-accent">{index}</span>
+      <span className="h-3 w-px bg-line" aria-hidden="true" />
       <h2 className="label-drafting text-ink-dim">{title}</h2>
       {aside ? <div className="ml-auto">{aside}</div> : null}
     </div>
@@ -28,12 +91,12 @@ export function SectionHead({
 
 export type Tone = "fail" | "warn" | "pass" | "unknown" | "neutral";
 
-const TONE_TEXT: Record<Tone, string> = {
-  fail: "text-fail",
-  warn: "text-warn",
-  pass: "text-pass",
-  unknown: "text-unknown",
-  neutral: "text-ink-dim",
+const TONE_CHIP: Record<Tone, string> = {
+  fail: "border-fail-border bg-fail-surface text-fail",
+  warn: "border-warn-border bg-warn-surface text-warn",
+  pass: "border-pass-border bg-pass-surface text-pass",
+  unknown: "border-unknown-border bg-unknown-surface text-unknown",
+  neutral: "border-line-strong bg-surface-elevated text-ink-dim",
 };
 
 const TONE_DOT: Record<Tone, string> = {
@@ -44,22 +107,55 @@ const TONE_DOT: Record<Tone, string> = {
   neutral: "bg-ink-faint",
 };
 
-export function Chip({ tone, children }: { tone: Tone; children: ReactNode }) {
+export function StatusIcon({ tone, className }: { tone: Tone; className?: string }) {
+  const iconClass = cx("size-3 shrink-0", className);
+  switch (tone) {
+    case "pass":
+      return <Check className={iconClass} aria-hidden="true" strokeWidth={2.25} />;
+    case "warn":
+      return <AlertTriangle className={iconClass} aria-hidden="true" strokeWidth={2} />;
+    case "fail":
+      return <XOctagon className={iconClass} aria-hidden="true" strokeWidth={2} />;
+    case "unknown":
+      return <HelpCircle className={iconClass} aria-hidden="true" strokeWidth={2} />;
+    case "neutral":
+      return <ToneDot tone="neutral" />;
+  }
+}
+
+export function Chip({
+  tone,
+  showIcon = false,
+  children,
+  className,
+}: {
+  tone: Tone;
+  showIcon?: boolean;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1.5 border border-current px-1.5 py-0.5",
+        "inline-flex items-center gap-1.5 rounded-[2px] border px-1.5 py-0.5",
         "font-mono text-[10px] uppercase leading-none tracking-[0.12em]",
-        TONE_TEXT[tone],
+        TONE_CHIP[tone],
+        className,
       )}
     >
+      {showIcon ? <StatusIcon tone={tone} className="size-2.5" /> : null}
       {children}
     </span>
   );
 }
 
 export function ToneDot({ tone }: { tone: Tone }) {
-  return <span className={cx("inline-block size-1.5 shrink-0", TONE_DOT[tone])} aria-hidden="true" />;
+  return (
+    <span
+      className={cx("inline-block size-1.5 shrink-0 rounded-[1px]", TONE_DOT[tone])}
+      aria-hidden="true"
+    />
+  );
 }
 
 /**
@@ -70,10 +166,11 @@ export function ToneDot({ tone }: { tone: Tone }) {
  */
 export const VERDICT_PRESENTATION: Record<
   Verdict,
-  { label: string; headline: string; tone: Tone; text: string; rule: string }
+  { label: string; code: string; headline: string; tone: Tone; text: string; rule: string }
 > = {
   INCOMPATIBLE: {
     label: "Does not fit",
+    code: "INCOMPATIBLE",
     headline: "At least one constraint physically fails.",
     tone: "fail",
     text: "text-fail",
@@ -81,6 +178,7 @@ export const VERDICT_PRESENTATION: Record<
   },
   INSUFFICIENT_DATA: {
     label: "Cannot determine",
+    code: "INSUFFICIENT DATA",
     headline:
       "A constraint cannot be checked from published data. RigFit will not call this a pass.",
     tone: "unknown",
@@ -89,6 +187,7 @@ export const VERDICT_PRESENTATION: Record<
   },
   COMPATIBLE_WITH_DISCLAIMERS: {
     label: "Fits, with disclaimers",
+    code: "WITH DISCLAIMERS",
     headline: "Nothing is violated, but part of this fit is a compromise you should know about.",
     tone: "warn",
     text: "text-warn",
@@ -96,6 +195,7 @@ export const VERDICT_PRESENTATION: Record<
   },
   COMPATIBLE: {
     label: "Fits",
+    code: "COMPATIBLE",
     headline: "Every constraint RigFit checked passes on published data.",
     tone: "pass",
     text: "text-pass",

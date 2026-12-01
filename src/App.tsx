@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Tabs } from "@base-ui/react/tabs";
 
 import { BuildReport } from "@/components/BuildReport";
+import { Button, Chip, Panel, StatusIcon } from "@/components/ui";
 import type { EngineFailure, RigFitEngine } from "@/core/engine";
 import { DEFAULT_SCENARIO_ID, SCENARIOS, scenarioById } from "@/core/scenarios";
 import { useEngine, type EngineState } from "@/core/useEngine";
@@ -24,9 +25,13 @@ export default function App() {
           <Workspace engine={state.engine} active={active} onActiveChange={setActive} />
         ) : null}
 
-        <footer className="mt-8 border-t border-line pt-3 font-mono text-[10px] leading-relaxed text-ink-faint">
-          Verdicts are computed in Rust, compiled to WebAssembly and rendered here unchanged.
-          Nothing on this screen is authored copy except the labels.
+        <footer className="mt-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-line pt-3.5 font-mono text-[11px] leading-relaxed text-ink-faint">
+          <span>
+            Verdicts are computed in Rust, compiled to WebAssembly and rendered here unchanged.
+          </span>
+          <span className="label-drafting text-ink-faint">
+            Nothing on this screen is authored copy except the labels.
+          </span>
         </footer>
       </main>
     </div>
@@ -36,28 +41,48 @@ export default function App() {
 function Header({ state }: { state: EngineState }) {
   const ready = state.status === "ready";
   const issues = ready ? state.engine.dataIssues.length : 0;
+  const statusTone = issues > 0 ? "warn" : "pass";
 
   return (
-    <header className="border-b border-line bg-carbon-950/85 backdrop-blur">
-      <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-3 sm:px-6">
-        <div className="flex items-baseline gap-3">
-          <span className="font-mono text-sm font-medium tracking-[0.3em] text-ink">RIGFIT</span>
-          <span className="label-drafting text-ink-faint">Build compatibility</span>
+    <header className="border-b border-line bg-surface-panel">
+      <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-center gap-x-4 gap-y-2 px-3 py-3 sm:px-6">
+        <div className="flex items-center gap-3">
+          <span
+            className="inline-flex size-6 shrink-0 items-center justify-center rounded-[2px] border border-accent-border bg-accent-surface"
+            aria-hidden="true"
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path
+                d="M1.5 3.5V1.5H3.5M8.5 1.5H10.5V3.5M10.5 8.5V10.5H8.5M3.5 10.5H1.5V8.5"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                className="text-accent"
+              />
+              <rect x="4.5" y="4.5" width="3" height="3" className="fill-ink" />
+            </svg>
+          </span>
+          <div className="flex items-baseline gap-2.5">
+            <span className="font-mono text-sm font-semibold tracking-[0.28em] text-ink">
+              RIGFIT
+            </span>
+            <span className="hidden h-3 w-px bg-line sm:inline-block" aria-hidden="true" />
+            <span className="label-drafting text-ink-faint">Build compatibility</span>
+          </div>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
-          <span>{ready ? `engine v${state.engine.schemaVersion}` : "engine —"}</span>
-          {ready ? <span>{state.engine.parts().length} parts</span> : null}
+        <div className="ml-auto flex flex-wrap items-center gap-x-2.5 gap-y-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+          <span className="num-tech rounded-[2px] border border-line bg-surface-recessed px-2 py-1 text-ink-dim">
+            {ready ? `engine v${state.engine.schemaVersion}` : "engine —"}
+          </span>
           {ready ? (
-            <span
-              className={cx("inline-flex items-center gap-1.5", issues > 0 ? "text-warn" : "text-pass")}
-            >
-              <span
-                className={cx("inline-block size-1.5", issues > 0 ? "bg-warn" : "bg-pass")}
-                aria-hidden="true"
-              />
-              {issues > 0 ? `${issues} data issues` : "data ok"}
+            <span className="num-tech rounded-[2px] border border-line bg-surface-recessed px-2 py-1 text-ink-dim">
+              {state.engine.parts().length} parts
             </span>
+          ) : null}
+          {ready ? (
+            <Chip tone={statusTone} showIcon>
+              {issues > 0 ? `${issues} data issues` : "data ok"}
+            </Chip>
           ) : null}
         </div>
       </div>
@@ -67,40 +92,42 @@ function Header({ state }: { state: EngineState }) {
 
 function LoadingScreen() {
   return (
-    <div className="border border-line bg-carbon-900/80 px-4 py-6 sm:px-6">
-      <p className="label-drafting text-ink-faint">Initialising</p>
-      <div className="mt-3 h-px w-full overflow-hidden bg-line">
-        <div className="h-px w-1/3 animate-pulse bg-ink-faint" />
+    <Panel className="px-4 py-6 sm:px-6">
+      <div className="flex items-center justify-between gap-3">
+        <p className="label-drafting text-accent">Initialising</p>
+        <span className="label-drafting text-ink-faint">WASM core</span>
       </div>
-      <p className="mt-3 font-mono text-[11px] text-ink-faint">
+      <div className="mt-3 h-px w-full overflow-hidden bg-line">
+        <div className="h-px w-1/3 animate-pulse bg-accent" />
+      </div>
+      <p className="mt-3 font-mono text-[11px] text-ink-dim">
         Loading the WebAssembly core and the embedded hardware catalog.
       </p>
-    </div>
+    </Panel>
   );
 }
 
 function ErrorScreen({ failure, onRetry }: { failure: EngineFailure; onRetry: () => void }) {
   return (
-    <div className="border border-fail/40 bg-fail/[0.06] px-4 py-6 sm:px-6">
-      <p className="label-drafting text-fail">Engine unavailable · {failure.kind}</p>
+    <div className="rounded-[2px] border border-fail-border bg-fail-surface px-4 py-6 sm:px-6">
+      <div className="flex items-center gap-2 text-fail">
+        <StatusIcon tone="fail" className="size-3.5" />
+        <p className="label-drafting text-fail">Engine unavailable · {failure.kind}</p>
+      </div>
       <h1 className="mt-3 text-xl font-semibold tracking-tight text-ink sm:text-2xl">
         {failure.message}
       </h1>
       {failure.detail ? (
-        <p className="mt-3 max-w-[64ch] break-words border-l border-line-strong pl-3 font-mono text-[11px] leading-relaxed text-ink-dim">
+        <p className="mt-3 max-w-[64ch] break-words border-l border-fail-border pl-3 font-mono text-[11px] leading-relaxed text-ink-dim">
           {failure.detail}
         </p>
       ) : null}
       <p className="mt-4 max-w-[60ch] text-sm leading-relaxed text-ink-dim">
         No verdict is shown, because a mocked one would be worse than none.
       </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="mt-5 border border-line bg-carbon-800 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-ink hover:border-line-strong"
-      >
+      <Button onClick={onRetry} className="mt-5">
         Retry
-      </button>
+      </Button>
     </div>
   );
 }
@@ -116,27 +143,45 @@ function Workspace({
 }) {
   return (
     <Tabs.Root value={active} onValueChange={(next) => onActiveChange(String(next))}>
-      <Tabs.List className="flex flex-wrap border border-line bg-carbon-900/85">
-        {SCENARIOS.map((scenario) => (
-          <Tabs.Tab
-            key={scenario.id}
-            value={scenario.id}
-            className={cx(
-              "min-w-[7.5rem] flex-1 border-b-2 px-3 py-2.5 text-left font-mono uppercase",
-              "text-[10px] tracking-[0.12em] transition-colors sm:text-[11px]",
-              active === scenario.id
-                ? "border-ink bg-carbon-800 text-ink"
-                : "border-transparent text-ink-faint hover:bg-carbon-850 hover:text-ink-dim",
-            )}
-          >
-            {scenario.label}
-          </Tabs.Tab>
-        ))}
+      <Tabs.List className="flex flex-wrap rounded-[2px] border border-line bg-surface-panel">
+        {SCENARIOS.map((scenario, index) => {
+          const isActive = active === scenario.id;
+          return (
+            <Tabs.Tab
+              key={scenario.id}
+              value={scenario.id}
+              className={cx(
+                "group relative min-h-[44px] min-w-[7.5rem] flex-1 border-b-2 px-3 py-2.5 text-left font-mono uppercase sm:min-h-[40px]",
+                "text-[10px] tracking-[0.12em] transition-colors sm:px-4 sm:py-3 sm:text-[11px]",
+                "border-r border-line last:border-r-0",
+                isActive
+                  ? "border-b-accent bg-surface-elevated text-ink"
+                  : "border-b-transparent text-ink-faint hover:bg-surface-recessed hover:text-ink-dim",
+              )}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span>{scenario.label}</span>
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    "num-tech text-[9px] tracking-[0.14em]",
+                    isActive ? "text-accent" : "text-ink-muted group-hover:text-ink-faint",
+                  )}
+                >
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+              </span>
+            </Tabs.Tab>
+          );
+        })}
       </Tabs.List>
 
-      <p className="mt-2 mb-3 font-mono text-[11px] leading-relaxed text-ink-faint">
-        {scenarioById(active).summary}
-      </p>
+      <div className="mt-2.5 mb-3.5 flex items-baseline gap-2 px-0.5 font-mono text-[11px] leading-relaxed text-ink-dim">
+        <span className="text-accent" aria-hidden="true">
+          ▸
+        </span>
+        <p>{scenarioById(active).summary}</p>
+      </div>
 
       {/**
        * One panel, tracking the selection, rather than one per build.

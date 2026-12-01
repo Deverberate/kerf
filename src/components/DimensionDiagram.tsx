@@ -55,22 +55,24 @@ export function DimensionDiagram({ evidence, ruleId }: { evidence: Evidence; rul
   const scale = Math.max(actual, limit);
 
   return (
-    <figure className="mt-6 border border-line bg-carbon-850/60 px-3 pt-4 pb-3">
+    <figure className="mt-5 rounded-[2px] border border-line bg-surface-recessed/75 px-3.5 pt-4 pb-3">
       {/* Narrow screens: two rulers, same numbers, no illegible annotation. */}
-      <div className="sm:hidden" role="img"
+      <div
+        className="sm:hidden"
+        role="img"
         aria-label={`${formatQuantity("mm", actual)} against a ${formatQuantity("mm", limit)} limit, a difference of ${formatDelta("mm", delta)}`}
       >
         <Ruler
           label="Actual"
           value={actual}
           scale={scale}
-          fill={overshoot ? "bg-fail/70" : "bg-ink-dim/60"}
+          fill={overshoot ? "bg-fail/75" : "bg-accent/70"}
         />
         <div className="mt-2.5">
-          <Ruler label="Limit" value={limit} scale={scale} fill="bg-carbon-700" />
+          <Ruler label="Limit" value={limit} scale={scale} fill="bg-ink-faint/70" />
         </div>
-        <div className="mt-3 flex items-baseline justify-between border-t border-line pt-2 font-mono text-[11px]">
-          <span className={overshoot ? "text-fail" : "text-ink-dim"}>{formatDelta("mm", delta)}</span>
+        <div className="num-tech mt-3 flex items-baseline justify-between border-t border-line pt-2 text-[11px]">
+          <span className={overshoot ? "text-fail" : "text-accent"}>{formatDelta("mm", delta)}</span>
           <span className="text-ink-faint">{overshoot ? "over the limit" : "spare"}</span>
         </div>
       </div>
@@ -91,15 +93,15 @@ export function DimensionDiagram({ evidence, ruleId }: { evidence: Evidence; rul
               patternUnits="userSpaceOnUse"
               patternTransform="rotate(45)"
             >
-              <line x1="0" y1="0" x2="0" y2="5" className="stroke-fail" strokeWidth="1.4" opacity="0.6" />
+              <line x1="0" y1="0" x2="0" y2="5" className="stroke-fail" strokeWidth="1.4" opacity="0.65" />
             </pattern>
           </defs>
 
           {/* Measurement axis with millimetre ticks. */}
-          <line x1={PAD} y1={AXIS_Y} x2={W - PAD} y2={AXIS_Y} className="stroke-line-strong" strokeWidth="1" />
+          <line x1={PAD} y1={AXIS_Y} x2={W - PAD} y2={AXIS_Y} className="stroke-ink-muted" strokeWidth="1" />
           {ticks.map((tick) => (
             <g key={tick}>
-              <line x1={x(tick)} y1={AXIS_Y} x2={x(tick)} y2={AXIS_Y + 4} className="stroke-line-strong" strokeWidth="1" />
+              <line x1={x(tick)} y1={AXIS_Y} x2={x(tick)} y2={AXIS_Y + 4} className="stroke-ink-muted" strokeWidth="1" />
               <text x={x(tick)} y={AXIS_Y + 16} textAnchor="middle" className="fill-ink-faint font-mono" fontSize="11">
                 {tick}
               </text>
@@ -112,7 +114,7 @@ export function DimensionDiagram({ evidence, ruleId }: { evidence: Evidence; rul
             y={BAR_Y}
             width={Math.max(1, x(barEnd) - x(0))}
             height={BAR_H}
-            className="fill-carbon-700 stroke-line-strong"
+            className="fill-carbon-700 stroke-ink-faint/75"
             strokeWidth="1"
           />
           {overshoot ? (
@@ -133,7 +135,7 @@ export function DimensionDiagram({ evidence, ruleId }: { evidence: Evidence; rul
             y1={BAR_Y - 18}
             x2={limitX}
             y2={AXIS_Y}
-            className={overshoot ? "stroke-fail" : "stroke-line-strong"}
+            className={overshoot ? "stroke-fail" : "stroke-accent"}
             strokeWidth="1"
             strokeDasharray="3 3"
           />
@@ -145,7 +147,7 @@ export function DimensionDiagram({ evidence, ruleId }: { evidence: Evidence; rul
             x={limitTextX}
             y={BAR_Y - 24}
             textAnchor={limitAnchor}
-            className={cx("font-mono", overshoot ? "fill-fail" : "fill-ink-dim")}
+            className={cx("font-mono", overshoot ? "fill-fail" : "fill-accent")}
             fontSize="11"
             letterSpacing="0.08em"
           >
@@ -153,14 +155,14 @@ export function DimensionDiagram({ evidence, ruleId }: { evidence: Evidence; rul
           </text>
 
           {/* Architectural dimension bracket across the difference. */}
-          <line x1={bracketStart} y1={BRACKET_Y} x2={bracketEnd} y2={BRACKET_Y} className={overshoot ? "stroke-fail" : "stroke-line-strong"} strokeWidth="1" />
-          <line x1={bracketStart} y1={BRACKET_Y - 4} x2={bracketStart} y2={BRACKET_Y + 4} className={overshoot ? "stroke-fail" : "stroke-line-strong"} strokeWidth="1" />
-          <line x1={bracketEnd} y1={BRACKET_Y - 4} x2={bracketEnd} y2={BRACKET_Y + 4} className={overshoot ? "stroke-fail" : "stroke-line-strong"} strokeWidth="1" />
+          <line x1={bracketStart} y1={BRACKET_Y} x2={bracketEnd} y2={BRACKET_Y} className={overshoot ? "stroke-fail" : "stroke-accent"} strokeWidth="1" />
+          <line x1={bracketStart} y1={BRACKET_Y - 4} x2={bracketStart} y2={BRACKET_Y + 4} className={overshoot ? "stroke-fail" : "stroke-accent"} strokeWidth="1" />
+          <line x1={bracketEnd} y1={BRACKET_Y - 4} x2={bracketEnd} y2={BRACKET_Y + 4} className={overshoot ? "stroke-fail" : "stroke-accent"} strokeWidth="1" />
           <text
             x={(bracketStart + bracketEnd) / 2}
             y={BRACKET_Y - 9}
             textAnchor="middle"
-            className={cx("font-mono", overshoot ? "fill-fail" : "fill-ink-dim")}
+            className={cx("font-mono", overshoot ? "fill-fail" : "fill-accent")}
             fontSize="11"
           >
             {formatDelta("mm", delta)}
@@ -168,11 +170,11 @@ export function DimensionDiagram({ evidence, ruleId }: { evidence: Evidence; rul
         </svg>
       </div>
 
-      <figcaption className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-line pt-2.5 font-mono text-[11px] text-ink-faint">
+      <figcaption className="num-tech mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-line pt-2.5 text-[11px] text-ink-faint">
         <span className="text-ink-dim">{ruleId}</span>
         <span>actual {formatQuantity("mm", actual)}</span>
         <span>limit {formatQuantity("mm", limit)}</span>
-        <span className={cx(overshoot ? "text-fail" : "text-ink-dim")}>delta {formatDelta("mm", delta)}</span>
+        <span className={cx(overshoot ? "text-fail" : "text-accent")}>delta {formatDelta("mm", delta)}</span>
       </figcaption>
     </figure>
   );

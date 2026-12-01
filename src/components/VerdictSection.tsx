@@ -4,7 +4,7 @@ import { cx } from "@/lib/cx";
 import { formatDelta, formatQuantity } from "@/lib/format";
 
 import { DimensionDiagram } from "./DimensionDiagram";
-import { VERDICT_PRESENTATION, ruleTitle } from "./ui";
+import { Chip, InsetFrame, VERDICT_PRESENTATION, ruleTitle } from "./ui";
 
 /**
  * The verdict, and the one measurement the engine chose to lead with.
@@ -28,51 +28,56 @@ export function VerdictSection({ evaluation }: { evaluation: BuildEvaluation }) 
 
   return (
     <div className={cx("border-l-2 px-4 py-5 sm:px-6 sm:py-6", presentation.rule)}>
-      <div className="flex items-center gap-3">
-        <span className="label-drafting text-ink-faint">Verdict</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="label-drafting num-tech text-accent">01</span>
+        <span className="h-3 w-px bg-line" aria-hidden="true" />
+        <span className="label-drafting text-ink-dim">Verdict</span>
         <span className="h-px flex-1 bg-line" aria-hidden="true" />
-        <span className="label-drafting text-ink-faint">
+        <span className="label-drafting num-tech text-ink-faint">
           {evaluation.rules.length} rules run
         </span>
       </div>
 
-      <h1
-        className={cx(
-          "mt-3 text-[26px] font-semibold leading-tight tracking-tight sm:text-[34px]",
-          presentation.text,
-        )}
-      >
-        {presentation.label}
-      </h1>
-      <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-ink-dim">
+      <div className="mt-3.5 flex flex-wrap items-center gap-3">
+        <h1
+          className={cx(
+            "text-[26px] font-semibold leading-tight tracking-tight sm:text-[34px]",
+            presentation.text,
+          )}
+        >
+          {presentation.label}
+        </h1>
+        <Chip tone={presentation.tone} showIcon>
+          {presentation.code}
+        </Chip>
+      </div>
+      <p className="mt-2 max-w-[56ch] text-sm leading-relaxed text-ink-dim">
         {presentation.headline}
       </p>
 
       {primaryRule ? (
-        <div className="mt-5 border border-line bg-carbon-850/70">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line px-3 py-2">
-            <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">
-              {ruleTitle(primaryRule.rule_id)}
-            </span>
-            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
-              {primaryRule.reason_code}
-            </span>
+        <InsetFrame className="mt-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line px-3.5 py-2">
+            <span className="label-spec text-ink-dim">{ruleTitle(primaryRule.rule_id)}</span>
+            <span className="label-drafting text-ink-faint">{primaryRule.reason_code}</span>
           </div>
 
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 px-3 py-3">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 px-3.5 py-3.5">
             {primaryEvidence ? (
               <>
-                <span className="font-mono text-2xl text-ink sm:text-[26px]">
+                <span className="num-tech text-2xl font-medium text-ink sm:text-[28px]">
                   {formatQuantity(primaryEvidence.unit, primaryEvidence.actual)}
                 </span>
                 <span className="font-mono text-sm text-ink-faint">vs</span>
-                <span className="font-mono text-base text-ink-dim">
+                <span className="num-tech text-base text-ink-dim">
                   {formatQuantity(primaryEvidence.unit, primaryEvidence.limit)} limit
                 </span>
                 <span
                   className={cx(
-                    "ml-auto border border-current px-2 py-0.5 font-mono text-sm",
-                    overshoot ? "text-fail" : "text-ink-dim",
+                    "num-tech ml-auto rounded-[2px] border px-2.5 py-1 text-sm font-medium",
+                    overshoot
+                      ? "border-fail-border bg-fail-surface text-fail"
+                      : "border-line-strong bg-surface-elevated text-ink-dim",
                   )}
                 >
                   {formatDelta(primaryEvidence.unit, primaryEvidence.delta)}
@@ -88,11 +93,11 @@ export function VerdictSection({ evaluation }: { evaluation: BuildEvaluation }) 
           </div>
 
           {primaryEvidence?.disputed ? (
-            <p className="border-t border-line px-3 py-2 font-mono text-[11px] text-warn">
+            <p className="border-t border-line bg-warn-surface px-3.5 py-2 font-mono text-[11px] text-warn">
               Sources disagree on this figure. Both claims are kept; the most restrictive one is used.
             </p>
           ) : null}
-        </div>
+        </InsetFrame>
       ) : null}
 
       {drawable && primaryRule ? (
@@ -113,18 +118,16 @@ function UnavailableMeasurement({ rule }: { rule: RuleEvaluation }) {
   const missing = rule.outcome === "INSUFFICIENT_DATA";
 
   return (
-    <figure className="mt-6 border border-dashed border-line-strong bg-carbon-900/40 px-3 pt-3 pb-2.5">
+    <figure className="mt-5 rounded-[2px] border border-dashed border-line-strong bg-surface-recessed/50 px-3.5 pt-3 pb-2.5">
       <div className="flex items-center gap-3">
         <span className={cx("label-drafting", missing ? "text-unknown" : "text-ink-faint")}>
           Measurement unavailable
         </span>
         <span className="h-px flex-1 bg-line" aria-hidden="true" />
-        <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
-          {rule.reason_code}
-        </span>
+        <span className="label-drafting text-ink-faint">{rule.reason_code}</span>
       </div>
 
-      <div className="mt-3 flex items-start gap-4 border border-dashed border-line px-3 py-4">
+      <div className="mt-3 flex items-start gap-4 rounded-[2px] border border-dashed border-line bg-surface-panel/60 px-3.5 py-4">
         <svg
           width="44"
           height="28"

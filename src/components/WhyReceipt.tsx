@@ -55,19 +55,21 @@ export function WhyReceipt({ evaluation }: { evaluation: BuildEvaluation }) {
               key={rule.rule_id}
               className={cx(
                 "px-4 py-3.5 transition-colors sm:px-6",
-                rule.outcome === "INCOMPATIBLE" && "bg-fail/[0.04]",
-                rule.outcome === "INSUFFICIENT_DATA" && "bg-unknown/[0.05]",
+                rule.outcome === "INCOMPATIBLE" && "bg-fail-surface/50",
+                rule.outcome === "INSUFFICIENT_DATA" && "bg-unknown-surface/50",
               )}
             >
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2">
-                <span className="font-mono text-[11px] text-ink-faint">
+                <span className="num-tech text-[11px] text-ink-faint">
                   {String(index + 1).padStart(2, "0")}
                 </span>
                 <span className="text-sm font-medium text-ink">{ruleTitle(rule.rule_id)}</span>
-                <Chip tone={VERDICT_TONE[rule.outcome]}>{rule.outcome.replace(/_/g, " ")}</Chip>
+                <Chip tone={VERDICT_TONE[rule.outcome]} showIcon>
+                  {rule.outcome.replace(/_/g, " ")}
+                </Chip>
 
                 {evidence ? (
-                  <span className="ml-auto font-mono text-[11px] text-ink-faint">
+                  <span className="num-tech ml-auto text-[11px] text-ink-faint">
                     {formatQuantity(evidence.unit, evidence.actual)}
                     <span className="mx-1.5 text-line-strong">/</span>
                     {formatQuantity(evidence.unit, evidence.limit)}

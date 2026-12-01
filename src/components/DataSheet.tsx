@@ -57,11 +57,12 @@ export function DataSheet({
       <Collapsible.Root open={open} onOpenChange={setOpen}>
         <Collapsible.Trigger
           className={cx(
-            "flex w-full items-center gap-3 border-b border-line px-4 py-2.5 text-left",
-            "hover:bg-carbon-850",
+            "flex min-h-[44px] w-full items-center gap-3 border-b border-line bg-surface-recessed/50 px-4 py-2.5 text-left sm:min-h-[38px]",
+            "transition-colors hover:bg-surface-elevated",
           )}
         >
-          <span className="label-drafting text-ink-faint">B</span>
+          <span className="label-drafting num-tech text-accent">B</span>
+          <span className="h-3 w-px bg-line" aria-hidden="true" />
           <span className="label-drafting text-ink-dim">Data sheet</span>
           <span className="ml-auto font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
             {open ? "close −" : "open +"}
@@ -101,12 +102,12 @@ function PartSheet({ part }: { part: CatalogPart }) {
           No numeric figures; categorical facts only.
         </p>
       ) : (
-        <ul className="mt-2 space-y-1">
+        <ul className="num-tech mt-2 space-y-1">
           {entries.map(([key, specs]) =>
             specs.map((spec: CatalogSpec, index: number) => (
               <li
                 key={`${key}-${index}`}
-                className="flex flex-wrap items-baseline gap-x-2 gap-y-1 font-mono text-[10px] leading-relaxed"
+                className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[10px] leading-relaxed"
               >
                 <span className="text-ink-faint">{humaniseKey(key)}</span>
                 <span className={spec.value == null ? "text-warn" : "text-ink"}>
@@ -150,7 +151,7 @@ function SourceLink({ url }: { url: string | null }) {
       href={url}
       target="_blank"
       rel="noreferrer noopener"
-      className="font-mono text-[10px] text-ink-faint underline decoration-line-strong underline-offset-2 hover:text-ink-dim"
+      className="font-mono text-[10px] text-ink-faint underline decoration-ink-muted underline-offset-2 hover:text-ink-dim hover:decoration-ink-dim"
       title={url}
     >
       {hostOf(url)} ↗
