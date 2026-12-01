@@ -1,0 +1,921 @@
+[
+  {
+    "id": "case-lian-li-q58",
+    "category": "case",
+    "brand": "Lian Li",
+    "model": "Q58",
+    "provenance": {
+      "source_url": "https://lian-li.com/product/q58",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 14500.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "gpu_max_length_mm": [
+        {
+          "value": 320.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://lian-li.com/product/q58",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Lian Li's clearance table states 320 mm for a triple-slot card in both SFX and ATX PSU modes."
+          }
+        }
+      ],
+      "cooler_max_height_mm": [
+        {
+          "value": 67.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://lian-li.com/product/q58",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "CPU cooler height limit from Lian Li's Q58 clearance table."
+          }
+        }
+      ],
+      "psu_max_length_mm": [
+        {
+          "value": 160.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://lian-li.com/product/q58",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Maximum in ATX PSU mode; SFX and SFX-L units are shorter."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "mb_support": "mini-itx",
+      "psu_support": "sfx,sfx-l,atx",
+      "layout": "sandwich"
+    },
+    "ports": [
+      { "id": "q58-hub-fan", "kind": "fan_header", "capacity": 3 },
+      { "id": "q58-hub-argb", "kind": "argb_header", "capacity": 3 }
+    ],
+    "notes": [
+      "The GPU sits on a riser against the side panel, so length is measured front-to-back through the frame.",
+      "Lian Li warns that a card close to 320 mm leaves almost no space for the front I/O cabling."
+    ]
+  },
+  {
+    "id": "case-lian-li-a4-h2o",
+    "category": "case",
+    "brand": "Lian Li",
+    "model": "A4-H2O",
+    "provenance": {
+      "source_url": "https://lian-li.com/product/a4h2o",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 16800.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "gpu_max_length_mm": [
+        {
+          "value": 322.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://lian-li.com/product/a4h2o",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Maximum GPU length stated on Lian Li's A4-H2O page."
+          }
+        }
+      ],
+      "cooler_max_height_mm": [
+        {
+          "value": 55.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://lian-li.com/product/a4h2o",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "CPU-side height limit stated on the A4-H2O page."
+          }
+        }
+      ],
+      "psu_max_length_mm": [
+        {
+          "value": null,
+          "unit": "mm",
+          "provenance": {
+            "source_url": null,
+            "source_kind": "authored_estimate",
+            "confidence": "unknown",
+            "verification": "unverified",
+            "last_checked": "2026-12-01",
+            "note": "Lian Li's page confirms SFX/SFX-L support but publishes no maximum PSU body length. RigFit records this as unknown instead of assuming SFX-L's 130 mm, so the PSU-length rule returns INSUFFICIENT_DATA for this case."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "mb_support": "mini-itx",
+      "psu_support": "sfx,sfx-l",
+      "layout": "sandwich"
+    },
+    "ports": [],
+    "notes": [
+      "Designed around a 240 mm AIO on top; the 55 mm CPU-side ceiling leaves air coolers only 55 mm."
+    ]
+  },
+  {
+    "id": "case-lian-li-o11-vision",
+    "category": "case",
+    "brand": "Lian Li",
+    "model": "O11 Vision",
+    "provenance": {
+      "source_url": "https://lian-li.com/product/o11-vision/",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 12500.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "gpu_max_length_mm": [
+        {
+          "value": 430.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://lian-li.com/product/o11-vision/",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Lian Li's product page states a 430 mm GPU limit."
+          }
+        }
+      ],
+      "cooler_max_height_mm": [
+        {
+          "value": 174.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://lian-li.com/product/o11-vision/",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "CPU cooler height limit stated on Lian Li's product page."
+          }
+        }
+      ],
+      "psu_max_length_mm": [
+        {
+          "value": 232.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://lian-li.com/product/o11-vision/",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Lian Li's specification table reads 'PSU SUPPORT: ATX (Under 232mm)'. RigFit compares with <=, so the two readings differ only for a unit of exactly 232 mm, and no catalog PSU is that length."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "mb_support": "e-atx,atx,micro-atx,mini-itx",
+      "psu_support": "atx",
+      "layout": "dual-chamber"
+    },
+    "ports": [
+      { "id": "o11-fan-mounts", "kind": "fan_header", "capacity": 8 }
+    ],
+    "notes": [
+      "Some retailers list 455 mm of GPU clearance. That is a retailer claim, not a manufacturer figure, so it is recorded here as an annotation and never promoted to a value.",
+      "E-ATX support is conditional on the board staying within Lian Li's stated width."
+    ]
+  },
+  {
+    "id": "cpu-amd-ryzen-5-7600",
+    "category": "cpu",
+    "brand": "AMD",
+    "model": "Ryzen 5 7600",
+    "provenance": {
+      "source_url": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-5-7600.html",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 18500.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "tdp_w": [
+        {
+          "value": 65.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-5-7600.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "AMD default TDP, 65 W."
+          }
+        }
+      ],
+      "max_power_w": [
+        {
+          "value": null,
+          "unit": "watt",
+          "provenance": {
+            "source_url": null,
+            "source_kind": "authored_estimate",
+            "confidence": "unknown",
+            "verification": "unverified",
+            "last_checked": "2026-12-01",
+            "note": "AMD's product page publishes a 65 W default TDP and no package power limit for the Ryzen 5 7600. RigFit records the ceiling as unknown and falls back to TDP with a stated caveat rather than inventing a number."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "socket": "am5"
+    },
+    "ports": [],
+    "notes": ["Six cores, twelve threads, Zen 4, AM5."]
+  },
+  {
+    "id": "cpu-intel-i5-14600k",
+    "category": "cpu",
+    "brand": "Intel",
+    "model": "Core i5-14600K",
+    "provenance": {
+      "source_url": "https://www.intel.com/content/www/us/en/products/sku/236799/intel-core-i5-processor-14600k-24m-cache-up-to-5-30-ghz/specifications.html",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 21500.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "tdp_w": [
+        {
+          "value": 125.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.intel.com/content/www/us/en/products/sku/236799/intel-core-i5-processor-14600k-24m-cache-up-to-5-30-ghz/specifications.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Intel processor base power, 125 W."
+          }
+        }
+      ],
+      "max_power_w": [
+        {
+          "value": 181.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.intel.com/content/www/us/en/products/sku/236799/intel-core-i5-processor-14600k-24m-cache-up-to-5-30-ghz/specifications.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Intel maximum turbo power, 181 W."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "socket": "lga1700"
+    },
+    "ports": [],
+    "notes": ["Fourteen cores, twenty threads, LGA1700."]
+  },
+  {
+    "id": "mb-asus-rog-strix-b650e-i",
+    "category": "motherboard",
+    "brand": "ASUS",
+    "model": "ROG Strix B650E-I Gaming WiFi",
+    "provenance": {
+      "source_url": "https://rog.asus.com/motherboards/rog-strix/rog-strix-b650e-i-gaming-wifi-model/spec/",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 22000.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {},
+    "attrs": {
+      "socket": "am5",
+      "form_factor": "mini-itx"
+    },
+    "ports": [
+      { "id": "b650ei-fan", "kind": "fan_header", "capacity": 3 },
+      { "id": "b650ei-argb", "kind": "argb_header", "capacity": 1 },
+      { "id": "b650ei-m2", "kind": "m2_slot", "capacity": 2 }
+    ],
+    "notes": [
+      "ASUS lists Mini-ITX at 17 x 17 cm, two DDR5 DIMMs, two M.2 slots and a single 8-pin CPU power connector.",
+      "ASUS's internal connector list gives one 4-pin CPU fan header, one 4-pin AIO pump header and one 4-pin chassis fan header: three fan-capable outputs in total. The one addressable header is an Addressable Gen 2 header."
+    ]
+  },
+  {
+    "id": "mb-msi-mag-b650-tomahawk",
+    "category": "motherboard",
+    "brand": "MSI",
+    "model": "MAG B650 Tomahawk WiFi",
+    "provenance": {
+      "source_url": "https://www.msi.com/Motherboard/MAG-B650-TOMAHAWK-WIFI/Specification",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 17500.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {},
+    "attrs": {
+      "socket": "am5",
+      "form_factor": "atx"
+    },
+    "ports": [
+      { "id": "tomahawk-fan", "kind": "fan_header", "capacity": 8 },
+      { "id": "tomahawk-argb", "kind": "argb_header", "capacity": 2 },
+      { "id": "tomahawk-m2", "kind": "m2_slot", "capacity": 3 }
+    ],
+    "notes": [
+      "ATX confirmed from the PCB Info row on MSI's specification page: 243.84 x 304.8 mm, the ATX board footprint (the datasheet's form-factor row itself is blank).",
+      "MSI lists Socket AM5, four DDR5 DIMMs and three M.2 slots.",
+      "MSI's internal connector list gives one CPU fan, one pump fan and six system fan headers: eight fan-capable outputs in total."
+    ]
+  },
+  {
+    "id": "cooler-noctua-nh-l9x65",
+    "category": "cooler",
+    "brand": "Noctua",
+    "model": "NH-L9x65",
+    "provenance": {
+      "source_url": "https://noctua.at/en/products/nh-l9x65/specifications",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 5200.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "height_mm": [
+        {
+          "value": 65.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://noctua.at/en/products/nh-l9x65/specifications",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Height with the supplied NF-A9x14 fan."
+          }
+        }
+      ],
+      "width_mm": [
+        {
+          "value": 95.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://noctua.at/en/products/nh-l9x65/specifications",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Cooler footprint, 95 x 95 mm."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "socket_support": "am5,am4,lga1851,lga1700,lga1954,lga1156,lga1155,lga1150,lga1151,lga1200",
+      "ram_clearance": "full"
+    },
+    "ports": [],
+    "notes": [
+      "Noctua states 100% RAM and PCIe compatibility: the 95 x 95 mm footprint does not overhang the RAM or PCIe slots on Mini-ITX motherboards.",
+      "Noctua warns it is not suitable for CPUs that create high heat loads."
+    ]
+  },
+  {
+    "id": "cooler-noctua-nh-u12s",
+    "category": "cooler",
+    "brand": "Noctua",
+    "model": "NH-U12S",
+    "provenance": {
+      "source_url": "https://noctua.at/en/products/nh-u12s/specifications",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 7800.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "height_mm": [
+        {
+          "value": 158.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://noctua.at/en/products/nh-u12s/specifications",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Total height with the fan fitted."
+          }
+        }
+      ],
+      "width_mm": [
+        {
+          "value": 125.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://noctua.at/en/products/nh-u12s/specifications",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Cooler width, 125 mm."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "socket_support": "am5,am4,lga1851,lga1700,lga1954,lga1156,lga1155,lga1150,lga1151,lga1200",
+      "ram_clearance": "full"
+    },
+    "ports": [],
+    "notes": [
+      "Noctua's specification and feature copy states the NH-U12S does not overhang the RAM slots; that is what the 'full' RAM clearance attribute records."
+    ]
+  },
+  {
+    "id": "gpu-msi-rtx-4090-suprim-x",
+    "category": "gpu",
+    "brand": "MSI",
+    "model": "GeForce RTX 4090 SUPRIM X 24G",
+    "provenance": {
+      "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4090-SUPRIM-X-24G/Specification",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 195000.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "length_mm": [
+        {
+          "value": 336.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4090-SUPRIM-X-24G/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "MSI card dimension 336 x 142 x 78 mm."
+          }
+        }
+      ],
+      "height_mm": [
+        {
+          "value": 142.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4090-SUPRIM-X-24G/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Card height, 142 mm."
+          }
+        }
+      ],
+      "thickness_mm": [
+        {
+          "value": 78.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4090-SUPRIM-X-24G/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Card thickness, 78 mm."
+          }
+        }
+      ],
+      "power_w": [
+        {
+          "value": 480.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4090-SUPRIM-X-24G/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "MSI states 450 W in silent mode and 480 W in gaming mode. RigFit budgets the higher figure."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "power_connector": "12vhpwr"
+    },
+    "ports": [],
+    "notes": ["MSI recommends a 1000 W PSU, with 850 W as the minimum."]
+  },
+  {
+    "id": "gpu-msi-rtx-4070-ti-super-ventus-3x",
+    "category": "gpu",
+    "brand": "MSI",
+    "model": "GeForce RTX 4070 Ti SUPER 16G VENTUS 3X",
+    "provenance": {
+      "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4070-Ti-SUPER-16G-VENTUS-3X/Specification",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 78000.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "length_mm": [
+        {
+          "value": 308.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4070-Ti-SUPER-16G-VENTUS-3X/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "MSI card dimension 308 x 120 x 50 mm."
+          }
+        }
+      ],
+      "height_mm": [
+        {
+          "value": 120.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4070-Ti-SUPER-16G-VENTUS-3X/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Card height, 120 mm."
+          }
+        }
+      ],
+      "thickness_mm": [
+        {
+          "value": 50.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4070-Ti-SUPER-16G-VENTUS-3X/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "Card thickness, 50 mm."
+          }
+        }
+      ],
+      "power_w": [
+        {
+          "value": 285.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4070-Ti-SUPER-16G-VENTUS-3X/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "MSI power consumption 285 W; recommended PSU 700 W."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "power_connector": "12vhpwr"
+    },
+    "ports": [],
+    "notes": [
+      "The BLACK variant of this card is longer and would not fit a 320 mm Q58; RigFit only claims the dimensions of the exact SKU listed."
+    ]
+  },
+  {
+    "id": "mem-gskill-trident-z5-32gb",
+    "category": "memory",
+    "brand": "G.Skill",
+    "model": "Trident Z5 DDR5 32GB (2x16GB)",
+    "provenance": {
+      "source_url": "https://www.gskill.com/faq/1502180912/DRAM-Memory",
+      "source_kind": "support_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 11500.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "height_mm": [
+        {
+          "value": 44.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.gskill.com/faq/1502180912/DRAM-Memory",
+            "source_kind": "support_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "G.Skill FAQ: Trident Z5 and Trident Z5 RGB are 44 mm tall."
+          }
+        }
+      ]
+    },
+    "attrs": {},
+    "ports": [],
+    "notes": ["Dual channel DDR5 kit, 2 x 16 GB."]
+  },
+  {
+    "id": "psu-corsair-sf750",
+    "category": "psu",
+    "brand": "Corsair",
+    "model": "SF750 Platinum SFX",
+    "provenance": {
+      "source_url": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-sf-series",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 17500.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "wattage_w": [
+        {
+          "value": 750.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-sf-series",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "750 W continuous at 50 degrees C."
+          }
+        }
+      ],
+      "length_mm": [
+        {
+          "value": 100.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-sf-series",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "100 x 125 x 63.5 mm."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "form_factor": "sfx"
+    },
+    "ports": [
+      { "id": "sf750-12vhpwr", "kind": "pcie_12vhpwr", "capacity": 1 },
+      { "id": "sf750-pcie8", "kind": "pcie_8pin", "capacity": 2 }
+    ],
+    "notes": [
+      "Corsair's cable list for the SF750 states one 12VHPWR (12+4 pin) cable and two PCIe 8-pin (6+2) cables."
+    ]
+  },
+  {
+    "id": "psu-corsair-rm1000x",
+    "category": "psu",
+    "brand": "Corsair",
+    "model": "RM1000x",
+    "provenance": {
+      "source_url": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-rmx-series",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-01"
+    },
+    "price_inr": {
+      "value": 15500.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-11-30",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "wattage_w": [
+        {
+          "value": 1000.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-rmx-series",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "1000 W continuous at 50 degrees C."
+          }
+        }
+      ],
+      "length_mm": [
+        {
+          "value": 160.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/corsair-rmx-series",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-01",
+            "note": "160 x 150 x 86 mm."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "form_factor": "atx"
+    },
+    "ports": [
+      { "id": "rm1000x-12vhpwr", "kind": "pcie_12vhpwr", "capacity": 1 },
+      { "id": "rm1000x-pcie8", "kind": "pcie_8pin", "capacity": 4 }
+    ],
+    "notes": [
+      "Corsair's cable list states 4x PCIe 8-pin (6+2) cables specifically for the RM1000x, plus one PCIe 12V-2x6 (12+4 pin) cable."
+    ]
+  }
+]

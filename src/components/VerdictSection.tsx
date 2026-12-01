@@ -1,0 +1,167 @@
+import type { BuildEvaluation } from "@/core/generated/BuildEvaluation";
+import type { RuleEvaluation } from "@/core/generated/RuleEvaluation";
+import { cx } from "@/lib/cx";
+import { formatDelta, formatQuantity } from "@/lib/format";
+
+import { DimensionDiagram } from "./DimensionDiagram";
+import { VERDICT_PRESENTATION, ruleTitle } from "./ui";
+
+/**
+ * The verdict, and the one measurement the engine chose to lead with.
+ *
+ * The drawing is drawn from `primary_rule_id` and from nothing else. If that
+ * rule carries no evidence — missing data, or a categorical check — no drawing
+ * appears. It must never borrow a passing measurement from another rule: a
+ * green 308 mm bar under "Cannot determine" reads as compatibility, which is
+ * exactly the claim the engine refused to make.
+ */
+export function VerdictSection({ evaluation }: { evaluation: BuildEvaluation }) {
+  const presentation = VERDICT_PRESENTATION[evaluation.verdict];
+
+  const primaryRule = evaluation.primary_rule_id
+    ? (evaluation.rules.find((rule) => rule.rule_id === evaluation.primary_rule_id) ?? null)
+    : null;
+  const primaryEvidence = primaryRule?.evidence ?? null;
+  const drawable = primaryEvidence && primaryEvidence.unit === "mm" ? primaryEvidence : null;
+
+  const overshoot = drawable ? drawable.delta > 0 : false;
+
+  return (
+    <div className={cx("border-l-2 px-4 py-5 sm:px-6 sm:py-6", presentation.rule)}>
+      <div className="flex items-center gap-3">
+        <span className="label-drafting text-ink-faint">Verdict</span>
+        <span className="h-px flex-1 bg-line" aria-hidden="true" />
+        <span className="label-drafting text-ink-faint">
+          {evaluation.rules.length} rules run
+        </span>
+      </div>
+
+      <h1
+        className={cx(
+          "mt-3 text-[26px] font-semibold leading-tight tracking-tight sm:text-[34px]",
+          presentation.text,
+        )}
+      >
+        {presentation.label}
+      </h1>
+      <p className="mt-2 max-w-[52ch] text-sm leading-relaxed text-ink-dim">
+        {presentation.headline}
+      </p>
+
+      {primaryRule ? (
+        <div className="mt-5 border border-line bg-carbon-850/70">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line px-3 py-2">
+            <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-dim">
+              {ruleTitle(primaryRule.rule_id)}
+            </span>
+            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+              {primaryRule.reason_code}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 px-3 py-3">
+            {primaryEvidence ? (
+              <>
+                <span className="font-mono text-2xl text-ink sm:text-[26px]">
+                  {formatQuantity(primaryEvidence.unit, primaryEvidence.actual)}
+                </span>
+                <span className="font-mono text-sm text-ink-faint">vs</span>
+                <span className="font-mono text-base text-ink-dim">
+                  {formatQuantity(primaryEvidence.unit, primaryEvidence.limit)} limit
+                </span>
+                <span
+                  className={cx(
+                    "ml-auto border border-current px-2 py-0.5 font-mono text-sm",
+                    overshoot ? "text-fail" : "text-ink-dim",
+                  )}
+                >
+                  {formatDelta(primaryEvidence.unit, primaryEvidence.delta)}
+                </span>
+              </>
+            ) : (
+              <span className="font-mono text-sm text-ink-dim">
+                {primaryRule.outcome === "INSUFFICIENT_DATA"
+                  ? "No measurement: the figure this rule needs is not published."
+                  : "No measurement to show — this comparison is categorical."}
+              </span>
+            )}
+          </div>
+
+          {primaryEvidence?.disputed ? (
+            <p className="border-t border-line px-3 py-2 font-mono text-[11px] text-warn">
+              Sources disagree on this figure. Both claims are kept; the most restrictive one is used.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {drawable && primaryRule ? (
+        <DimensionDiagram evidence={drawable} ruleId={primaryRule.rule_id} />
+      ) : null}
+      {!drawable && primaryRule ? <UnavailableMeasurement rule={primaryRule} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Shown instead of a drawing when the leading rule has nothing to plot.
+ *
+ * Deliberately an empty frame rather than a substitute measurement: the absence
+ * is the finding, and the receipt below names the missing value.
+ */
+function UnavailableMeasurement({ rule }: { rule: RuleEvaluation }) {
+  const missing = rule.outcome === "INSUFFICIENT_DATA";
+
+  return (
+    <figure className="mt-6 border border-dashed border-line-strong bg-carbon-900/40 px-3 pt-3 pb-2.5">
+      <div className="flex items-center gap-3">
+        <span className={cx("label-drafting", missing ? "text-unknown" : "text-ink-faint")}>
+          Measurement unavailable
+        </span>
+        <span className="h-px flex-1 bg-line" aria-hidden="true" />
+        <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+          {rule.reason_code}
+        </span>
+      </div>
+
+      <div className="mt-3 flex items-start gap-4 border border-dashed border-line px-3 py-4">
+        <svg
+          width="44"
+          height="28"
+          viewBox="0 0 44 28"
+          aria-hidden="true"
+          className="mt-0.5 shrink-0"
+        >
+          <line
+            x1="1"
+            y1="1"
+            x2="43"
+            y2="27"
+            className="stroke-line-strong"
+            strokeWidth="1"
+            strokeDasharray="2 3"
+          />
+          <line
+            x1="43"
+            y1="1"
+            x2="1"
+            y2="27"
+            className="stroke-line-strong"
+            strokeWidth="1"
+            strokeDasharray="2 3"
+          />
+        </svg>
+        <p className="max-w-[52ch] text-sm leading-relaxed text-ink-dim">
+          {missing
+            ? "No drawing: this rule compares a figure the catalog does not publish. There is nothing to plot, and no passing measurement from another rule is shown in its place."
+            : "No drawing: this rule is a categorical check — socket, form factor or connector count — not a dimension."}
+        </p>
+      </div>
+
+      <figcaption className="mt-2.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 border-t border-line pt-2 font-mono text-[11px] text-ink-faint">
+        <span className="text-ink-dim">{rule.rule_id}</span>
+        <span>{missing ? "no published figure" : "no dimension to draw"}</span>
+      </figcaption>
+    </figure>
+  );
+}

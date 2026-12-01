@@ -1,0 +1,7 @@
+# Type generation target for `cargo test -p rigfit-core --features ts-export`.
+#
+# `relative = true` resolves against the parent of this config file, i.e. the
+# workspace root, so generated types always land in Comp3D/src/core/generated
+# regardless of which crate directory cargo runs from.
+[env]
+TS_RS_EXPORT_DIR = { value = "src/core/generated", relative = true }

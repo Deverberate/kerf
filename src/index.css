@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+/*
+ * RigFit's surface is a drawing board, not a dashboard: graphite paper, hairline
+ * rules, monospace annotation, and colour reserved almost entirely for verdicts.
+ */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-carbon-950: #0a0b0d;
+  --color-carbon-900: #0f1114;
+  --color-carbon-850: #13161a;
+  --color-carbon-800: #171b20;
+  --color-carbon-700: #21262c;
+
+  --color-line: #262c33;
+  --color-line-strong: #3a434d;
+
+  --color-ink: #e9edf0;
+  --color-ink-dim: #98a3ad;
+  --color-ink-faint: #6a747d;
+
+  --color-pass: #63c39a;
+  --color-warn: #d8a851;
+  --color-fail: #e2685c;
+  --color-unknown: #8aa0b8;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-carbon-950);
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.026) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.026) 1px, transparent 1px);
+    background-size: 32px 32px;
+    background-attachment: fixed;
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgb(216 168 81 / 0.28);
+  }
+
+  :focus-visible {
+    outline: 1px solid var(--color-warn);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Drawing-sheet annotation: small, wide, monospace, upper case. */
+  .label-drafting {
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    line-height: 1;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+}

@@ -1,0 +1,22 @@
+[workspace]
+members = ["crates/rigfit-core", "crates/rigfit-wasm"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["RigFit"]
+
+# Release profile is tuned for wasm size, not native throughput.
+# Release profile is tuned for wasm size, not native throughput.
+#
+# `strip` is deliberately off: stripping removes the `target_features` custom
+# section, which leaves wasm-opt unable to tell which proposals the module uses.
+# It then rejects the binary outright. wasm-opt's own `-O` already drops debug
+# sections, so the shipped .wasm is stripped either way.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

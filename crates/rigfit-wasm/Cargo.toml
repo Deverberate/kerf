@@ -1,0 +1,21 @@
+[package]
+name = "rigfit-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "wasm-bindgen boundary for the RigFit core engine. Contains no compatibility logic."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+# Rust 1.99 emits bulk-memory operations that need explicit binaryen flags.
+# Without this, wasm-pack leaves an unoptimised binary behind and reports failure.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O", "--enable-bulk-memory", "--enable-bulk-memory-opt"]
+
+[dependencies]
+rigfit-core = { path = "../rigfit-core" }
+wasm-bindgen = "0.2.130"
+serde_json = "1"
+console_error_panic_hook = "0.1"

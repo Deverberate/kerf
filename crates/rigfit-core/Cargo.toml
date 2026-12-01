@@ -1,0 +1,15 @@
+[package]
+name = "rigfit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "RigFit compatibility engine: hardware model, clearance rules, power and connection planning."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ts-rs = { version = "12", optional = true }
+
+[features]
+# Enables TypeScript type export. Off by default so the wasm build stays small.
+ts-export = ["dep:ts-rs"]
