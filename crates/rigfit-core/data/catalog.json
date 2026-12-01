@@ -65,11 +65,40 @@
             "note": "Maximum in ATX PSU mode; SFX and SFX-L units are shorter."
           }
         }
+      ],
+      "gpu_max_height_mm": [
+        {
+          "value": null,
+          "unit": "mm",
+          "provenance": {
+            "source_url": null,
+            "source_kind": "authored_estimate",
+            "confidence": "unknown",
+            "verification": "unverified",
+            "last_checked": "2026-12-02",
+            "note": "Lian Li Q58 specification table publishes Max 320 mm GPU length and 3 expansion slots without stating a GPU height ceiling in mm."
+          }
+        }
+      ],
+      "gpu_max_thickness_mm": [
+        {
+          "value": null,
+          "unit": "mm",
+          "provenance": {
+            "source_url": null,
+            "source_kind": "authored_estimate",
+            "confidence": "unknown",
+            "verification": "unverified",
+            "last_checked": "2026-12-02",
+            "note": "Lian Li specifies support up to a 3-slot thick GPU without publishing a millimetre thickness ceiling."
+          }
+        }
       ]
     },
     "attrs": {
       "mb_support": "mini-itx",
       "psu_support": "sfx,sfx-l,atx",
+      "expansion_slots": "3",
       "layout": "sandwich"
     },
     "ports": [
@@ -78,7 +107,148 @@
     ],
     "notes": [
       "The GPU sits on a riser against the side panel, so length is measured front-to-back through the frame.",
-      "Lian Li warns that a card close to 320 mm leaves almost no space for the front I/O cabling."
+      "Lian Li warns that a card close to 320 mm leaves almost no space for the front I/O cabling.",
+      "Q58 variants ship with either a PCIe 3.0 riser (Q58X3/Q58W3, with a Gen3 BIOS note for PCIe 4.0 boards/GPUs) or a PCIe 4.0 riser (Q58X4/Q58W4)."
+    ]
+  },
+  {
+    "id": "case-cm-nr200p",
+    "category": "case",
+    "brand": "Cooler Master",
+    "model": "MasterBox NR200P",
+    "provenance": {
+      "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+      "source_kind": "manufacturer_page",
+      "confidence": "manufacturer",
+      "verification": "source_accessed",
+      "last_checked": "2026-12-02"
+    },
+    "price_inr": {
+      "value": 8900.0,
+      "unit": "rupee",
+      "provenance": {
+        "source_url": null,
+        "source_kind": "authored_estimate",
+        "confidence": "estimated",
+        "verification": "unverified",
+        "last_checked": "2026-12-02",
+        "note": "Indicative Indian street price in RigFit's own budget model. Not a live quote and not read from a retailer listing."
+      }
+    },
+    "specs": {
+      "gpu_max_length_mm": [
+        {
+          "value": 330.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "Clearance - GFX L: 330mm (incl. power connector)."
+          }
+        }
+      ],
+      "gpu_max_height_mm": [
+        {
+          "value": 156.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "Clearance - GFX H: 156mm (incl. power connector)."
+          }
+        }
+      ],
+      "gpu_max_thickness_mm": [
+        {
+          "value": 60.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "Clearance - GFX W: 60mm (triple slot). Width specification does not state power-connector inclusion."
+          }
+        }
+      ],
+      "cooler_max_height_mm": [
+        {
+          "value": 155.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "Clearance - CPU Cooler: 155mm (vented steel side panel)."
+          }
+        }
+      ],
+      "cooler_max_height_glass_mm": [
+        {
+          "value": 153.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "Clearance - CPU Cooler: 153mm (tempered glass side panel)."
+          }
+        }
+      ],
+      "cooler_max_height_vertical_gpu_mm": [
+        {
+          "value": 76.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "Clearance - CPU Cooler: 76mm (GPU in vertical position)."
+          }
+        }
+      ],
+      "psu_max_length_mm": [
+        {
+          "value": 130.0,
+          "unit": "mm",
+          "provenance": {
+            "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "Clearance - PSU: 130mm (SFX, SFX-L)."
+          }
+        }
+      ]
+    },
+    "attrs": {
+      "sku": "MCB-NR200P-KGNN-S00",
+      "model_variant": "original",
+      "mb_support": "mini-itx,mini-dtx",
+      "psu_support": "sfx,sfx-l",
+      "expansion_slots": "3",
+      "riser_pcie_gen": "3.0",
+      "layout": "classic-itx"
+    },
+    "ports": [],
+    "notes": [
+      "Original MasterBox NR200P (MCB-NR200P-KGNN-S00 / WGNN-S00), strictly distinct from NR200P V2 and V3.",
+      "Includes 1x PCIe 3.0 x16 riser cable in the box (queued for typed BoolFact riser_included in M4.1b).",
+      "Cooler Master Note: If using the included PCIe 3.0 riser with a PCIe 4.0 motherboard, select PCI-E 3.0 in BIOS before installation."
     ]
   },
   {
@@ -147,16 +317,46 @@
             "note": "Lian Li's page confirms SFX/SFX-L support but publishes no maximum PSU body length. RigFit records this as unknown instead of assuming SFX-L's 130 mm, so the PSU-length rule returns INSUFFICIENT_DATA for this case."
           }
         }
+      ],
+      "gpu_max_height_mm": [
+        {
+          "value": null,
+          "unit": "mm",
+          "provenance": {
+            "source_url": null,
+            "source_kind": "authored_estimate",
+            "confidence": "unknown",
+            "verification": "unverified",
+            "last_checked": "2026-12-02",
+            "note": "Lian Li A4-H2O publishes Max 322 mm length and 3 expansion slots without stating a GPU height limit in mm."
+          }
+        }
+      ],
+      "gpu_max_thickness_mm": [
+        {
+          "value": null,
+          "unit": "mm",
+          "provenance": {
+            "source_url": null,
+            "source_kind": "authored_estimate",
+            "confidence": "unknown",
+            "verification": "unverified",
+            "last_checked": "2026-12-02",
+            "note": "Lian Li states triple-slot (3-slot) GPU support without publishing a millimetre thickness ceiling."
+          }
+        }
       ]
     },
     "attrs": {
       "mb_support": "mini-itx",
       "psu_support": "sfx,sfx-l",
+      "expansion_slots": "3",
       "layout": "sandwich"
     },
     "ports": [],
     "notes": [
-      "Designed around a 240 mm AIO on top; the 55 mm CPU-side ceiling leaves air coolers only 55 mm."
+      "Designed around a 240 mm AIO on top; the 55 mm CPU-side ceiling leaves air coolers only 55 mm.",
+      "Current Lian Li A4-H2O listings (A4H20 X5 / A5) specify a PCIe 5.0 riser cable (prior production revisions shipped with PCIe 3.0/4.0 risers)."
     ]
   },
   {
@@ -225,11 +425,40 @@
             "note": "Lian Li's specification table reads 'PSU SUPPORT: ATX (Under 232mm)'. RigFit compares with <=, so the two readings differ only for a unit of exactly 232 mm, and no catalog PSU is that length."
           }
         }
+      ],
+      "gpu_max_height_mm": [
+        {
+          "value": null,
+          "unit": "mm",
+          "provenance": {
+            "source_url": null,
+            "source_kind": "authored_estimate",
+            "confidence": "unknown",
+            "verification": "unverified",
+            "last_checked": "2026-12-02",
+            "note": "Lian Li O11 Vision specification table publishes 430 mm length and 6+1 expansion slots without stating horizontal GPU height or width in mm."
+          }
+        }
+      ],
+      "gpu_max_thickness_mm": [
+        {
+          "value": null,
+          "unit": "mm",
+          "provenance": {
+            "source_url": null,
+            "source_kind": "authored_estimate",
+            "confidence": "unknown",
+            "verification": "unverified",
+            "last_checked": "2026-12-02",
+            "note": "Lian Li O11 Vision specifies 6+1 expansion slots (or 4-slot vertical with optional kit) without a millimetre GPU thickness limit."
+          }
+        }
       ]
     },
     "attrs": {
       "mb_support": "e-atx,atx,micro-atx,mini-itx",
       "psu_support": "atx",
+      "expansion_slots": "6+1",
       "layout": "dual-chamber"
     },
     "ports": [
@@ -387,7 +616,8 @@
     "specs": {},
     "attrs": {
       "socket": "am5",
-      "form_factor": "mini-itx"
+      "form_factor": "mini-itx",
+      "pcie_x16_gen": "5.0"
     },
     "ports": [
       { "id": "b650ei-fan", "kind": "fan_header", "capacity": 3 },
@@ -426,7 +656,8 @@
     "specs": {},
     "attrs": {
       "socket": "am5",
-      "form_factor": "atx"
+      "form_factor": "atx",
+      "pcie_x16_gen": "4.0"
     },
     "ports": [
       { "id": "tomahawk-fan", "kind": "fan_header", "capacity": 8 },
@@ -646,10 +877,40 @@
             "note": "MSI states 450 W in silent mode and 480 W in gaming mode. RigFit budgets the higher figure."
           }
         }
+      ],
+      "psu_min_w": [
+        {
+          "value": 850.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4090-SUPRIM-X-24G/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "MSI RECOMMENDED PSU row reads '1000W (Min. 850W)'."
+          }
+        }
+      ],
+      "psu_rec_w": [
+        {
+          "value": 1000.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4090-SUPRIM-X-24G/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "MSI RECOMMENDED PSU row reads '1000W (Min. 850W)'."
+          }
+        }
       ]
     },
     "attrs": {
-      "power_connector": "12vhpwr"
+      "power_connector": "12vhpwr",
+      "power_connector_label": "16-pin x 1",
+      "pcie_gen": "4.0"
     },
     "ports": [],
     "notes": ["MSI recommends a 1000 W PSU, with 850 W as the minimum."]
@@ -734,10 +995,40 @@
             "note": "MSI power consumption 285 W; recommended PSU 700 W."
           }
         }
+      ],
+      "psu_min_w": [
+        {
+          "value": null,
+          "unit": "watt",
+          "provenance": {
+            "source_url": null,
+            "source_kind": "authored_estimate",
+            "confidence": "unknown",
+            "verification": "unverified",
+            "last_checked": "2026-12-02",
+            "note": "MSI's reviewed specification page lists 700 W recommended PSU and does not provide a separate minimum figure."
+          }
+        }
+      ],
+      "psu_rec_w": [
+        {
+          "value": 700.0,
+          "unit": "watt",
+          "provenance": {
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4070-Ti-SUPER-16G-VENTUS-3X/Specification",
+            "source_kind": "manufacturer_page",
+            "confidence": "manufacturer",
+            "verification": "source_accessed",
+            "last_checked": "2026-12-02",
+            "note": "MSI RECOMMENDED PSU: 700 W."
+          }
+        }
       ]
     },
     "attrs": {
-      "power_connector": "12vhpwr"
+      "power_connector": "12vhpwr",
+      "power_connector_label": "16-pin x 1",
+      "pcie_gen": "4.0"
     },
     "ports": [],
     "notes": [

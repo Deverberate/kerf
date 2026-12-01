@@ -323,3 +323,90 @@ npm run build:wasm
 When a manufacturer changes a page, update the `value`, the `note` and
 `last_checked` together, then add a row to this file. A figure without a dated
 row here should be treated as unverified by anyone reading the catalog.
+
+---
+
+## 8. M4.1a Audit Addendum — 2 December 2026 (15 Components)
+
+This addendum records the primary-source manufacturer verification for M4.1a (`m4/component-builder` based on `23ad827`), strictly separating **Known** (sourced from the OEM page), **Explicitly Unpublished** (`unknown` / `value: null`), and **Not Yet Verified** items queued for later stages. No new compatibility rules or M4.1b model structs are implemented in M4.1a.
+
+### 8.1 Original Cooler Master MasterBox NR200P (`case-cm-nr200p` · `MCB-NR200P-KGNN-S00`)
+
+**Source:** `https://www.coolermaster.com/en-global/products/masterbox-nr200p.html` (HTTP 200 accessed `2026-12-02`; white SKU `MCB-NR200P-WGNN-S00`).
+
+**Model exclusion:** Strictly the **original NR200P** (`classic-itx`, 18.25 L, horizontal or optional vertical GPU, SFX/SFX-L PSU). Distinct from **NR200P V2** and **NR200P V3**, whose internal layouts must never be mixed into this entry.
+
+| Spec / Fact Key | Recorded Value | Source Table Text | State |
+| --- | --- | --- | --- |
+| `gpu_max_length_mm` | `330.0 mm` | `Clearance - GFX: L: 330mm (incl. power connector)` | Known |
+| `gpu_max_height_mm` | `156.0 mm` | `Clearance - GFX: H: 156mm (incl. power connector)` | Known |
+| `gpu_max_thickness_mm` | `60.0 mm` | `Clearance - GFX: W: 60mm (triple slot)` *(no connector claim)* | Known |
+| `cooler_max_height_mm` | `155.0 mm` | `Clearance - CPU Cooler: 155mm (vented steel side panel)` | Known |
+| `cooler_max_height_glass_mm` | `153.0 mm` | `Clearance - CPU Cooler: 153mm (tempered glass side panel)` | Known |
+| `cooler_max_height_vertical_gpu_mm` | `76.0 mm` | `Clearance - CPU Cooler: 76mm (GPU in vertical position)` | Known |
+| `psu_max_length_mm` | `130.0 mm` | `Clearance - PSU: 130mm` (`Power Supply Support: SFX, SFX-L`) | Known *(rejects unverified 135 mm third-party claim)* |
+| `mb_support` | `mini-itx,mini-dtx` | `Mini-ITX, Mini-DTX, Max. size: 244 x 226mm` | Known |
+| `expansion_slots` | `3` | `Expansion Slots: 3` | Known |
+| `riser_pcie_gen` | `3.0` | `Accessories: 1x PCIe 3.0 x16 riser cable` | Known |
+| Riser BIOS fallback doc | Case-specific note | *"only compatible for devices that support the PCI-E 3.0 specification. If you use this product with a motherboard that supports PCI-E 4.0, please enter into BIOS option and select PCI-E 3.0 before installation."* | Known (notes; typed M4.1b `BoolFact` queued) |
+| `price_inr` | `8,900 INR` (`estimated`) | Indicative Indian street price in RigFit's own budget model (`source_url: null`, `verification: unverified`, not manufacturer-verified) | Estimated (authored budget figure) |
+
+### 8.2 GPU Dimension Definitions, Orientation Mapping & Provisional Status
+
+To prepare M4.1b/M4.1c multi-axis rules without pinning unverified assumptions early:
+- **Provisional Status:** All NR200P GPU dimensional comparisons (such as NR200P `330 x 156 x 60 mm` vs RTX 4090 SUPRIM X `336 x 142 x 78 mm` or RTX 4070 Ti SUPER `308 x 120 x 50 mm`) remain **provisional** until M4.1b/M4.1c formalizes axis mapping, mounting orientation (`horizontal` vs `vertical`), power-connector clearance (`GFX L`/`GFX H` incl. connector vs `GFX W`), and chassis datum measurement assumptions in `rigfit-core`.
+- **GPU Body Dimensions (`gpu.length_mm`, `gpu.height_mm`, `gpu.thickness_mm`):** Manufacturer card body outer bounds along PCIe card lengthwise (`length_mm`, Z/front-to-back in horizontal desktop mount), vertical PCB+heatsink span from PCIe finger edge to top (`height_mm`, Y), and cooler shroud thickness (`thickness_mm`, X/vertical-slots). MSI's specification tables (`336 x 142 x 78 mm` and `308 x 120 x 50 mm`) report bare card body dimensions excluding flexible PCIe power cable bend clearance.
+- **Horizontal Orientation (`gpu_orientation = "horizontal"`):**
+  - `gpu.length_mm` compares against `case.gpu_max_length_mm` (`GFX L: 330 mm` on NR200P, explicitly connector-inclusive per Cooler Master).
+  - `gpu.height_mm` compares against `case.gpu_max_height_mm` (`GFX H: 156 mm` on NR200P, explicitly connector-inclusive).
+  - `gpu.thickness_mm` compares against `case.gpu_max_thickness_mm` (`GFX W: 60 mm` triple-slot on NR200P; bare card thickness vs chassis bay width).
+- **Vertical Orientation (`gpu_orientation = "vertical"`, via riser):**
+  - Rotates the card `+90°` around Z so GPU thickness (`thickness_mm`, X) now extends laterally toward the side panel (`60 mm` triple-slot bay limit / CPU-side trade-off limiting cooler height to `76 mm`), while `height_mm` sits vertically above the bottom bay (`GFX H: 156 mm`) and `length_mm` remains front-to-back (`GFX L: 330 mm`). Exact vertical thickness vs bottom-fan interaction remains bounded by NR200P's published `60 mm` `W` ceiling in M4.1c (and never inferred as cable-bend safety, which remains `NOT_MODELLED`).
+
+### 8.3 MSI RTX 4090 SUPRIM X 24G (`gpu-msi-rtx-4090-suprim-x`)
+
+**Source:** `https://www.msi.com/Graphics-Card/GeForce-RTX-4090-SUPRIM-X-24G/Specification` (checked `2026-12-01` & re-verified `2026-12-02` via search grounding).
+
+| Spec / Attr Key | Recorded Value | Source Basis | State |
+| --- | --- | --- | --- |
+| `length_mm` / `height_mm` / `thickness_mm` | `336.0` / `142.0` / `78.0 mm` | `336 x 142 x 78 mm` | Known |
+| `power_w` | `480.0 W` | `Silent mode: 450W / Gaming mode: 480W` | Known |
+| `psu_rec_w` / `psu_min_w` | `1000.0 W` / `850.0 W` | `RECOMMENDED PSU: 1000W (Min. 850W)` | Known |
+| `power_connector_label` / `power_connector` | `16-pin x 1` (`12vhpwr` ledger key) | `Power Connectors: 16-pin x 1` *(do not claim `12V-2x6` unless SKU page states it)* | Known |
+| `pcie_gen` | `4.0` | `Interface: PCI Express Gen 4` | Known |
+
+### 8.4 MSI RTX 4070 Ti SUPER 16G VENTUS 3X (`gpu-msi-rtx-4070-ti-super-ventus-3x`)
+
+**Source:** `https://www.msi.com/Graphics-Card/GeForce-RTX-4070-Ti-SUPER-16G-VENTUS-3X/Specification` (checked `2026-12-01` & re-verified `2026-12-02`).
+
+| Spec / Attr Key | Recorded Value | Source Basis | State |
+| --- | --- | --- | --- |
+| `length_mm` / `height_mm` / `thickness_mm` | `308.0` / `120.0` / `50.0 mm` | `308 x 120 x 50 mm` *(note: MSI regional Ventus 3X OC batch sheets list 52 mm on some variants; pinned SKU stays 50.0 mm)* | Known |
+| `power_w` | `285.0 W` | `Power Consumption: 285 W` | Known |
+| `psu_rec_w` | `700.0 W` | `Recommended PSU: 700 W` | Known |
+| `psu_min_w` | **`unknown`** (`null`) | MSI's reviewed specification page lists `700 W` recommended PSU and does not provide a separate minimum figure | **Unprovided (`unknown`)** (no minimum figure invented for Check B) |
+| `power_connector_label` / `pcie_gen` | `16-pin x 1` / `4.0` | `16-pin x 1`, `PCI Express Gen 4` | Known |
+
+### 8.5 Existing Cases Dimensional Re-Audit (`Q58`, `A4-H2O`, `O11 Vision`)
+
+Live Lian Li specification pages (`https://lian-li.com/product/q58/`, `https://lian-li.com/product/a4h2o/`, `https://lian-li.com/product/o11-vision/`) were re-read on `2026-12-02`:
+- **`case-lian-li-q58`:** Confirms `gpu_max_length_mm = 320.0`, `cooler_max_height_mm = 67.0`, `psu_max_length_mm = 160.0`, `expansion_slots = 3`. **Lian Li does not publish GPU height or thickness limits in millimetres**, so `gpu_max_height_mm` and `gpu_max_thickness_mm` are recorded as **`unknown`** (`null`). Notes record `Q58X3` (PCIe 3.0 riser + Gen3 BIOS note) vs `Q58X4` (PCIe 4.0 riser) SKU split; single SKU selection/ambiguity stays unresolved until typed `BoolFact` + variant audit in M4.1b.
+- **`case-lian-li-a4-h2o`:** Confirms `gpu_max_length_mm = 322.0`, `cooler_max_height_mm = 55.0`, `psu_max_length_mm = unknown`, `expansion_slots = 3`. **`gpu_max_height_mm` and `gpu_max_thickness_mm` are explicitly unpublished in mm (`unknown`).** Current Lian Li page (`A4H20 X5 / A5`) specifies a PCIe 5.0 riser cable (prior production batches shipped with PCIe 3.0 / 4.0).
+- **`case-lian-li-o11-vision`:** Confirms `gpu_max_length_mm = 430.0`, `cooler_max_height_mm = 174.0`, `psu_max_length_mm = 232.0`, `expansion_slots = 6+1`. **`gpu_max_height_mm` and `gpu_max_thickness_mm` are explicitly unpublished in mm (`unknown`).**
+- **Motherboard PCIe Gen Verified (`2026-12-02`):** `mb-asus-rog-strix-b650e-i` (`pcie_x16_gen = "5.0"` per `rog.asus.com`) and `mb-msi-mag-b650-tomahawk` (`pcie_x16_gen = "4.0"` per `msi.com`).
+
+### 8.6 Typed `BoolFact` Schema Requirements (Queued for M4.1b)
+
+String booleans (`"true"` / `"false"` in `attrs`) must never be introduced. M4.1b will add `facts: BTreeMap<String, BoolFact>` to `Component` in Rust where `BoolFact { value: Option<bool>, provenance: Provenance }` mirrors `Spec` validation in `Catalog::validate()`:
+- `Confidence::Manufacturer | Verified` requires `value: Some(bool)`, `https://` `source_url`, and non-`unverified` status.
+- `Confidence::Unknown` requires `value: None` and a written explanatory `note`.
+- Initial keys queued after M4.1b struct lands:
+  - `Case`: `riser_included` (`case-cm-nr200p: Some(true)`), `riser_has_bios_fallback_doc` (`case-cm-nr200p: Some(true)`). *(Note: `Q58` `riser_pcie_gen` / `riser_has_bios_fallback_doc` depends on pinning `Q58X3` vs `Q58X4` or declaring `unknown` cleanly.)*
+  - `Motherboard`: `supports_pcie_link_downgrade` (**Unresolved / Not Yet Audited** from ASUS/MSI BIOS manuals; must be marked `Unknown` unless verified in manual PDFs during M4.1b).
+
+### 8.7 Required Minimal Additions Queued (Strict `Not Yet Verified` Status)
+
+To avoid shipping an unusable slot or dead test path in M4, the following minimal catalog additions are queued (kept **out** of `catalog.json` until verified from primary OEM pages in a pre-M4.1b/M4.2 audit commit):
+1. **LGA1700 Motherboard** (`Not Yet Audited`): pairs with existing `cpu-intel-i5-14600k` (e.g., an audited Mini-ITX LGA1700 board compatible with NR200P / Q58 so M4 builder users picking `i5-14600K` have at least one valid build path).
+2. **DIMM-Overhanging Air Cooler & Compliant Alternate PSU (`>= 850 W` SFX / SFX-L `<= 130 mm`)** (`Not Yet Audited`): needed so M4 users inspecting NR200P + RTX 4090 SUPRIM X (`Check B: 850 W min`) or `ram_clearance` numeric comparisons have audited non-failing alternatives beyond RM1000x (`ATX`).
+3. **Cooler `155 mm` / `153 mm` Glass Context Specimen** (`Not Yet Audited`, optional): `cooler-noctua-nh-u12s` (`158 mm`) already tests steel/glass/vertical exceedance cleanly against NR200P (`155 / 153 / 76 mm`).

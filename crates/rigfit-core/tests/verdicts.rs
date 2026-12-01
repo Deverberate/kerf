@@ -490,6 +490,13 @@ fn catalog_matches_the_audited_manifest() {
         ("case-lian-li-q58", "gpu_max_length_mm", 320.0),
         ("case-lian-li-q58", "cooler_max_height_mm", 67.0),
         ("case-lian-li-q58", "psu_max_length_mm", 160.0),
+        ("case-cm-nr200p", "gpu_max_length_mm", 330.0),
+        ("case-cm-nr200p", "gpu_max_height_mm", 156.0),
+        ("case-cm-nr200p", "gpu_max_thickness_mm", 60.0),
+        ("case-cm-nr200p", "cooler_max_height_mm", 155.0),
+        ("case-cm-nr200p", "cooler_max_height_glass_mm", 153.0),
+        ("case-cm-nr200p", "cooler_max_height_vertical_gpu_mm", 76.0),
+        ("case-cm-nr200p", "psu_max_length_mm", 130.0),
         ("case-lian-li-a4-h2o", "gpu_max_length_mm", 322.0),
         ("case-lian-li-a4-h2o", "cooler_max_height_mm", 55.0),
         ("case-lian-li-o11-vision", "gpu_max_length_mm", 430.0),
@@ -501,9 +508,16 @@ fn catalog_matches_the_audited_manifest() {
         ("cooler-noctua-nh-l9x65", "height_mm", 65.0),
         ("cooler-noctua-nh-u12s", "height_mm", 158.0),
         ("gpu-msi-rtx-4090-suprim-x", "length_mm", 336.0),
+        ("gpu-msi-rtx-4090-suprim-x", "height_mm", 142.0),
+        ("gpu-msi-rtx-4090-suprim-x", "thickness_mm", 78.0),
         ("gpu-msi-rtx-4090-suprim-x", "power_w", 480.0),
+        ("gpu-msi-rtx-4090-suprim-x", "psu_min_w", 850.0),
+        ("gpu-msi-rtx-4090-suprim-x", "psu_rec_w", 1000.0),
         ("gpu-msi-rtx-4070-ti-super-ventus-3x", "length_mm", 308.0),
+        ("gpu-msi-rtx-4070-ti-super-ventus-3x", "height_mm", 120.0),
+        ("gpu-msi-rtx-4070-ti-super-ventus-3x", "thickness_mm", 50.0),
         ("gpu-msi-rtx-4070-ti-super-ventus-3x", "power_w", 285.0),
+        ("gpu-msi-rtx-4070-ti-super-ventus-3x", "psu_rec_w", 700.0),
         ("mem-gskill-trident-z5-32gb", "height_mm", 44.0),
         ("psu-corsair-sf750", "wattage_w", 750.0),
         ("psu-corsair-sf750", "length_mm", 100.0),
@@ -534,14 +548,24 @@ fn catalog_matches_the_audited_manifest() {
     assert_eq!(fan_headers("mb-asus-rog-strix-b650e-i"), 3);
     assert_eq!(fan_headers("mb-msi-mag-b650-tomahawk"), 8);
 
-    // The two admitted unknowns must stay admitted. Filling either in with a
-    // plausible-looking number is exactly the failure the policy forbids.
-    assert!(catalog
-        .get("cpu-amd-ryzen-5-7600")
-        .unwrap()
-        .is_unknown("max_power_w"));
-    assert!(catalog
-        .get("case-lian-li-a4-h2o")
-        .unwrap()
-        .is_unknown("psu_max_length_mm"));
+    // Admitted unknowns must stay admitted across M4.1a audit updates.
+    for (id, key) in [
+        ("cpu-amd-ryzen-5-7600", "max_power_w"),
+        ("case-lian-li-a4-h2o", "psu_max_length_mm"),
+        ("case-lian-li-q58", "gpu_max_height_mm"),
+        ("case-lian-li-q58", "gpu_max_thickness_mm"),
+        ("case-lian-li-a4-h2o", "gpu_max_height_mm"),
+        ("case-lian-li-a4-h2o", "gpu_max_thickness_mm"),
+        ("case-lian-li-o11-vision", "gpu_max_height_mm"),
+        ("case-lian-li-o11-vision", "gpu_max_thickness_mm"),
+        ("gpu-msi-rtx-4070-ti-super-ventus-3x", "psu_min_w"),
+    ] {
+        assert!(
+            catalog
+                .get(id)
+                .unwrap_or_else(|| panic!("{id} missing"))
+                .is_unknown(key),
+            "{id}: {key} must remain explicitly unknown"
+        );
+    }
 }
