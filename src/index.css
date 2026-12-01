@@ -182,4 +182,29 @@
     border: 1px solid var(--color-line);
     border-radius: var(--radius-xs);
   }
+
+  /* Precision CAD bench drafting floor (pure CSS gradients, zero blur or animation) */
+  .cad-bench-grid {
+    background-color: var(--color-carbon-950);
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.032) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.032) 1px, transparent 1px),
+      linear-gradient(to right, rgb(229 143 60 / 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(229 143 60 / 0.06) 1px, transparent 1px);
+    background-size:
+      24px 24px,
+      24px 24px,
+      96px 96px,
+      96px 96px;
+  }
+
+  .cad-hatch-fail {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgb(235 115 102 / 0.16) 0,
+      rgb(235 115 102 / 0.16) 3px,
+      transparent 3px,
+      transparent 7px
+    );
+  }
 }

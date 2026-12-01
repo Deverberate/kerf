@@ -4,15 +4,15 @@ import { describe, expect, it } from "vitest";
 import App from "@/App";
 
 /**
- * Interface tests against the real engine.
+ * Interface tests against both the M3.4 Persistent Construction Workshop shell
+ * and the real Rust/WASM compatibility engine (M1/M2 Verified Builds).
  *
- * Nothing here is mocked: `App` boots the WebAssembly core and every verdict and
- * number asserted below was computed by Rust. What these tests protect is the
- * wiring — that each build reaches its own state, that only one report is ever
- * on screen, and that the screen does not invent a measurement it was not given.
+ * Nothing compatibility-wise is mocked: switching to Verified Builds boots the
+ * WebAssembly core and runs every real Rust assertion unchanged, while the
+ * Workshop Shell tests verify layout boundaries, honest provisional states,
+ * context-dependent limits, and mobile-safe fixed widths.
  */
 
-/** The four builds, and the state each is supposed to reach. */
 const SCENARIOS = [
   { tab: /^Mid-tower$/i, verdict: "Fits" },
   { tab: /^Q58 tight$/i, verdict: "Fits, with disclaimers" },
@@ -22,8 +22,9 @@ const SCENARIOS = [
 
 const ALL_VERDICTS = SCENARIOS.map((scenario) => scenario.verdict);
 
-async function renderApp() {
+async function renderAppInEngineMode() {
   render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: /^Verified Builds$/i }));
   return screen.findByRole("heading", { level: 1 });
 }
 
@@ -31,19 +32,79 @@ function openTab(label: RegExp) {
   fireEvent.click(screen.getByRole("tab", { name: label }));
 }
 
-/** The dimension drawing, whether it renders as the wide SVG or the ruler form. */
 function drawings() {
   return screen.queryAllByRole("img", { name: /against a .* limit, a difference of/i });
 }
 
-describe("scenario tabs", () => {
+function fixedWidthsWiderThan(root: ParentNode, limit: number): string[] {
+  const offenders: string[] = [];
+  const elements = Array.from(root.querySelectorAll<HTMLElement>("*"));
+  for (const element of elements) {
+    for (const token of Array.from(element.classList)) {
+      const match = /^(?:min-)?w-\[(\d+(?:\.\d+)?)(px|rem)\]$/.exec(token);
+      if (!match) continue;
+      const value = match[2] === "rem" ? Number(match[1]) * 16 : Number(match[1]);
+      if (value > limit) offenders.push(`${element.tagName.toLowerCase()}.${token}`);
+    }
+  }
+  return offenders;
+}
+
+describe("M3.4 persistent construction workshop shell", () => {
+  it("opens on the NR200P workshop shell with all 7 categories and provisional labels", async () => {
+    render(<App />);
+
+    const heading = await screen.findByRole("heading", { level: 1 });
+    expect(heading.textContent).toMatch(/MasterBox NR200P/i);
+
+    expect(screen.getByRole("region", { name: /Persistent Construction Bench/i })).toBeTruthy();
+    expect(screen.getByRole("region", { name: /Docked Component Tray/i })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: /Anchored WHY Evidence Drawer/i })).toBeTruthy();
+
+    expect(screen.getAllByText(/Provisional Shell/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/7 Bays/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /05 Cooler/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /04 GPU/i })).toBeTruthy();
+  });
+
+  it("updates displayed cooler limits strictly by panel and GPU orientation context", () => {
+    render(<App />);
+
+    expect(screen.getByText(/155 mm \(Vented Steel Side Panel\)/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Glass \(153 mm\)/i }));
+    expect(screen.getByText(/153 mm \(Tempered Glass Side Panel\)/i)).toBeTruthy();
+    expect(screen.queryByText(/155 mm \(Vented Steel Side Panel\)/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Vertical \(76 mm\)/i }));
+    expect(screen.getByText(/76 mm \(GPU Mounted Vertically\)/i)).toBeTruthy();
+    expect(screen.getByText(/Gen3 BIOS Req\./i)).toBeTruthy();
+  });
+
+  it("switches tray categories and declares no fixed width wider than 390 px", () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    render(<App />);
+
+    expect(fixedWidthsWiderThan(document.body, 390)).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: /05 Cooler/i }));
+    expect(screen.getAllByText(/No Cooler Installed \(Empty Bay\)/i).length).toBeGreaterThan(0);
+    expect(fixedWidthsWiderThan(document.body, 390)).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: /06 PSU/i }));
+    expect(screen.getAllByText(/SF750/i).length).toBeGreaterThan(0);
+    expect(fixedWidthsWiderThan(document.body, 390)).toEqual([]);
+  });
+});
+
+describe("M1/M2 verified builds · scenario tabs", () => {
   it("opens on the rejected build and shows the engine's verdict", async () => {
-    const heading = await renderApp();
+    const heading = await renderAppInEngineMode();
     expect(heading.textContent).toBe("Does not fit");
   });
 
   it("routes every tab to its own verdict state", async () => {
-    await renderApp();
+    await renderAppInEngineMode();
 
     for (const { tab, verdict } of SCENARIOS) {
       openTab(tab);
@@ -53,7 +114,7 @@ describe("scenario tabs", () => {
   });
 
   it("keeps exactly one report on screen at a time", async () => {
-    await renderApp();
+    await renderAppInEngineMode();
 
     for (const { tab, verdict } of SCENARIOS) {
       openTab(tab);
@@ -69,7 +130,7 @@ describe("scenario tabs", () => {
   });
 
   it("shows the GPU mismatch from the engine's evidence", async () => {
-    await renderApp();
+    await renderAppInEngineMode();
 
     expect(screen.getByText(/320\.0 mm limit/)).toBeTruthy();
     expect(screen.getAllByText("336.0 mm").length).toBeGreaterThan(0);
@@ -77,26 +138,24 @@ describe("scenario tabs", () => {
   });
 });
 
-describe("insufficient data", () => {
+describe("M1/M2 verified builds · insufficient data", () => {
   it("presents the refusal instead of a verdict, and names the missing figure", async () => {
-    await renderApp();
+    await renderAppInEngineMode();
     openTab(/^A4-H2O$/i);
 
     const heading = await screen.findByRole("heading", { level: 1 });
     expect(heading.textContent).toBe("Cannot determine");
     expect(screen.getByText(/RigFit will not call this a pass/i)).toBeTruthy();
 
-    // The engine names the unpublished value; the interface does not guess it.
     expect(screen.getByText(/psu_max_length_mm/)).toBeTruthy();
     expect(screen.getAllByText(/PSU length/i).length).toBeGreaterThan(0);
   });
 
   it("draws no measurement when the leading rule has none", async () => {
-    await renderApp();
+    await renderAppInEngineMode();
     openTab(/^A4-H2O$/i);
     await screen.findByRole("heading", { level: 1 });
 
-    // No substituted measurement: a passing GPU length here would read as a pass.
     expect(screen.queryAllByText(/gpu_length/i)).toHaveLength(0);
     expect(drawings()).toHaveLength(0);
     expect(screen.getByText(/Measurement unavailable/i)).toBeTruthy();
@@ -104,39 +163,18 @@ describe("insufficient data", () => {
   });
 });
 
-describe("narrow layout", () => {
-  /**
-   * jsdom performs no layout, so it cannot measure overflow. What it can check
-   * is the thing that caused it: a fixed width wider than the phone. The real
-   * pixel measurement is done in the browser.
-   */
-  const VIEWPORT_PX = 390;
-
-  function fixedWidthsWiderThan(root: ParentNode, limit: number): string[] {
-    const offenders: string[] = [];
-    const elements = Array.from(root.querySelectorAll<HTMLElement>("*"));
-    for (const element of elements) {
-      for (const token of Array.from(element.classList)) {
-        const match = /^(?:min-)?w-\[(\d+(?:\.\d+)?)(px|rem)\]$/.exec(token);
-        if (!match) continue;
-        const value = match[2] === "rem" ? Number(match[1]) * 16 : Number(match[1]);
-        if (value > limit) offenders.push(`${element.tagName.toLowerCase()}.${token}`);
-      }
-    }
-    return offenders;
-  }
-
+describe("M1/M2 verified builds · narrow layout", () => {
   it("declares no fixed width that a 390 px screen cannot fit", async () => {
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: VIEWPORT_PX });
-    const heading = await renderApp();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
+    const heading = await renderAppInEngineMode();
     expect(heading).toBeTruthy();
 
-    expect(fixedWidthsWiderThan(document.body, VIEWPORT_PX)).toEqual([]);
+    expect(fixedWidthsWiderThan(document.body, 390)).toEqual([]);
 
     for (const { tab } of SCENARIOS) {
       openTab(tab);
       await screen.findByRole("heading", { level: 1 });
-      expect(fixedWidthsWiderThan(document.body, VIEWPORT_PX)).toEqual([]);
+      expect(fixedWidthsWiderThan(document.body, 390)).toEqual([]);
     }
   });
 });
