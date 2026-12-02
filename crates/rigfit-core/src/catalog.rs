@@ -24,10 +24,14 @@ pub const CATALOG_JSON: &str = include_str!("../data/catalog.json");
 pub const CATALOG_SCHEMA_VERSION: u32 = 2;
 
 /// Version of the WASM <-> TypeScript runtime evaluation protocol payload.
-/// Strictly independent of `CATALOG_SCHEMA_VERSION`. (Remains v3 in M4.1b until M4.1d.)
-pub const ENGINE_PROTOCOL_VERSION: u32 = 3;
+/// Strictly independent of `CATALOG_SCHEMA_VERSION`.
+pub const ENGINE_PROTOCOL_VERSION: u32 = 4;
 
-/// Backwards-compatible alias pointing to `ENGINE_PROTOCOL_VERSION` for existing callers.
+/// Legacy alias deprecated in M4.1d in favor of [`ENGINE_PROTOCOL_VERSION`].
+#[deprecated(
+    since = "0.1.0",
+    note = "Use ENGINE_PROTOCOL_VERSION instead; CATALOG_SCHEMA_VERSION is separate."
+)]
 pub const SCHEMA_VERSION: u32 = ENGINE_PROTOCOL_VERSION;
 
 #[derive(Debug, Clone)]
@@ -38,6 +42,8 @@ pub struct Catalog {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct ValidationIssue {
     pub component_id: String,
     pub message: String,

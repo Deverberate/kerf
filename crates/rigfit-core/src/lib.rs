@@ -24,12 +24,17 @@ pub mod power;
 pub mod recommend;
 pub mod rules;
 
+#[allow(deprecated)]
+pub use catalog::SCHEMA_VERSION;
 pub use catalog::{
-    Catalog, CATALOG_JSON, CATALOG_SCHEMA_VERSION, ENGINE_PROTOCOL_VERSION, SCHEMA_VERSION,
+    Catalog, ValidationIssue, CATALOG_JSON, CATALOG_SCHEMA_VERSION, ENGINE_PROTOCOL_VERSION,
 };
-pub use evaluate::{evaluate, BuildEvaluation};
+pub use evaluate::{
+    evaluate, evaluate_candidates, validate_build, BuildEvaluation, CandidateBatchEvaluation,
+    CandidateBatchRequest, CandidateVerdictSummary, NotModelledDisclosure,
+};
 pub use model::{
-    BiosPcieLinkSpeed, BoolFact, BuildState, Category, GpuOrientation, PanelMode, Verdict,
+    BiosPcieLinkSpeed, BoolFact, BuildState, Category, Component, GpuOrientation, PanelMode, Verdict,
 };
 
 /// Evaluates a JSON build payload and returns a JSON evaluation.
@@ -40,7 +45,18 @@ pub fn evaluate_json(build_json: &str) -> Result<String, String> {
     let build: BuildState =
         serde_json::from_str(build_json).map_err(|e| format!("invalid build payload: {e}"))?;
     let catalog = Catalog::embedded();
+    validate_build(&catalog, &build)?;
     let evaluation = evaluate(&catalog, &build);
+    serde_json::to_string(&evaluation).map_err(|e| format!("serialisation failed: {e}"))
+}
+
+/// Evaluates all candidate parts for a requested slot in a single JSON round-trip.
+pub fn evaluate_candidates_json(request_json: &str) -> Result<String, String> {
+    let request: CandidateBatchRequest =
+        serde_json::from_str(request_json).map_err(|e| format!("invalid candidate request: {e}"))?;
+    let catalog = Catalog::embedded();
+    validate_build(&catalog, &request.build)?;
+    let evaluation = evaluate_candidates(&catalog, &request.build, request.slot);
     serde_json::to_string(&evaluation).map_err(|e| format!("serialisation failed: {e}"))
 }
 

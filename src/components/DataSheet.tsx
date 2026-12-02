@@ -142,7 +142,7 @@ function PartSheet({ part }: { part: CatalogPart }) {
   );
 }
 
-function SourceLink({ url }: { url: string | null }) {
+function SourceLink({ url }: { url?: string | null }) {
   if (!url) {
     return <span className="font-mono text-[10px] text-ink-faint">no source</span>;
   }

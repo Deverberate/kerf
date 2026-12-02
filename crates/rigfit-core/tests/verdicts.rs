@@ -445,7 +445,7 @@ fn json_boundary_roundtrip() {
     let out = rigfit_core::evaluate_json(build_json).expect("evaluate_json must succeed");
     let value: serde_json::Value = serde_json::from_str(&out).unwrap();
 
-    assert_eq!(value["schema_version"], rigfit_core::SCHEMA_VERSION);
+    assert_eq!(value["schema_version"], ENGINE_PROTOCOL_VERSION);
     assert_eq!(value["verdict"], "INCOMPATIBLE");
     assert_eq!(value["rules"][0]["evidence"]["delta"], 16.0);
 }
@@ -752,7 +752,7 @@ fn catalog_validation_rejects_string_booleans_and_bad_bool_facts() {
 fn catalog_schema_versions_and_migration_are_independent_of_engine_protocol() {
     assert_ne!(CATALOG_SCHEMA_VERSION, ENGINE_PROTOCOL_VERSION);
     assert_eq!(CATALOG_SCHEMA_VERSION, 2);
-    assert_eq!(ENGINE_PROTOCOL_VERSION, 3);
+    assert_eq!(ENGINE_PROTOCOL_VERSION, 4);
 
     // Embedded array format migrates cleanly with source version 1, while v2 envelope reports 2.
     let embedded = Catalog::embedded();
@@ -1556,4 +1556,70 @@ fn unpinned_q58_and_a4_h2o_risers_never_produce_unsupported_claims() {
         sub_gen3.rule("riser_generation").unwrap().outcome,
         Verdict::InsufficientData
     );
+}
+
+#[test]
+fn batch_candidate_evaluation_preserves_build_and_matches_direct_evaluations() {
+    let catalog = Catalog::embedded();
+    let original = rejected_fit();
+    let snapshot = original.clone();
+
+    let batch = rigfit_core::evaluate_candidates(&catalog, &original, Category::Gpu);
+    // Supplied build is never mutated.
+    assert_eq!(original, snapshot);
+    assert_eq!(batch.schema_version, ENGINE_PROTOCOL_VERSION);
+    assert_eq!(batch.slot, Category::Gpu);
+    assert_eq!(
+        batch.current_part_id.as_deref(),
+        Some("gpu-msi-rtx-4090-suprim-x")
+    );
+    assert_eq!(batch.candidates.len(), catalog.by_category(Category::Gpu).len());
+
+    for candidate in &batch.candidates {
+        let trial = original.clone().with(Category::Gpu, &candidate.part_id);
+        let direct = evaluate(&catalog, &trial);
+        assert_eq!(candidate.verdict, direct.verdict);
+        assert_eq!(candidate.primary_rule_id, direct.primary_rule_id);
+        assert_eq!(candidate.not_modelled_count, direct.not_modelled.len());
+        assert_eq!(
+            candidate.selected,
+            candidate.part_id == "gpu-msi-rtx-4090-suprim-x"
+        );
+    }
+
+    let req_json = serde_json::json!({
+        "build": original,
+        "slot": "gpu"
+    })
+    .to_string();
+    let raw = rigfit_core::evaluate_candidates_json(&req_json)
+        .expect("evaluate_candidates_json must succeed");
+    let parsed: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(parsed["schema_version"], ENGINE_PROTOCOL_VERSION);
+}
+
+#[test]
+fn json_boundary_rejects_malformed_and_invalid_build_configs() {
+    let err_malformed = rigfit_core::evaluate_json("{not valid json").unwrap_err();
+    assert!(err_malformed.contains("invalid build payload"));
+
+    let err_enum = rigfit_core::evaluate_json(r#"{"gpu_orientation":"diagonal"}"#).unwrap_err();
+    assert!(err_enum.contains("invalid build payload"));
+
+    let err_unknown_id =
+        rigfit_core::evaluate_json(r#"{"case":"case-nonexistent"}"#).unwrap_err();
+    assert!(err_unknown_id.contains("unknown component id"));
+
+    let err_wrong_slot =
+        rigfit_core::evaluate_json(r#"{"case":"gpu-msi-rtx-4090-suprim-x"}"#).unwrap_err();
+    assert!(err_wrong_slot.contains("not valid for slot"));
+
+    let err_empty = rigfit_core::evaluate_json(r#"{"case":""}"#).unwrap_err();
+    assert!(err_empty.contains("empty component id"));
+
+    let err_batch = rigfit_core::evaluate_candidates_json(
+        r#"{"build":{"case":"case-nonexistent"},"slot":"gpu"}"#,
+    )
+    .unwrap_err();
+    assert!(err_batch.contains("unknown component id"));
 }

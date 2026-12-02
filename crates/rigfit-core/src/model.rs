@@ -129,6 +129,8 @@ impl Category {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
     ManufacturerPage,
@@ -146,6 +148,8 @@ pub enum SourceKind {
 /// checked, computed from documented inputs, an admitted approximation, or not
 /// known at all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum Confidence {
     /// Explicitly stated by the manufacturer on their own page or document.
@@ -188,6 +192,8 @@ impl Confidence {
 
 /// Whether a human actually looked at the source, and whether it was corroborated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum VerificationStatus {
     /// Recorded but not checked against the cited source.
@@ -209,10 +215,13 @@ impl VerificationStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct Provenance {
     /// Required and https for manufacturer/verified values. `None` only for
     /// values this project authored itself, such as indicative prices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub source_url: Option<String>,
     pub source_kind: SourceKind,
     pub confidence: Confidence,
@@ -222,6 +231,7 @@ pub struct Provenance {
     pub last_checked: String,
     /// Required to explain any estimated, derived or unknown value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub note: Option<String>,
 }
 
@@ -280,6 +290,8 @@ impl Provenance {
 /// the key being absent: an absent key means the field is not modelled at all,
 /// while `None` means "we looked, and no reliable figure exists".
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct Spec {
     #[serde(default)]
     pub value: Option<f64>,
@@ -326,6 +338,8 @@ impl Spec {
 /// Always encoded as JSON `true` / `false` / `null` (never strings). `None`
 /// indicates an admitted unknown or not-yet-verified fact — never `false`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct BoolFact {
     #[serde(default)]
     pub value: Option<bool>,
@@ -386,6 +400,8 @@ impl PortKind {
 
 /// A supply capacity declared by a component.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct Port {
     pub id: String,
     pub kind: PortKind,
@@ -407,6 +423,8 @@ impl Port {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
 pub struct Component {
     pub id: String,
     pub category: Category,
@@ -415,6 +433,7 @@ pub struct Component {
     /// Primary product page for the component as a whole.
     pub provenance: Provenance,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub price_inr: Option<Spec>,
     /// Numeric specifications, keyed by spec name. Multiple entries for one key
     /// represent competing sources and mark the key disputed.
@@ -608,30 +627,44 @@ impl BiosPcieLinkSpeed {
 #[cfg_attr(feature = "ts-export", ts(export))]
 pub struct BuildState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub case: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub motherboard: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub cpu: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub cooler: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub memory: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub gpu: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub psu: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub gpu_orientation: Option<GpuOrientation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub panel_mode: Option<PanelMode>,
     /// User's active riser installation state. `None` means unknown/unconfirmed,
     /// never `false`. Distinct from catalog `riser_included`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts-export", ts(optional = nullable))]
     pub uses_riser: Option<bool>,
     /// BIOS PCIe link-speed setting. Single canonical `Unknown` state when missing
     /// or explicitly `"unknown"`. Distinct from confirmed `Auto`.
     #[serde(default, skip_serializing_if = "BiosPcieLinkSpeed::is_unknown")]
+    #[cfg_attr(
+        feature = "ts-export",
+        ts(as = "Option<BiosPcieLinkSpeed>", optional)
+    )]
     pub bios_pcie_link_speed: BiosPcieLinkSpeed,
 }
 

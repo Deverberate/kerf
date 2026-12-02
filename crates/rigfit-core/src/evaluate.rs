@@ -117,7 +117,7 @@ pub struct BuildEvaluation {
     pub rules: Vec<RuleEvaluation>,
     /// Separate non-verdict product boundary notices (`NOT_MODELLED`).
     /// Never a fifth engine verdict and never treated as a passing check.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub not_modelled: Vec<NotModelledDisclosure>,
     pub power: PowerEstimate,
     pub connections: ConnectionGraph,
@@ -229,7 +229,7 @@ pub(crate) fn evaluate_with(
     };
 
     let mut evaluation = BuildEvaluation {
-        schema_version: crate::catalog::SCHEMA_VERSION,
+        schema_version: crate::catalog::ENGINE_PROTOCOL_VERSION,
         verdict,
         primary_rule_id: None,
         rules,
@@ -253,4 +253,123 @@ pub(crate) fn evaluate_with(
         .primary_violation()
         .map(|rule| rule.rule_id.clone());
     evaluation
+}
+
+/// Request payload for Rust-side batch candidate evaluation within a single slot.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct CandidateBatchRequest {
+    pub build: BuildState,
+    pub slot: Category,
+}
+
+/// Typed summary for one candidate evaluated inside Rust against a cloned build.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct CandidateVerdictSummary {
+    pub part_id: String,
+    pub slot: Category,
+    pub selected: bool,
+    pub verdict: Verdict,
+    pub primary_rule_id: Option<String>,
+    pub primary_finding: Option<String>,
+    pub not_modelled_count: usize,
+    pub price_inr: Option<f64>,
+    pub delta_price_inr: Option<f64>,
+}
+
+/// Complete typed response for a batch candidate evaluation pass.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct CandidateBatchEvaluation {
+    pub schema_version: u32,
+    pub slot: Category,
+    pub current_part_id: Option<String>,
+    pub candidates: Vec<CandidateVerdictSummary>,
+}
+
+/// Validates that any selected component ID in `build` is non-empty, exists in
+/// `catalog`, and matches its target slot `Category`. Empty slots (`None`) are valid.
+pub fn validate_build(catalog: &Catalog, build: &BuildState) -> Result<(), String> {
+    for slot in Category::ALL {
+        let Some(id) = build.slot(slot) else {
+            continue;
+        };
+        if id.trim().is_empty() {
+            return Err(format!(
+                "invalid build configuration: empty component id for slot '{}'",
+                slot.label()
+            ));
+        }
+        let Some(component) = catalog.get(id) else {
+            return Err(format!(
+                "invalid build configuration: unknown component id '{id}' for slot '{}'",
+                slot.label()
+            ));
+        };
+        if component.category != slot {
+            return Err(format!(
+                "invalid build configuration: component '{id}' is '{}', not valid for slot '{}'",
+                component.category.label(),
+                slot.label()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Evaluates every candidate component in `slot` against `build` without mutating
+/// the supplied build and with recursive fix search disabled.
+pub fn evaluate_candidates(
+    catalog: &Catalog,
+    build: &BuildState,
+    slot: Category,
+) -> CandidateBatchEvaluation {
+    let current_part_id = build.slot(slot).map(str::to_string);
+    let current_price = current_part_id
+        .as_deref()
+        .and_then(|id| catalog.get(id))
+        .and_then(|c| c.price_inr.as_ref().and_then(|s| s.value));
+
+    let mut trial = build.clone();
+    let candidates = catalog
+        .by_category(slot)
+        .into_iter()
+        .map(|candidate| {
+            let selected = current_part_id.as_deref() == Some(candidate.id.as_str());
+            trial.set(slot, Some(candidate.id.clone()));
+            let evaluation = evaluate_with(catalog, &trial, false);
+            let primary_finding = evaluation
+                .primary_violation()
+                .and_then(|rule| rule.findings.first())
+                .map(|finding| finding.message.clone());
+            let candidate_price = candidate.price_inr.as_ref().and_then(|s| s.value);
+            let delta_price_inr = match (current_price, candidate_price) {
+                (Some(current), Some(next)) => Some(next - current),
+                _ => None,
+            };
+
+            CandidateVerdictSummary {
+                part_id: candidate.id.clone(),
+                slot,
+                selected,
+                verdict: evaluation.verdict,
+                primary_rule_id: evaluation.primary_rule_id,
+                primary_finding,
+                not_modelled_count: evaluation.not_modelled.len(),
+                price_inr: candidate_price,
+                delta_price_inr,
+            }
+        })
+        .collect();
+
+    CandidateBatchEvaluation {
+        schema_version: crate::catalog::ENGINE_PROTOCOL_VERSION,
+        slot,
+        current_part_id,
+        candidates,
+    }
 }

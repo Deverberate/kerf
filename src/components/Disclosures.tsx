@@ -1,5 +1,5 @@
 import type { BuildEvaluation } from "@/core/generated/BuildEvaluation";
-import type { DataIssue } from "@/core/engine";
+import type { ValidationIssue } from "@/core/generated/ValidationIssue";
 import { cx } from "@/lib/cx";
 import { SLOT_LABEL } from "@/core/catalog";
 
@@ -16,12 +16,13 @@ export function Disclosures({
   dataIssues,
 }: {
   evaluation: BuildEvaluation;
-  dataIssues: DataIssue[];
+  dataIssues: ValidationIssue[];
 }) {
   const disputed = evaluation.rules.filter((rule) => rule.evidence?.disputed);
   const empties = evaluation.missing_slots;
   const missingInputs = evaluation.power.missing;
   const caveats = evaluation.power.caveats;
+  const notModelled = evaluation.not_modelled;
 
   const rows: { tone: "fail" | "warn" | "neutral"; label: string; text: string }[] = [];
 
@@ -37,6 +38,9 @@ export function Disclosures({
   }
   for (const input of missingInputs) {
     rows.push({ tone: "warn", label: "missing input", text: input });
+  }
+  for (const notice of notModelled) {
+    rows.push({ tone: "neutral", label: `not modelled · ${notice.scope}`, text: notice.message });
   }
   if (empties.length > 0) {
     rows.push({

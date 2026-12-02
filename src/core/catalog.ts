@@ -1,55 +1,33 @@
+import type { BoolFact } from "./generated/BoolFact";
+import type { BuildState } from "./generated/BuildState";
 import type { Category } from "./generated/Category";
+import type { Component } from "./generated/Component";
+import type { Confidence } from "./generated/Confidence";
+import type { Port } from "./generated/Port";
+import type { Provenance } from "./generated/Provenance";
+import type { SourceKind } from "./generated/SourceKind";
+import type { Spec } from "./generated/Spec";
+import type { VerificationStatus } from "./generated/VerificationStatus";
 
-/**
- * Shapes for the catalog payload the wasm module hands over verbatim.
- *
- * These mirror `crates/rigfit-core/data/catalog.json`. They are read-only
- * display data: nothing here is used to compute a verdict, because the engine
- * has already done that. The interface only needs the provenance to show its
- * work.
- */
+export type {
+  BoolFact,
+  BuildState,
+  Category,
+  Component,
+  Confidence,
+  Port,
+  Provenance,
+  SourceKind,
+  Spec,
+  VerificationStatus,
+};
 
-export type Confidence = "manufacturer" | "verified" | "derived" | "estimated" | "unknown";
-export type Verification = "unverified" | "source_accessed" | "cross_checked";
-
-export interface SpecProvenance {
-  source_url: string | null;
-  source_kind: string;
-  confidence: Confidence;
-  verification: Verification;
-  last_checked: string;
-  note?: string | null;
-}
-
-export interface CatalogSpec {
-  value: number | null;
-  unit: string;
-  provenance: SpecProvenance;
-}
-
-export interface CatalogPart {
-  id: string;
-  category: Category;
-  brand: string;
-  model: string;
-  provenance: SpecProvenance;
-  price_inr?: CatalogSpec | null;
-  specs: Record<string, CatalogSpec[]>;
-  attrs: Record<string, string>;
-  ports: { id: string; kind: string; capacity: number }[];
-  notes: string[];
-}
-
-/** The payload accepted by `evaluate`: a component id per slot. */
-export interface BuildRequest {
-  case?: string;
-  motherboard?: string;
-  cpu?: string;
-  cooler?: string;
-  memory?: string;
-  gpu?: string;
-  psu?: string;
-}
+/** Canonical catalog part type generated from Rust `rigfit_core::model::Component`. */
+export type CatalogPart = Component;
+/** Canonical spec type generated from Rust `rigfit_core::model::Spec`. */
+export type CatalogSpec = Spec;
+/** Canonical provenance type generated from Rust `rigfit_core::model::Provenance`. */
+export type SpecProvenance = Provenance;
 
 export const SLOT_ORDER: readonly Category[] = [
   "case",

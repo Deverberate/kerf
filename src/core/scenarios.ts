@@ -1,12 +1,9 @@
-import type { BuildRequest } from "./catalog";
+import type { BuildState } from "./generated/BuildState";
 
 /**
  * Four real builds, all evaluated by the engine. Nothing here decides a
  * verdict, and no price or dimension is restated: each entry only selects
  * component ids out of the embedded catalog.
- *
- * Every build is arranged to land on a different one of the four verdict states
- * so the interface's handling of each can be seen and checked.
  */
 
 export interface Scenario {
@@ -14,7 +11,7 @@ export interface Scenario {
   label: string;
   /** Shown under the tab label. Describes the build, not its verdict. */
   summary: string;
-  build: BuildRequest;
+  build: BuildState;
 }
 
 export const SCENARIOS: readonly Scenario[] = [
@@ -35,7 +32,7 @@ export const SCENARIOS: readonly Scenario[] = [
   {
     id: "q58-tight",
     label: "Q58 tight",
-    summary: "A 65 mm cooler in a 67 mm space",
+    summary: "A 65 mm cooler in a 67 mm space (generic Q58 riser variants unpinned)",
     build: {
       case: "case-lian-li-q58",
       motherboard: "mb-asus-rog-strix-b650e-i",
@@ -44,6 +41,7 @@ export const SCENARIOS: readonly Scenario[] = [
       memory: "mem-gskill-trident-z5-32gb",
       gpu: "gpu-msi-rtx-4070-ti-super-ventus-3x",
       psu: "psu-corsair-sf750",
+      uses_riser: true,
     },
   },
   {
@@ -58,6 +56,7 @@ export const SCENARIOS: readonly Scenario[] = [
       memory: "mem-gskill-trident-z5-32gb",
       gpu: "gpu-msi-rtx-4090-suprim-x",
       psu: "psu-corsair-sf750",
+      uses_riser: true,
     },
   },
   {

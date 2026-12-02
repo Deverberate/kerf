@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "build:wasm": "wasm-pack build crates/rigfit-wasm --target web --out-dir ../../src/core/wasm --out-name rigfit_wasm",
-    "types:sync": "cargo test -p rigfit-core --features ts-export",
+    "types:sync": "cargo test -p rigfit-core --features ts-export && node -e \"const fs=require('node:fs'),p=require('node:path'),d='src/core/generated';for(const f of fs.readdirSync(d)){if(!f.endsWith('.ts'))continue;const fp=p.join(d,f),s=fs.readFileSync(fp,'utf8'),n=s.replace(/[ \\t]+$/gm,'');if(n!==s)fs.writeFileSync(fp,n,'utf8');}\"",
     "test:core": "cargo test -p rigfit-core",
     "test": "vitest run"
   },

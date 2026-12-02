@@ -5,20 +5,20 @@ import type { DemoKind } from "./DemoKind";
 import type { DemoLabel } from "./DemoLabel";
 import type { Shot } from "./Shot";
 
-export type DemonstrationSpec = { kind: DemoKind, part_id: string, slot: Category, axis: Axis, 
+export type DemonstrationSpec = { kind: DemoKind, part_id: string, slot: Category, axis: Axis,
 /**
  * Distance the part travels before it reaches its seat, in mm.
  */
-travel_mm: number, 
+travel_mm: number,
 /**
  * For a rejection: how far past the limit the part would have to move.
  * For a tight fit: the remaining gap.
  */
-overshoot_mm: number, 
+overshoot_mm: number,
 /**
  * Signed clearance. Negative means the part exceeds the limit.
  */
-gap_mm: number, shot: Shot, labels: Array<DemoLabel>, 
+gap_mm: number, shot: Shot, labels: Array<DemoLabel>,
 /**
  * Deterministic playback length in ms, honouring the 300-600 ms budget.
  */

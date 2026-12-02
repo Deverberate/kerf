@@ -5,7 +5,7 @@ import type { Unit } from "./Unit";
 /**
  * The numbers behind a verdict. One convention: `delta = actual - limit`.
  */
-export type Evidence = { actual: number, limit: number, delta: number, unit: Unit, part_id: string, slot: Category, 
+export type Evidence = { actual: number, limit: number, delta: number, unit: Unit, part_id: string, slot: Category,
 /**
  * True when competing sources disagree about this value. The receipt must
  * show both claims; no rule may present the chosen number as settled.

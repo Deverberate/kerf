@@ -15,12 +15,12 @@ import App from "@/App";
 
 const SCENARIOS = [
   { tab: /^Mid-tower$/i, verdict: "Fits" },
-  { tab: /^Q58 tight$/i, verdict: "Fits, with disclaimers" },
+  { tab: /^Q58 tight$/i, verdict: "Cannot determine" },
   { tab: /^Q58 \+ 4090$/i, verdict: "Does not fit" },
   { tab: /^A4-H2O$/i, verdict: "Cannot determine" },
 ] as const;
 
-const ALL_VERDICTS = SCENARIOS.map((scenario) => scenario.verdict);
+const ALL_VERDICTS = ["Fits", "Fits, with disclaimers", "Does not fit", "Cannot determine"] as const;
 
 async function renderAppInEngineMode() {
   render(<App />);
