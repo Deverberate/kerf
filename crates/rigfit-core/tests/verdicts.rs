@@ -32,7 +32,7 @@ fn clean_fit() -> BuildState {
         .with(Category::Psu, "psu-corsair-rm1000x")
 }
 
-/// Scenario 2 — tight fit: the cooler clears the side panel by 2 mm.
+/// Scenario 2 — tight fit (assembled Q58 build): the cooler clears the side panel by 2 mm.
 fn tight_fit() -> BuildState {
     BuildState::default()
         .with(Category::Case, "case-lian-li-q58")
@@ -42,6 +42,7 @@ fn tight_fit() -> BuildState {
         .with(Category::Memory, "mem-gskill-trident-z5-32gb")
         .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x")
         .with(Category::Psu, "psu-corsair-sf750")
+        .with_uses_riser(Some(true))
 }
 
 /// Scenario 3 — physical rejection: a 336 mm card in a 320 mm case.
@@ -177,9 +178,8 @@ fn scenario_1_clean_fit_is_compatible() {
 #[test]
 fn scenario_2_tight_fit_is_a_disclaimer_not_a_tick() {
     let e = eval(&tight_fit());
-    assert_eq!(e.verdict, Verdict::CompatibleWithDisclaimers);
-    assert_eq!(e.primary_rule_id.as_deref(), Some("cooler_height"));
 
+    // Cooler height still reports a single tight-fit disclaimer (2 mm gap, DemoKind::Tight).
     let cooler = rule(&e, "cooler_height");
     assert_eq!(cooler.outcome, Verdict::CompatibleWithDisclaimers);
     assert_eq!(cooler.reason_code, "cooler_height_tight");
@@ -189,7 +189,7 @@ fn scenario_2_tight_fit_is_a_disclaimer_not_a_tick() {
     assert_eq!(evidence.limit, 67.0);
     assert_eq!(evidence.delta, -2.0);
 
-    // The GPU clears comfortably, so this scenario has exactly one disclaimer.
+    // The GPU length clears comfortably, leaving cooler_height as the single disclaimer.
     assert_eq!(rule(&e, "gpu_length").outcome, Verdict::Compatible);
     let disclaimers: Vec<_> = e
         .rules
@@ -209,6 +209,13 @@ fn scenario_2_tight_fit_is_a_disclaimer_not_a_tick() {
     assert_eq!(demo.kind, DemoKind::Tight);
     assert_eq!(demo.gap_mm, 2.0);
     assert!((300..=600).contains(&demo.duration_ms));
+
+    // Standard-layout riser on unpinned generic Q58 (Q58X3 PCIe 3.0 vs Q58X4 PCIe 4.0)
+    // cannot be silently skipped in M4.1c and lifts the unpinned verdict to InsufficientData.
+    let riser = rule(&e, "riser_generation");
+    assert_eq!(riser.outcome, Verdict::InsufficientData);
+    assert_eq!(e.verdict, Verdict::InsufficientData);
+    assert_eq!(e.primary_rule_id.as_deref(), Some("riser_generation"));
 }
 
 #[test]
@@ -788,4 +795,765 @@ fn catalog_schema_versions_and_migration_are_independent_of_engine_protocol() {
     assert!(validation
         .iter()
         .any(|i| i.message.contains("supports_pcie_link_downgrade")));
+}
+
+fn verified_spec(value: f64, unit: Unit) -> Spec {
+    Spec {
+        value: Some(value),
+        unit,
+        provenance: Provenance::manufacturer("https://example.com/test-spec", "2026-12-02"),
+    }
+}
+
+fn verified_bool_fact(value: bool) -> BoolFact {
+    BoolFact {
+        value: Some(value),
+        provenance: Provenance::manufacturer("https://example.com/test-fact", "2026-12-02"),
+    }
+}
+
+fn unpublished_spec(unit: Unit, note: &str) -> Spec {
+    Spec {
+        value: None,
+        unit,
+        provenance: Provenance {
+            source_url: Some("https://example.com/oem-spec".to_string()),
+            source_kind: SourceKind::ManufacturerPage,
+            confidence: Confidence::Unknown,
+            verification: VerificationStatus::SourceAccessed,
+            last_checked: "2026-12-02".to_string(),
+            note: Some(note.to_string()),
+        },
+    }
+}
+
+fn unverified_missing_spec(unit: Unit, note: &str) -> Spec {
+    Spec {
+        value: None,
+        unit,
+        provenance: Provenance::unknown(note, "2026-12-02"),
+    }
+}
+
+#[test]
+fn power_rules_split_and_three_oem_states_behave_accurately() {
+    let base_catalog = Catalog::embedded();
+
+    // 1. Legacy psu_headroom rule is retired; psu_load_estimate + mfg_psu_requirement run.
+    let s1 = eval(&clean_fit());
+    assert!(s1.rule("psu_headroom").is_none());
+    let load_s1 = s1.rule("psu_load_estimate").expect("load estimate present");
+    let mfg_s1 = s1.rule("mfg_psu_requirement").expect("mfg PSU rule present");
+    assert_eq!(load_s1.outcome, Verdict::Compatible);
+    assert_eq!(mfg_s1.outcome, Verdict::Compatible);
+
+    // 2. Arbitrary 80% cutoff is retired: 645 W on 750 W SF750 (86%) is COMPATIBLE on load estimate.
+    let s3 = eval(&rejected_fit());
+    let load_s3 = s3.rule("psu_load_estimate").unwrap();
+    assert_eq!(load_s3.outcome, Verdict::Compatible);
+    let mfg_s3 = s3.rule("mfg_psu_requirement").unwrap();
+    assert_eq!(mfg_s3.outcome, Verdict::Incompatible);
+    assert_eq!(mfg_s3.reason_code, "psu_below_mfg_minimum");
+    assert_eq!(s3.primary_rule_id.as_deref(), Some("gpu_length"));
+
+    // 3. 4070 Ti SUPER publishes 700 W rec without minimum: SF750 passes without inventing a min.
+    let s2 = eval(&tight_fit());
+    let mfg_s2 = s2.rule("mfg_psu_requirement").unwrap();
+    assert_eq!(mfg_s2.outcome, Verdict::Compatible);
+    assert!(s2.rule("psu_load_estimate").unwrap().outcome == Verdict::Compatible);
+
+    // 4. Test PSU between min (850 W) and rec (1000 W) for 4090 -> disclaimer, not incompatible.
+    let mut parts_850 = base_catalog.all().to_vec();
+    let mut psu_850 = base_catalog.get("psu-corsair-sf750").unwrap().clone();
+    psu_850.id = "psu-test-850w".to_string();
+    psu_850
+        .specs
+        .insert("wattage_w".to_string(), vec![verified_spec(850.0, Unit::Watt)]);
+    parts_850.push(psu_850);
+
+    // 5. Explicitly unpublished OEM PSU min & rec -> NOT_MODELLED disclosure, not INSUFFICIENT_DATA.
+    let mut gpu_unpub = base_catalog
+        .get("gpu-msi-rtx-4070-ti-super-ventus-3x")
+        .unwrap()
+        .clone();
+    gpu_unpub.id = "gpu-test-oem-unpublished".to_string();
+    gpu_unpub.specs.insert(
+        "psu_min_w".to_string(),
+        vec![unpublished_spec(Unit::Watt, "OEM page omits min PSU")],
+    );
+    gpu_unpub.specs.insert(
+        "psu_rec_w".to_string(),
+        vec![unpublished_spec(Unit::Watt, "OEM page omits rec PSU")],
+    );
+    parts_850.push(gpu_unpub);
+
+    // 6. Unverified OEM PSU min & rec -> INSUFFICIENT_DATA.
+    let mut gpu_unver = base_catalog
+        .get("gpu-msi-rtx-4070-ti-super-ventus-3x")
+        .unwrap()
+        .clone();
+    gpu_unver.id = "gpu-test-oem-unverified".to_string();
+    gpu_unver.specs.insert(
+        "psu_min_w".to_string(),
+        vec![unverified_missing_spec(Unit::Watt, "Not yet audited")],
+    );
+    gpu_unver.specs.insert(
+        "psu_rec_w".to_string(),
+        vec![unverified_missing_spec(Unit::Watt, "Not yet audited")],
+    );
+    parts_850.push(gpu_unver);
+
+    let test_cat = Catalog::from_slice(parts_850);
+
+    let eval_850 = evaluate(
+        &test_cat,
+        &clean_fit().with(Category::Psu, "psu-test-850w"),
+    );
+    let mfg_850 = eval_850.rule("mfg_psu_requirement").unwrap();
+    assert_eq!(mfg_850.outcome, Verdict::CompatibleWithDisclaimers);
+    assert_eq!(mfg_850.reason_code, "psu_below_mfg_recommended");
+
+    let eval_unpub = evaluate(
+        &test_cat,
+        &clean_fit().with(Category::Gpu, "gpu-test-oem-unpublished"),
+    );
+    assert_eq!(eval_unpub.verdict, Verdict::Compatible);
+    assert!(eval_unpub.rule("mfg_psu_requirement").is_none());
+    assert!(eval_unpub
+        .not_modelled
+        .iter()
+        .any(|d| d.scope == "mfg_psu_requirement"));
+
+    let eval_unver = evaluate(
+        &test_cat,
+        &clean_fit().with(Category::Gpu, "gpu-test-oem-unverified"),
+    );
+    assert_eq!(eval_unver.verdict, Verdict::InsufficientData);
+    assert_eq!(
+        eval_unver.rule("mfg_psu_requirement").unwrap().outcome,
+        Verdict::InsufficientData
+    );
+}
+
+#[test]
+fn option_a_multi_axis_gpu_clearance_and_boundaries() {
+    // O11 Vision + Q58 disclose slot-based height/thickness via not_modelled while preserving fit.
+    let s1 = eval(&clean_fit());
+    assert_eq!(s1.verdict, Verdict::Compatible);
+    assert!(s1.rule("gpu_height").is_none());
+    assert!(s1.rule("gpu_thickness").is_none());
+    assert!(s1.not_modelled.iter().any(|d| d.scope == "gpu_height"));
+    assert!(s1.not_modelled.iter().any(|d| d.scope == "gpu_thickness"));
+    assert_eq!(
+        s1.rule("psu_length").unwrap().demonstration.as_ref().unwrap().kind,
+        DemoKind::Seat
+    );
+    assert_eq!(
+        s1.rule("psu_length").unwrap().demonstration.as_ref().unwrap().overshoot_mm,
+        0.0
+    );
+
+    // NR200P Horizontal evaluates gpu_length, gpu_height, and gpu_thickness in mm.
+    let nr200p_ok = BuildState::default()
+        .with(Category::Case, "case-cm-nr200p")
+        .with(Category::Motherboard, "mb-asus-rog-strix-b650e-i")
+        .with(Category::Cpu, "cpu-amd-ryzen-5-7600")
+        .with(Category::Cooler, "cooler-noctua-nh-l9x65")
+        .with(Category::Memory, "mem-gskill-trident-z5-32gb")
+        .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x")
+        .with(Category::Psu, "psu-corsair-sf750");
+    let res_ok = eval(&nr200p_ok);
+    assert_eq!(res_ok.verdict, Verdict::Compatible);
+    assert_eq!(res_ok.rule("gpu_length").unwrap().outcome, Verdict::Compatible);
+    assert_eq!(res_ok.rule("gpu_height").unwrap().outcome, Verdict::Compatible);
+    assert_eq!(
+        res_ok.rule("gpu_thickness").unwrap().outcome,
+        Verdict::Compatible
+    );
+    assert!(res_ok.not_modelled.is_empty());
+
+    // NR200P Horizontal + RTX 4090 SUPRIM X fails length (+6 mm) AND thickness (+18 mm), passes height (-14 mm).
+    let nr200p_4090 = nr200p_ok
+        .clone()
+        .with(Category::Gpu, "gpu-msi-rtx-4090-suprim-x");
+    let res_4090 = eval(&nr200p_4090);
+    assert_eq!(res_4090.verdict, Verdict::Incompatible);
+    assert_eq!(
+        res_4090.rule("gpu_length").unwrap().outcome,
+        Verdict::Incompatible
+    );
+    assert_eq!(
+        res_4090.rule("gpu_height").unwrap().outcome,
+        Verdict::Compatible
+    );
+    assert_eq!(
+        res_4090.rule("gpu_thickness").unwrap().outcome,
+        Verdict::Incompatible
+    );
+
+    // NR200P Vertical switches height/thickness to explicit not_modelled boundary disclosures.
+    let nr200p_vert = nr200p_ok
+        .with_gpu_orientation(GpuOrientation::Vertical)
+        .with_uses_riser(Some(true));
+    let res_vert = eval(&nr200p_vert);
+    assert!(res_vert.rule("gpu_height").is_none());
+    assert!(res_vert.rule("gpu_thickness").is_none());
+    assert!(res_vert
+        .not_modelled
+        .iter()
+        .any(|d| d.scope == "gpu_height"));
+    assert!(res_vert
+        .not_modelled
+        .iter()
+        .any(|d| d.scope == "gpu_thickness"));
+}
+
+#[test]
+fn nr200p_cooler_context_switching_and_no_arbitrary_five_mm_cutoff() {
+    let base = Catalog::embedded();
+    let mut parts = base.all().to_vec();
+
+    // 152 mm test cooler:
+    // - NR200P Steel (155 mm) -> 3 mm gap -> COMPATIBLE (no 5 mm cutoff!)
+    // - NR200P Tempered Glass (153 mm) -> 1 mm gap <= 2 mm -> COMPATIBLE_WITH_DISCLAIMERS
+    // - NR200P Vertical GPU (76 mm) -> +76 mm over -> INCOMPATIBLE
+    let mut cooler_152 = base.get("cooler-noctua-nh-l9x65").unwrap().clone();
+    cooler_152.id = "cooler-test-152mm".to_string();
+    cooler_152
+        .specs
+        .insert("height_mm".to_string(), vec![verified_spec(152.0, Unit::Mm)]);
+    parts.push(cooler_152);
+
+    // Also add 42 mm RAM vs NH-U12S-like 45 mm clearance (3 mm gap -> COMPATIBLE, no 5 mm cutoff).
+    let mut cooler_ram45 = base.get("cooler-noctua-nh-u12s").unwrap().clone();
+    cooler_ram45.id = "cooler-test-ram45".to_string();
+    cooler_ram45
+        .attrs
+        .insert("ram_clearance".to_string(), "45".to_string());
+    parts.push(cooler_ram45);
+
+    let test_cat = Catalog::from_slice(parts);
+    let template = BuildState::default()
+        .with(Category::Case, "case-cm-nr200p")
+        .with(Category::Motherboard, "mb-asus-rog-strix-b650e-i")
+        .with(Category::Cpu, "cpu-amd-ryzen-5-7600")
+        .with(Category::Cooler, "cooler-test-152mm")
+        .with(Category::Memory, "mem-gskill-trident-z5-32gb")
+        .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x")
+        .with(Category::Psu, "psu-corsair-sf750");
+
+    let steel = evaluate(&test_cat, &template.clone().with_panel_mode(PanelMode::Steel));
+    let steel_rule = steel.rule("cooler_height").unwrap();
+    assert_eq!(steel_rule.outcome, Verdict::Compatible);
+    let steel_demo = steel_rule.demonstration.as_ref().unwrap();
+    assert_eq!(steel_demo.kind, DemoKind::Seat);
+    assert_eq!(steel_demo.overshoot_mm, 0.0);
+    assert_eq!(steel_demo.travel_mm, 152.0);
+
+    let glass = evaluate(
+        &test_cat,
+        &template
+            .clone()
+            .with_panel_mode(PanelMode::TemperedGlass),
+    );
+    let glass_rule = glass.rule("cooler_height").unwrap();
+    assert_eq!(glass_rule.outcome, Verdict::CompatibleWithDisclaimers);
+    assert_eq!(glass_rule.reason_code, "cooler_height_tight");
+    let glass_demo = glass_rule.demonstration.as_ref().unwrap();
+    assert_eq!(glass_demo.kind, DemoKind::Tight);
+    assert_eq!(glass_demo.overshoot_mm, 0.0);
+    assert_eq!(glass_demo.travel_mm, 152.0);
+
+    let vert = evaluate(
+        &test_cat,
+        &template
+            .with_gpu_orientation(GpuOrientation::Vertical)
+            .with_panel_mode(PanelMode::TemperedGlass)
+            .with_uses_riser(Some(true)),
+    );
+    let vert_rule = vert.rule("cooler_height").unwrap();
+    assert_eq!(vert_rule.outcome, Verdict::Incompatible);
+    assert_eq!(vert_rule.evidence.as_ref().unwrap().limit, 76.0);
+    let vert_demo = vert_rule.demonstration.as_ref().unwrap();
+    assert_eq!(vert_demo.kind, DemoKind::Reject);
+    assert_eq!(vert_demo.travel_mm, 76.0);
+    assert_eq!(vert_demo.overshoot_mm, 76.0);
+
+    // Numeric ram_clearance with 1 mm gap (45 - 44) -> Compatible + Seat demo (no 5 mm cutoff).
+    let ram_eval = evaluate(
+        &test_cat,
+        &clean_fit().with(Category::Cooler, "cooler-test-ram45"),
+    );
+    let ram_rule = ram_eval.rule("ram_clearance").unwrap();
+    assert_eq!(ram_rule.outcome, Verdict::Compatible);
+    let ram_demo = ram_rule.demonstration.as_ref().unwrap();
+    assert_eq!(ram_demo.kind, DemoKind::Seat);
+    assert_eq!(ram_demo.overshoot_mm, 0.0);
+    assert_eq!(ram_demo.travel_mm, 44.0);
+}
+
+#[test]
+fn riser_generation_and_motherboard_downgrade_matrix() {
+    let base = Catalog::embedded();
+
+    // 1. Direct horizontal cases (NR200P, O11 Vision) do not require a riser rule.
+    assert!(eval(&clean_fit()).rule("riser_generation").is_none());
+    let nr200p_horiz = BuildState::default()
+        .with(Category::Case, "case-cm-nr200p")
+        .with(Category::Motherboard, "mb-asus-rog-strix-b650e-i")
+        .with(Category::Cpu, "cpu-amd-ryzen-5-7600")
+        .with(Category::Cooler, "cooler-noctua-nh-l9x65")
+        .with(Category::Memory, "mem-gskill-trident-z5-32gb")
+        .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x")
+        .with(Category::Psu, "psu-corsair-sf750");
+    assert!(eval(&nr200p_horiz).rule("riser_generation").is_none());
+
+    // 2. Vertical mount with uses_riser = None -> InsufficientData; Some(false) -> Incompatible.
+    let v_none = eval(
+        &tight_fit()
+            .with_gpu_orientation(GpuOrientation::Vertical)
+            .with_uses_riser(None),
+    );
+    assert_eq!(
+        v_none.rule("riser_generation").unwrap().outcome,
+        Verdict::InsufficientData
+    );
+    let v_false = eval(
+        &tight_fit()
+            .with_gpu_orientation(GpuOrientation::Vertical)
+            .with_uses_riser(Some(false)),
+    );
+    assert_eq!(
+        v_false.rule("riser_generation").unwrap().outcome,
+        Verdict::Incompatible
+    );
+    assert_eq!(
+        v_false.rule("riser_generation").unwrap().reason_code,
+        "vertical_riser_missing"
+    );
+
+    // 3. O11 Vision (riser_included = false) + Vertical -> optional kit required and unknown gen.
+    let o11_vert_missing = eval(
+        &clean_fit()
+            .with_gpu_orientation(GpuOrientation::Vertical)
+            .with_uses_riser(Some(false)),
+    );
+    assert_eq!(
+        o11_vert_missing.rule("riser_generation").unwrap().outcome,
+        Verdict::Incompatible
+    );
+    let o11_vert = eval(
+        &clean_fit()
+            .with_gpu_orientation(GpuOrientation::Vertical)
+            .with_uses_riser(Some(true)),
+    );
+    assert_eq!(
+        o11_vert.rule("riser_generation").unwrap().outcome,
+        Verdict::InsufficientData
+    );
+
+    // 4. Real catalog MB on NR200P Vertical + Gen4 GPU preserves INSUFFICIENT_DATA.
+    let nr200p_real_mb = nr200p_horiz
+        .with_gpu_orientation(GpuOrientation::Vertical)
+        .with_uses_riser(Some(true))
+        .with_bios_pcie_link_speed(BiosPcieLinkSpeed::Gen3);
+    assert_eq!(
+        eval(&nr200p_real_mb)
+            .rule("riser_generation")
+            .unwrap()
+            .outcome,
+        Verdict::InsufficientData
+    );
+
+    // 5. Test-only fixtures for verified true / verified false / unknown supports_pcie_link_downgrade.
+    let mut parts = base.all().to_vec();
+    let mut mb_true = base.get("mb-asus-rog-strix-b650e-i").unwrap().clone();
+    mb_true.id = "mb-test-downgrade-true".to_string();
+    mb_true.facts.insert(
+        "supports_pcie_link_downgrade".to_string(),
+        verified_bool_fact(true),
+    );
+    parts.push(mb_true);
+
+    let mut mb_false = base.get("mb-asus-rog-strix-b650e-i").unwrap().clone();
+    mb_false.id = "mb-test-downgrade-false".to_string();
+    mb_false.facts.insert(
+        "supports_pcie_link_downgrade".to_string(),
+        verified_bool_fact(false),
+    );
+    parts.push(mb_false);
+
+    let mut generic_gen3_case = base.get("case-lian-li-q58").unwrap().clone();
+    generic_gen3_case.id = "case-test-generic-gen3-riser".to_string();
+    generic_gen3_case
+        .attrs
+        .insert("riser_pcie_gen".to_string(), "3.0".to_string());
+    parts.push(generic_gen3_case);
+
+    let test_cat = Catalog::from_slice(parts);
+
+    // Verified false -> Incompatible.
+    let res_false = evaluate(
+        &test_cat,
+        &nr200p_real_mb
+            .clone()
+            .with(Category::Motherboard, "mb-test-downgrade-false"),
+    );
+    assert_eq!(
+        res_false.rule("riser_generation").unwrap().outcome,
+        Verdict::Incompatible
+    );
+    assert_eq!(
+        res_false.rule("riser_generation").unwrap().reason_code,
+        "pcie_link_downgrade_unsupported"
+    );
+
+    // Verified true + BiosPcieLinkSpeed::Unknown -> InsufficientData.
+    let res_unknown_bios = evaluate(
+        &test_cat,
+        &nr200p_real_mb
+            .clone()
+            .with(Category::Motherboard, "mb-test-downgrade-true")
+            .with_bios_pcie_link_speed(BiosPcieLinkSpeed::Unknown),
+    );
+    assert_eq!(
+        res_unknown_bios.rule("riser_generation").unwrap().outcome,
+        Verdict::InsufficientData
+    );
+
+    // Verified true + BiosPcieLinkSpeed::Gen4 -> Incompatible.
+    let res_gen4_bios = evaluate(
+        &test_cat,
+        &nr200p_real_mb
+            .clone()
+            .with(Category::Motherboard, "mb-test-downgrade-true")
+            .with_bios_pcie_link_speed(BiosPcieLinkSpeed::Gen4),
+    );
+    assert_eq!(
+        res_gen4_bios.rule("riser_generation").unwrap().outcome,
+        Verdict::Incompatible
+    );
+
+    // Verified true + Auto -> CompatibleWithDisclaimers.
+    let res_auto = evaluate(
+        &test_cat,
+        &nr200p_real_mb
+            .clone()
+            .with(Category::Motherboard, "mb-test-downgrade-true")
+            .with_bios_pcie_link_speed(BiosPcieLinkSpeed::Auto),
+    );
+    assert_eq!(
+        res_auto.rule("riser_generation").unwrap().outcome,
+        Verdict::CompatibleWithDisclaimers
+    );
+
+    // Verified true + Gen3 -> CompatibleWithDisclaimers (never auto-rejects Gen4 GPU on Gen3 riser).
+    let res_gen3 = evaluate(
+        &test_cat,
+        &nr200p_real_mb
+            .with(Category::Motherboard, "mb-test-downgrade-true")
+            .with_bios_pcie_link_speed(BiosPcieLinkSpeed::Gen3),
+    );
+    assert_eq!(
+        res_gen3.rule("riser_generation").unwrap().outcome,
+        Verdict::CompatibleWithDisclaimers
+    );
+
+    // Non-NR200P generic Gen3 riser + Gen4 GPU -> bandwidth negotiation disclaimer, never auto-rejected.
+    let generic_res = evaluate(
+        &test_cat,
+        &tight_fit()
+            .with(Category::Case, "case-test-generic-gen3-riser")
+            .with_gpu_orientation(GpuOrientation::Vertical)
+            .with_uses_riser(Some(true)),
+    );
+    assert_eq!(
+        generic_res.rule("riser_generation").unwrap().outcome,
+        Verdict::CompatibleWithDisclaimers
+    );
+    assert_eq!(
+        generic_res.rule("riser_generation").unwrap().reason_code,
+        "riser_bandwidth_downgrade"
+    );
+}
+
+#[test]
+fn standard_vs_vertical_riser_topology_and_model_boundary_provenance() {
+    let base = Catalog::embedded();
+
+    // Generic Q58 and A4-H2O must never claim a pinned riser_pcie_gen.
+    assert!(base.get("case-lian-li-q58").unwrap().attr("riser_pcie_gen").is_none());
+    assert!(base.get("case-lian-li-a4-h2o").unwrap().attr("riser_pcie_gen").is_none());
+
+    // 1. Q58 standard GPU config evaluates its riser regardless of Horizontal default.
+    let q58_std_missing = eval(&tight_fit().with_uses_riser(Some(false)));
+    let q58_std_missing_rule = q58_std_missing.rule("riser_generation").unwrap();
+    assert_eq!(q58_std_missing_rule.outcome, Verdict::Incompatible);
+    assert_eq!(q58_std_missing_rule.reason_code, "standard_riser_missing");
+
+    let q58_std_confirmed = eval(&tight_fit().with_uses_riser(Some(true)));
+    let q58_std_rule = q58_std_confirmed.rule("riser_generation").unwrap();
+    assert_eq!(q58_std_rule.outcome, Verdict::InsufficientData);
+    assert!(q58_std_rule.findings[0].message.contains("PCIe 3.0 / PCIe 4.0"));
+
+    // 2. A4-H2O standard GPU config evaluates its riser and never claims PCIe 5.0 generically.
+    let a4_std = BuildState::default()
+        .with(Category::Case, "case-lian-li-a4-h2o")
+        .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x");
+    assert_eq!(
+        eval(&a4_std).rule("riser_generation").unwrap().outcome,
+        Verdict::InsufficientData
+    );
+    assert_eq!(
+        eval(&a4_std.clone().with_uses_riser(Some(false)))
+            .rule("riser_generation")
+            .unwrap()
+            .reason_code,
+        "standard_riser_missing"
+    );
+    let a4_confirmed = eval(&a4_std.with_uses_riser(Some(true)));
+    let a4_rule = a4_confirmed.rule("riser_generation").unwrap();
+    assert_eq!(a4_rule.outcome, Verdict::InsufficientData);
+    assert!(a4_rule.findings[0]
+        .message
+        .contains("PCIe 3.0 / PCIe 4.0 / PCIe 5.0"));
+
+    // 3. NR200P and O11 Vision direct horizontal installs require no riser; vertical installs do.
+    for case_id in ["case-cm-nr200p", "case-lian-li-o11-vision"] {
+        let direct = BuildState::default()
+            .with(Category::Case, case_id)
+            .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x");
+        assert!(
+            eval(&direct).rule("riser_generation").is_none(),
+            "{case_id} direct horizontal mount must not require a riser"
+        );
+        let vertical_no_riser = eval(
+            &direct
+                .with_gpu_orientation(GpuOrientation::Vertical)
+                .with_uses_riser(Some(false)),
+        );
+        assert_eq!(
+            vertical_no_riser.rule("riser_generation").unwrap().outcome,
+            Verdict::Incompatible
+        );
+    }
+
+    // 4. Unpinned variant case + PCIe 3.0 GPU where all variants >= 3.0 -> CompatibleWithDisclaimers.
+    let mut parts = base.all().to_vec();
+    let mut gpu_gen3 = base
+        .get("gpu-msi-rtx-4070-ti-super-ventus-3x")
+        .unwrap()
+        .clone();
+    gpu_gen3.id = "gpu-test-pcie-gen3".to_string();
+    gpu_gen3
+        .attrs
+        .insert("pcie_gen".to_string(), "3.0".to_string());
+    parts.push(gpu_gen3);
+    let test_cat = Catalog::from_slice(parts);
+
+    let q58_with_gen3_gpu = evaluate(
+        &test_cat,
+        &tight_fit()
+            .with(Category::Gpu, "gpu-test-pcie-gen3")
+            .with_uses_riser(Some(true)),
+    );
+    let q58_gen3_rule = q58_with_gen3_gpu.rule("riser_generation").unwrap();
+    assert_eq!(q58_gen3_rule.outcome, Verdict::CompatibleWithDisclaimers);
+    assert_eq!(q58_gen3_rule.reason_code, "riser_variant_unpinned_ok");
+
+    // 5. Modelling-coverage flags use Derived/authored provenance (never Manufacturer) and validation enforces it.
+    for case in base.by_category(Category::Case) {
+        for key in [
+            "gpu_horiz_height_mm_modelled",
+            "gpu_horiz_thickness_mm_modelled",
+        ] {
+            let fact = case.fact(key).expect("required modelling flag");
+            assert_eq!(fact.provenance.confidence, Confidence::Derived);
+            assert_eq!(fact.provenance.source_kind, SourceKind::Derived);
+        }
+    }
+
+    let mut bad_case = base.get("case-cm-nr200p").unwrap().clone();
+    bad_case.facts.insert(
+        "gpu_horiz_height_mm_modelled".to_string(),
+        verified_bool_fact(true),
+    );
+    let issues = Catalog::from_slice(vec![bad_case]).validate();
+    assert!(issues
+        .iter()
+        .any(|i| i.message.contains("modelling-coverage flag")));
+}
+
+#[test]
+fn uses_riser_none_is_insufficient_data_without_inferring_from_riser_included() {
+    // Even when a case includes a riser in the box (riser_included = true),
+    // arbitrary user builds with uses_riser = None must never assume one is installed.
+    let builds = [
+        // Q58 standard configuration (uses_riser omitted -> None)
+        BuildState::default()
+            .with(Category::Case, "case-lian-li-q58")
+            .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x"),
+        // A4-H2O standard configuration (uses_riser omitted -> None)
+        BuildState::default()
+            .with(Category::Case, "case-lian-li-a4-h2o")
+            .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x"),
+        // NR200P optional vertical configuration (uses_riser omitted -> None)
+        BuildState::default()
+            .with(Category::Case, "case-cm-nr200p")
+            .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x")
+            .with_gpu_orientation(GpuOrientation::Vertical),
+        // O11 Vision optional vertical configuration (uses_riser omitted -> None)
+        BuildState::default()
+            .with(Category::Case, "case-lian-li-o11-vision")
+            .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x")
+            .with_gpu_orientation(GpuOrientation::Vertical),
+    ];
+
+    for build in builds {
+        assert_eq!(build.uses_riser, None);
+        let res = eval(&build);
+        let riser = res.rule("riser_generation").expect("riser rule must run");
+        assert_eq!(riser.outcome, Verdict::InsufficientData);
+        assert!(riser.findings[0].message.contains("uses_riser is unconfirmed"));
+    }
+}
+
+#[test]
+fn unpinned_q58_and_a4_h2o_risers_never_produce_unsupported_claims() {
+    let base = Catalog::embedded();
+
+    // Generic Q58 and A4-H2O remain unpinned in catalog.json with documented variant sets.
+    let q58 = base.get("case-lian-li-q58").unwrap();
+    let a4 = base.get("case-lian-li-a4-h2o").unwrap();
+    assert!(q58.attr("riser_pcie_gen").is_none());
+    assert_eq!(q58.attr("riser_possible_pcie_gens"), Some("3.0,4.0"));
+    assert!(a4.attr("riser_pcie_gen").is_none());
+    assert_eq!(a4.attr("riser_possible_pcie_gens"), Some("3.0,4.0,5.0"));
+
+    // Build test catalog adding verified-true and verified-false MB downgrade fixtures
+    // alongside the real unverified catalog MB.
+    let mut parts = base.all().to_vec();
+    let mut mb_true = base.get("mb-asus-rog-strix-b650e-i").unwrap().clone();
+    mb_true.id = "mb-test-unpinned-downgrade-true".to_string();
+    mb_true.facts.insert(
+        "supports_pcie_link_downgrade".to_string(),
+        verified_bool_fact(true),
+    );
+    parts.push(mb_true);
+
+    let mut mb_false = base.get("mb-asus-rog-strix-b650e-i").unwrap().clone();
+    mb_false.id = "mb-test-unpinned-downgrade-false".to_string();
+    mb_false.facts.insert(
+        "supports_pcie_link_downgrade".to_string(),
+        verified_bool_fact(false),
+    );
+    parts.push(mb_false);
+
+    // Hypothetical unpinned case with a 2.0 variant that cannot support configured Gen3.
+    let mut case_sub_gen3 = base.get("case-lian-li-q58").unwrap().clone();
+    case_sub_gen3.id = "case-test-unpinned-2-or-4".to_string();
+    case_sub_gen3
+        .attrs
+        .insert("riser_possible_pcie_gens".to_string(), "2.0,4.0".to_string());
+    parts.push(case_sub_gen3);
+
+    let test_cat = Catalog::from_slice(parts);
+
+    for case_id in ["case-lian-li-q58", "case-lian-li-a4-h2o"] {
+        // 1. Auto/Unknown/Gen4 BIOS with Gen4 GPU must NEVER produce an unsupported compatibility claim.
+        for mb_id in [
+            "mb-asus-rog-strix-b650e-i",        // unverified downgrade
+            "mb-test-unpinned-downgrade-true",  // verified downgrade true
+            "mb-test-unpinned-downgrade-false", // verified downgrade false
+        ] {
+            for bios in [
+                BiosPcieLinkSpeed::Unknown,
+                BiosPcieLinkSpeed::Auto,
+                BiosPcieLinkSpeed::Gen4,
+            ] {
+                let build = BuildState::default()
+                    .with(Category::Case, case_id)
+                    .with(Category::Motherboard, mb_id)
+                    .with(Category::Cpu, "cpu-amd-ryzen-5-7600")
+                    .with(Category::Cooler, "cooler-noctua-nh-l9x65")
+                    .with(Category::Memory, "mem-gskill-trident-z5-32gb")
+                    .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x") // PCIe 4.0
+                    .with(Category::Psu, "psu-corsair-sf750")
+                    .with_uses_riser(Some(true))
+                    .with_bios_pcie_link_speed(bios);
+
+                let res = evaluate(&test_cat, &build);
+                let riser = res.rule("riser_generation").expect("riser rule must run");
+                assert_eq!(
+                    riser.outcome,
+                    Verdict::InsufficientData,
+                    "unpinned {case_id} + {mb_id} + {bios:?} must preserve InsufficientData"
+                );
+            }
+        }
+
+        // 2. Explicit Gen3 BIOS across downgrade states:
+        //    - unverified MB -> InsufficientData (never assumes downgrade support)
+        //    - verified false MB -> Incompatible
+        //    - verified true MB -> CompatibleWithDisclaimers with PCIe 3.0 bandwidth limit (every variant >= Gen3)
+        let base_gen3 = BuildState::default()
+            .with(Category::Case, case_id)
+            .with(Category::Cpu, "cpu-amd-ryzen-5-7600")
+            .with(Category::Cooler, "cooler-noctua-nh-l9x65")
+            .with(Category::Memory, "mem-gskill-trident-z5-32gb")
+            .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x")
+            .with(Category::Psu, "psu-corsair-sf750")
+            .with_uses_riser(Some(true))
+            .with_bios_pcie_link_speed(BiosPcieLinkSpeed::Gen3);
+
+        let res_unver = evaluate(
+            &test_cat,
+            &base_gen3
+                .clone()
+                .with(Category::Motherboard, "mb-asus-rog-strix-b650e-i"),
+        );
+        assert_eq!(
+            res_unver.rule("riser_generation").unwrap().outcome,
+            Verdict::InsufficientData
+        );
+
+        let res_false = evaluate(
+            &test_cat,
+            &base_gen3
+                .clone()
+                .with(Category::Motherboard, "mb-test-unpinned-downgrade-false"),
+        );
+        assert_eq!(
+            res_false.rule("riser_generation").unwrap().outcome,
+            Verdict::Incompatible
+        );
+        assert_eq!(
+            res_false.rule("riser_generation").unwrap().reason_code,
+            "pcie_link_downgrade_unsupported"
+        );
+
+        let res_true = evaluate(
+            &test_cat,
+            &base_gen3.with(Category::Motherboard, "mb-test-unpinned-downgrade-true"),
+        );
+        let riser_ok = res_true.rule("riser_generation").unwrap();
+        assert_eq!(riser_ok.outcome, Verdict::CompatibleWithDisclaimers);
+        assert_eq!(riser_ok.reason_code, "riser_variant_gen3_downgrade_ok");
+        assert!(riser_ok.findings[0].message.contains("PCIe 3.0 bandwidth ceiling"));
+    }
+
+    // 3. If ANY possible variant sits below configured Gen3 (e.g. 2.0 vs 4.0), never claim compatibility.
+    let sub_gen3 = evaluate(
+        &test_cat,
+        &BuildState::default()
+            .with(Category::Case, "case-test-unpinned-2-or-4")
+            .with(Category::Motherboard, "mb-test-unpinned-downgrade-true")
+            .with(Category::Gpu, "gpu-msi-rtx-4070-ti-super-ventus-3x")
+            .with_uses_riser(Some(true))
+            .with_bios_pcie_link_speed(BiosPcieLinkSpeed::Gen3),
+    );
+    assert_eq!(
+        sub_gen3.rule("riser_generation").unwrap().outcome,
+        Verdict::InsufficientData
+    );
 }

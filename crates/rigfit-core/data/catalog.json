@@ -99,6 +99,7 @@
       "mb_support": "mini-itx",
       "psu_support": "sfx,sfx-l,atx",
       "expansion_slots": "3",
+      "riser_possible_pcie_gens": "3.0,4.0",
       "layout": "sandwich"
     },
     "facts": {
@@ -110,7 +111,51 @@
           "confidence": "manufacturer",
           "verification": "source_accessed",
           "last_checked": "2026-12-02",
-          "note": "Lian Li Q58 page states an included PCIe 3.0 or PCIe 4.0 riser cable for vertically mounted GPU (Q58X3/Q58W3 vs Q58X4/Q58W4)."
+          "note": "Lian Li Q58 page states an included PCIe 3.0 (Q58X3/Q58W3) or PCIe 4.0 (Q58X4/Q58W4) riser cable."
+        }
+      },
+      "standard_mount_requires_riser": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/q58",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "Q58 uses a sandwich layout whose standard GPU arrangement connects through the included PCIe riser cable rather than a direct motherboard slot."
+        }
+      },
+      "vertical_mount_requires_riser": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/q58",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "Sandwich layout mounts the GPU vertically via a PCIe riser cable."
+        }
+      },
+      "gpu_horiz_height_mm_modelled": {
+        "value": false,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/q58",
+          "source_kind": "derived",
+          "confidence": "derived",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "RigFit authored model-boundary decision derived from Lian Li's 3-slot specification (no millimetre GPU height limit published)."
+        }
+      },
+      "gpu_horiz_thickness_mm_modelled": {
+        "value": false,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/q58",
+          "source_kind": "derived",
+          "confidence": "derived",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "RigFit authored model-boundary decision derived from Lian Li's 3-slot thickness specification (no millimetre ceiling published)."
         }
       }
     },
@@ -279,6 +324,50 @@
           "last_checked": "2026-12-02",
           "note": "NR200P-specific Cooler Master note instructs selecting PCI-E 3.0 in BIOS before installation with PCI-E 4.0 motherboards; never generalized to aftermarket risers."
         }
+      },
+      "standard_mount_requires_riser": {
+        "value": false,
+        "provenance": {
+          "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "NR200P ordinary horizontal GPU installation seats directly in the motherboard PCIe x16 slot without a riser cable."
+        }
+      },
+      "vertical_mount_requires_riser": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "NR200P vertical GPU slot configuration requires using a PCIe x16 riser cable."
+        }
+      },
+      "gpu_horiz_height_mm_modelled": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+          "source_kind": "derived",
+          "confidence": "derived",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "RigFit authored model-boundary decision derived from Cooler Master's published GFX H: 156 mm (incl. power connector) horizontal bound."
+        }
+      },
+      "gpu_horiz_thickness_mm_modelled": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://www.coolermaster.com/en-global/products/masterbox-nr200p.html",
+          "source_kind": "derived",
+          "confidence": "derived",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "RigFit authored model-boundary decision derived from Cooler Master's published GFX W: 60 mm (triple slot) horizontal bound."
+        }
       }
     },
     "ports": [],
@@ -388,6 +477,7 @@
       "mb_support": "mini-itx",
       "psu_support": "sfx,sfx-l",
       "expansion_slots": "3",
+      "riser_possible_pcie_gens": "3.0,4.0,5.0",
       "layout": "sandwich"
     },
     "facts": {
@@ -399,7 +489,51 @@
           "confidence": "manufacturer",
           "verification": "source_accessed",
           "last_checked": "2026-12-02",
-          "note": "Lian Li A4-H2O product page confirms vertical GPU PCIe riser cable included in the box."
+          "note": "Lian Li A4-H2O product page confirms vertical GPU PCIe riser cable included in the box (PCIe 3.0, 4.0, or 5.0 depending on SKU/production batch)."
+        }
+      },
+      "standard_mount_requires_riser": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/a4h2o",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "A4-H2O uses a sandwich layout whose standard GPU arrangement connects behind the motherboard via an included PCIe riser cable."
+        }
+      },
+      "vertical_mount_requires_riser": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/a4h2o",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "Sandwich layout mounts the GPU behind the motherboard via a PCIe riser cable."
+        }
+      },
+      "gpu_horiz_height_mm_modelled": {
+        "value": false,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/a4h2o",
+          "source_kind": "derived",
+          "confidence": "derived",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "RigFit authored model-boundary decision derived from Lian Li's Max 322 mm length and 3-slot specification (no millimetre GPU height limit)."
+        }
+      },
+      "gpu_horiz_thickness_mm_modelled": {
+        "value": false,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/a4h2o",
+          "source_kind": "derived",
+          "confidence": "derived",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "RigFit authored model-boundary decision derived from Lian Li's triple-slot GPU specification (no millimetre thickness ceiling)."
         }
       }
     },
@@ -521,6 +655,50 @@
           "verification": "source_accessed",
           "last_checked": "2026-12-02",
           "note": "Lian Li O11 Vision lists vertical GPU mounting as an optional accessory (VG4-5-V4X / VG4-5-V4W); no riser cable is included out of the box."
+        }
+      },
+      "standard_mount_requires_riser": {
+        "value": false,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/o11-vision/",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "O11 Vision ordinary horizontal GPU installation mounts directly into the motherboard PCIe x16 slot without a riser cable."
+        }
+      },
+      "vertical_mount_requires_riser": {
+        "value": true,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/o11-vision/",
+          "source_kind": "manufacturer_page",
+          "confidence": "manufacturer",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "Optional vertical GPU mounting uses the separate vertical bracket kit (VG4-5-V4X / VG4-5-V4W) with PCIe riser cable."
+        }
+      },
+      "gpu_horiz_height_mm_modelled": {
+        "value": false,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/o11-vision/",
+          "source_kind": "derived",
+          "confidence": "derived",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "RigFit authored model-boundary decision derived from Lian Li's 430 mm length and 6+1 slot specification (no millimetre GPU height limit)."
+        }
+      },
+      "gpu_horiz_thickness_mm_modelled": {
+        "value": false,
+        "provenance": {
+          "source_url": "https://lian-li.com/product/o11-vision/",
+          "source_kind": "derived",
+          "confidence": "derived",
+          "verification": "source_accessed",
+          "last_checked": "2026-12-02",
+          "note": "RigFit authored model-boundary decision derived from Lian Li's 6+1 expansion slots specification (no millimetre GPU thickness limit)."
         }
       }
     },
@@ -1090,10 +1268,10 @@
           "value": null,
           "unit": "watt",
           "provenance": {
-            "source_url": null,
-            "source_kind": "authored_estimate",
+            "source_url": "https://www.msi.com/Graphics-Card/GeForce-RTX-4070-Ti-SUPER-16G-VENTUS-3X/Specification",
+            "source_kind": "manufacturer_page",
             "confidence": "unknown",
-            "verification": "unverified",
+            "verification": "source_accessed",
             "last_checked": "2026-12-02",
             "note": "MSI's reviewed specification page lists 700 W recommended PSU and does not provide a separate minimum figure."
           }

@@ -10,24 +10,52 @@ pub mod clearance;
 pub mod electrical;
 pub mod structural;
 
-use crate::evaluate::{Evidence, Finding, RuleEvaluation, Severity};
+use crate::demo::{Axis, DemoInput, DemoKind, DemonstrationSpec, Shot};
+use crate::evaluate::{Evidence, Finding, NotModelledDisclosure, RuleEvaluation, Severity};
 use crate::model::{BuildState, Category, Component, Unit, Verdict};
 use crate::Catalog;
 
+/// Runs every evaluated rule and returns any product-boundary disclosures for
+/// specifications intentionally left unmodelled (e.g. slot-only GPU axes).
+pub fn run_all_with_boundaries(
+    catalog: &Catalog,
+    build: &BuildState,
+) -> (Vec<RuleEvaluation>, Vec<NotModelledDisclosure>) {
+    let mut rules = Vec::with_capacity(14);
+    let mut not_modelled = Vec::new();
+
+    rules.extend(clearance::gpu_length(catalog, build));
+
+    let (gpu_h_rule, gpu_h_disc) = clearance::gpu_height(catalog, build);
+    rules.extend(gpu_h_rule);
+    not_modelled.extend(gpu_h_disc);
+
+    let (gpu_t_rule, gpu_t_disc) = clearance::gpu_thickness(catalog, build);
+    rules.extend(gpu_t_rule);
+    not_modelled.extend(gpu_t_disc);
+
+    rules.extend(clearance::cooler_height(catalog, build));
+    rules.extend(clearance::psu_length(catalog, build));
+    rules.extend(structural::cpu_socket(catalog, build));
+    rules.extend(structural::cooler_socket(catalog, build));
+    rules.extend(structural::mb_form_factor(catalog, build));
+    rules.extend(structural::psu_form_factor(catalog, build));
+    rules.extend(structural::ram_clearance(catalog, build));
+    rules.extend(structural::riser_generation(catalog, build));
+    rules.extend(electrical::psu_load_estimate(catalog, build));
+
+    let (mfg_psu_rule, mfg_psu_disc) = electrical::mfg_psu_requirement(catalog, build);
+    rules.extend(mfg_psu_rule);
+    not_modelled.extend(mfg_psu_disc);
+
+    rules.extend(electrical::gpu_power(catalog, build));
+
+    (rules, not_modelled)
+}
+
 /// Runs every rule that has enough information to produce a verdict.
 pub fn run_all(catalog: &Catalog, build: &BuildState) -> Vec<RuleEvaluation> {
-    let mut out = Vec::with_capacity(10);
-    out.extend(clearance::gpu_length(catalog, build));
-    out.extend(clearance::cooler_height(catalog, build));
-    out.extend(clearance::psu_length(catalog, build));
-    out.extend(structural::cpu_socket(catalog, build));
-    out.extend(structural::cooler_socket(catalog, build));
-    out.extend(structural::mb_form_factor(catalog, build));
-    out.extend(structural::psu_form_factor(catalog, build));
-    out.extend(structural::ram_clearance(catalog, build));
-    out.extend(electrical::psu_headroom(catalog, build));
-    out.extend(electrical::gpu_power(catalog, build));
-    out
+    run_all_with_boundaries(catalog, build).0
 }
 
 pub(crate) fn evidence(
@@ -177,4 +205,42 @@ pub(crate) fn uncertainty_outcome(component: &Component, key: &str, outcome: Ver
     } else {
         outcome
     }
+}
+
+/// Emits spatial demonstrations for passing (Seat), tight-fit (Tight), and failed (Reject) fits.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn demonstration(
+    outcome: Verdict,
+    part_id: &str,
+    slot: Category,
+    axis: Axis,
+    shot: Shot,
+    actual: f64,
+    limit: f64,
+    gap: f64,
+    actual_label: String,
+    limit_label: String,
+) -> Option<DemonstrationSpec> {
+    let kind = match outcome {
+        Verdict::InsufficientData => return None,
+        Verdict::Compatible => DemoKind::Seat,
+        Verdict::CompatibleWithDisclaimers => DemoKind::Tight,
+        Verdict::Incompatible => DemoKind::Reject,
+    };
+
+    Some(
+        DemoInput {
+            kind,
+            part_id,
+            slot,
+            axis,
+            shot,
+            actual_mm: actual,
+            limit_mm: limit,
+            gap_mm: gap,
+            actual_label: &actual_label,
+            limit_label: &limit_label,
+        }
+        .build(),
+    )
 }

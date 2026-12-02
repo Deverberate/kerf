@@ -93,6 +93,16 @@ pub struct Totals {
     pub load_is_estimate: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts-export", ts(export))]
+pub struct NotModelledDisclosure {
+    pub scope: String,
+    pub slot: Option<Category>,
+    pub component_id: Option<String>,
+    pub message: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
@@ -105,6 +115,10 @@ pub struct BuildEvaluation {
     /// never drift between the Rust verdict and what the screen emphasises.
     pub primary_rule_id: Option<String>,
     pub rules: Vec<RuleEvaluation>,
+    /// Separate non-verdict product boundary notices (`NOT_MODELLED`).
+    /// Never a fifth engine verdict and never treated as a passing check.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_modelled: Vec<NotModelledDisclosure>,
     pub power: PowerEstimate,
     pub connections: ConnectionGraph,
     pub parts: Vec<PartEcho>,
@@ -113,19 +127,43 @@ pub struct BuildEvaluation {
     pub totals: Totals,
 }
 
+fn rule_priority(rule_id: &str) -> u8 {
+    match rule_id {
+        // Tier 0: Spatial physical interference & bay envelope geometry (Unit::Mm)
+        "gpu_length" => 0,
+        "cooler_height" => 1,
+        "gpu_height" => 2,
+        "gpu_thickness" => 3,
+        "psu_length" => 4,
+        "ram_clearance" => 5,
+        // Tier 1: Structural & mounting interface compatibility
+        "cpu_socket" => 10,
+        "cooler_socket" => 11,
+        "mb_form_factor" => 12,
+        "psu_form_factor" => 13,
+        "riser_generation" => 14,
+        // Tier 2: Electrical capacity & power delivery
+        "psu_load_estimate" => 20,
+        "mfg_psu_requirement" => 21,
+        "gpu_power" => 22,
+        _ => 100,
+    }
+}
+
 impl BuildEvaluation {
     pub fn rule(&self, rule_id: &str) -> Option<&RuleEvaluation> {
         self.rules.iter().find(|r| r.rule_id == rule_id)
     }
 
     /// The constraint that should be shown first: proven failures, then
-    /// unknowns, then disclaimers. Missing evidence must never be buried.
+    /// unknowns, then disclaimers. Within a severity tier, uses a deterministic
+    /// domain priority policy rather than comparing raw deltas across different units.
     pub fn primary_violation(&self) -> Option<&RuleEvaluation> {
         let worst_of = |verdict: Verdict| {
             self.rules
                 .iter()
                 .filter(|r| r.outcome == verdict)
-                .max_by_key(|r| r.evidence.as_ref().map(|e| (e.delta.abs() * 1000.0) as i64).unwrap_or(0))
+                .min_by_key(|r| rule_priority(&r.rule_id))
         };
         worst_of(Verdict::Incompatible)
             .or_else(|| worst_of(Verdict::InsufficientData))
@@ -157,7 +195,7 @@ pub(crate) fn evaluate_with(
     build: &BuildState,
     with_fixes: bool,
 ) -> BuildEvaluation {
-    let rules = crate::rules::run_all(catalog, build);
+    let (rules, not_modelled) = crate::rules::run_all_with_boundaries(catalog, build);
     let verdict = rules
         .iter()
         .fold(Verdict::Compatible, |acc, r| acc.worst(r.outcome));
@@ -195,6 +233,7 @@ pub(crate) fn evaluate_with(
         verdict,
         primary_rule_id: None,
         rules,
+        not_modelled,
         power,
         connections,
         parts,

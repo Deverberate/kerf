@@ -213,6 +213,8 @@ export const VERDICT_TONE: Record<Verdict, Tone> = {
 /** Short labels for the engine's rule ids. Presentation only. */
 export const RULE_TITLE: Record<string, string> = {
   gpu_length: "GPU length",
+  gpu_height: "GPU height",
+  gpu_thickness: "GPU thickness",
   cooler_height: "Cooler height",
   psu_length: "PSU length",
   cpu_socket: "CPU socket",
@@ -220,6 +222,9 @@ export const RULE_TITLE: Record<string, string> = {
   mb_form_factor: "Motherboard form factor",
   psu_form_factor: "PSU form factor",
   ram_clearance: "Memory clearance",
+  riser_generation: "Vertical PCIe riser",
+  psu_load_estimate: "Estimated system load",
+  mfg_psu_requirement: "Manufacturer PSU requirement",
   psu_headroom: "Power headroom",
   gpu_power: "GPU power connector",
 };

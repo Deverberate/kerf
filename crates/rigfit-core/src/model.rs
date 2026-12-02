@@ -553,13 +553,24 @@ impl Component {
 // Build state & configuration
 // ---------------------------------------------------------------------------
 
+/// Selects the case's mounting configuration slot rather than describing a
+/// manufacturer's physical card posture.
+///
+/// - `Horizontal` (default): selects the case's **standard** GPU mounting
+///   configuration (`standard_mount_requires_riser`) — direct PCIe x16 slot on
+///   traditional/classic cases (`NR200P`, `O11 Vision`), or the standard
+///   riser-connected bay on sandwich cases (`Q58`, `A4-H2O`).
+/// - `Vertical`: selects the case's **optional vertical** GPU mounting
+///   configuration (`vertical_mount_requires_riser`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts-export", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts-export", ts(export))]
 #[serde(rename_all = "snake_case")]
 pub enum GpuOrientation {
+    /// Standard/default GPU mounting configuration for the selected case layout.
     #[default]
     Horizontal,
+    /// Optional vertical GPU mounting configuration.
     Vertical,
 }
 
@@ -707,11 +718,9 @@ impl BuildState {
 // Tuning constants
 // ---------------------------------------------------------------------------
 
-/// A fit closer than this is reported as a disclaimer rather than a clean pass.
-pub const TIGHT_CLEARANCE_MM: f64 = 5.0;
-
-/// PSU load above this fraction of capacity is a disclaimer.
-pub const TIGHT_HEADROOM_RATIO: f64 = 0.80;
+/// RigFit-defined conservative warning threshold for cooler-to-side-panel
+/// acoustic and tolerance margin (NOT an OEM specification tolerance).
+pub const COOLER_TIGHT_MARGIN_MM: f64 = 2.0;
 
 /// Authored allowance for motherboard, memory, drives, fans and pumps.
 /// Documented in docs/DATA-POLICY.md; carries `Estimated` provenance in the

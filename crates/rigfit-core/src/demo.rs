@@ -100,13 +100,27 @@ impl<'a> DemoInput<'a> {
             format!("{:.0} mm clearance", self.gap_mm)
         };
 
+        // Travel reaches the bay limit when rejected, and stops at the part's
+        // actual depth/height when seated. Overshoot is strictly positive only
+        // for rejected fits (zero for Seat and Tight).
+        let travel_mm = if self.gap_mm < 0.0 {
+            self.limit_mm
+        } else {
+            self.actual_mm
+        };
+        let overshoot_mm = if self.gap_mm < 0.0 {
+            self.gap_mm.abs()
+        } else {
+            0.0
+        };
+
         DemonstrationSpec {
             kind: self.kind,
             part_id: self.part_id.to_string(),
             slot: self.slot,
             axis: self.axis,
-            travel_mm: self.limit_mm,
-            overshoot_mm: self.gap_mm.abs(),
+            travel_mm,
+            overshoot_mm,
             gap_mm: self.gap_mm,
             shot: self.shot,
             labels: vec![

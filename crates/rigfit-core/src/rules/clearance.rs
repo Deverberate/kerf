@@ -1,335 +1,366 @@
 //! Dimensional clearance rules: the geometric core of RigFit.
 //!
-//! Each rule needs two numbers. When either is missing or declared unknown the
-//! rule returns `INSUFFICIENT_DATA` instead of silently dropping out, because a
-//! dropped rule reads as a pass.
+//! Each rule compares sourced millimetre dimensions. When an applicable case
+//! limit or component dimension is unknown/unverified, the rule returns
+//! `INSUFFICIENT_DATA`. When an axis/orientation is slot-based or unmodelled by
+//! the OEM (e.g. horizontal slot counts without mm bounds, or vertical GPU height/
+//! thickness on NR200P), a separate `NOT_MODELLED` boundary notice is emitted
+//! instead of pretending the axis fits.
 
-use super::{evidence, finding, source_findings, uncertainty_outcome};
-use crate::demo::{Axis, DemoInput, DemoKind, Shot};
-use crate::evaluate::{RuleEvaluation, Severity};
-use crate::model::{BuildState, Category, Unit, Verdict, TIGHT_CLEARANCE_MM};
+use super::{demonstration, evidence, finding, source_findings, uncertainty_outcome};
+use crate::demo::{Axis, Shot};
+use crate::evaluate::{NotModelledDisclosure, RuleEvaluation, Severity};
+use crate::model::{
+    BuildState, Category, Component, GpuOrientation, PanelMode, Unit, Verdict,
+    COOLER_TIGHT_MARGIN_MM,
+};
 use crate::Catalog;
 
-/// GPU length against the case's stated maximum.
-///
-/// `actual` is the card body from the GPU manufacturer; `limit` is the case's
-/// stated maximum, which already accounts for the case's own obstructions.
+struct MmClearanceConfig<'a> {
+    rule_id: &'a str,
+    case: &'a Component,
+    case_key: &'a str,
+    part: &'a Component,
+    part_key: &'a str,
+    slot: Category,
+    axis: Axis,
+    shot: Shot,
+    tight_margin_mm: Option<f64>,
+    ok_code: &'a str,
+    tight_code: &'a str,
+    fail_code: &'a str,
+    actual_prefix: &'a str,
+}
+
+fn eval_mm_clearance(cfg: MmClearanceConfig<'_>) -> RuleEvaluation {
+    let Some(limit) = cfg.case.limit(cfg.case_key) else {
+        return super::insufficient(cfg.rule_id, cfg.case, cfg.case_key);
+    };
+    let Some(actual) = cfg.part.dim(cfg.part_key) else {
+        return super::insufficient(cfg.rule_id, cfg.part, cfg.part_key);
+    };
+
+    let gap = limit - actual;
+    let base = if gap < 0.0 {
+        Verdict::Incompatible
+    } else if cfg.tight_margin_mm.is_some_and(|margin| gap <= margin) {
+        Verdict::CompatibleWithDisclaimers
+    } else {
+        Verdict::Compatible
+    };
+
+    let outcome = uncertainty_outcome(
+        cfg.case,
+        cfg.case_key,
+        uncertainty_outcome(cfg.part, cfg.part_key, base),
+    );
+
+    let reason_code = match outcome {
+        Verdict::Incompatible => cfg.fail_code,
+        Verdict::CompatibleWithDisclaimers => cfg.tight_code,
+        Verdict::Compatible => cfg.ok_code,
+        Verdict::InsufficientData => "insufficient_data",
+    };
+
+    let mut findings = source_findings(cfg.case, cfg.case_key, &cfg.case.display_name());
+    findings.extend(source_findings(
+        cfg.part,
+        cfg.part_key,
+        &cfg.part.display_name(),
+    ));
+    findings.push(match outcome {
+        Verdict::Incompatible => finding(
+            Severity::Blocker,
+            format!(
+                "{} measures {:.0} mm against {}'s {:.0} mm limit ({:.0} mm over).",
+                cfg.part.display_name(),
+                actual,
+                cfg.case.display_name(),
+                limit,
+                gap.abs()
+            ),
+        ),
+        Verdict::CompatibleWithDisclaimers => finding(
+            Severity::Warning,
+            format!(
+                "{} measures {:.0} mm against a {:.0} mm limit: {:.0} mm margin remains.",
+                cfg.part.display_name(),
+                actual,
+                limit,
+                gap
+            ),
+        ),
+        _ => finding(
+            Severity::Info,
+            format!(
+                "{:.0} mm against a {:.0} mm limit: {:.0} mm to spare.",
+                actual, limit, gap
+            ),
+        ),
+    });
+
+    let demonstration = demonstration(
+        outcome,
+        &cfg.part.id,
+        cfg.slot,
+        cfg.axis,
+        cfg.shot,
+        actual,
+        limit,
+        gap,
+        format!("{} {:.0} mm", cfg.actual_prefix, actual),
+        format!("Limit {:.0} mm", limit),
+    );
+
+    RuleEvaluation {
+        rule_id: cfg.rule_id.to_string(),
+        outcome,
+        reason_code: reason_code.to_string(),
+        evidence: Some(evidence(
+            actual,
+            limit,
+            Unit::Mm,
+            &cfg.part.id,
+            cfg.slot,
+            cfg.case.is_disputed(cfg.case_key) || cfg.part.is_disputed(cfg.part_key),
+        )),
+        findings,
+        demonstration,
+    }
+}
+
+/// GPU length against the case's stated maximum (no arbitrary 5 mm cutoff).
 pub fn gpu_length(catalog: &Catalog, build: &BuildState) -> Option<RuleEvaluation> {
     let case = catalog.resolve(build, Category::Case)?;
     let gpu = catalog.resolve(build, Category::Gpu)?;
 
-    let Some(limit) = case.limit("gpu_max_length_mm") else {
-        return Some(super::insufficient(
-            "gpu_length",
-            case,
-            "gpu_max_length_mm",
-        ));
-    };
-    let Some(actual) = gpu.dim("length_mm") else {
-        return Some(super::insufficient("gpu_length", gpu, "length_mm"));
-    };
-
-    let gap = limit - actual;
-    let base = if gap < 0.0 {
-        Verdict::Incompatible
-    } else if gap <= TIGHT_CLEARANCE_MM {
-        Verdict::CompatibleWithDisclaimers
-    } else {
-        Verdict::Compatible
-    };
-    let outcome = uncertainty_outcome(
+    Some(eval_mm_clearance(MmClearanceConfig {
+        rule_id: "gpu_length",
         case,
-        "gpu_max_length_mm",
-        uncertainty_outcome(gpu, "length_mm", base),
-    );
-
-    let reason_code = match outcome {
-        Verdict::Incompatible => "gpu_length_exceeds_clearance",
-        Verdict::CompatibleWithDisclaimers => "gpu_length_tight",
-        Verdict::Compatible => "gpu_length_ok",
-        Verdict::InsufficientData => "insufficient_data",
-    };
-
-    let mut findings = source_findings(case, "gpu_max_length_mm", &case.display_name());
-    findings.extend(source_findings(gpu, "length_mm", &gpu.display_name()));
-    findings.push(match outcome {
-        Verdict::Incompatible => finding(
-            Severity::Blocker,
-            format!(
-                "{} is {:.0} mm long. The {} accepts {:.0} mm. It is {:.0} mm too long and cannot enter the case.",
-                gpu.display_name(),
-                actual,
-                case.display_name(),
-                limit,
-                gap.abs()
-            ),
-        ),
-        Verdict::CompatibleWithDisclaimers => finding(
-            Severity::Warning,
-            format!(
-                "{} is {:.0} mm long against a {:.0} mm limit. Only {:.0} mm remains, which no other part may use.",
-                gpu.display_name(),
-                actual,
-                limit,
-                gap
-            ),
-        ),
-        _ => finding(
-            Severity::Info,
-            format!(
-                "{:.0} mm card in a {:.0} mm bay: {:.0} mm to spare.",
-                actual, limit, gap
-            ),
-        ),
-    });
-
-    let demonstration = demonstration(
-        outcome,
-        &gpu.id,
-        Category::Gpu,
-        Axis::Z,
-        Shot::GpuLength,
-        actual,
-        limit,
-        gap,
-        format!("GPU {:.0} mm", actual),
-        format!("Limit {:.0} mm", limit),
-    );
-
-    Some(RuleEvaluation {
-        rule_id: "gpu_length".to_string(),
-        outcome,
-        reason_code: reason_code.to_string(),
-        evidence: Some(evidence(
-            actual,
-            limit,
-            Unit::Mm,
-            &gpu.id,
-            Category::Gpu,
-            case.is_disputed("gpu_max_length_mm") || gpu.is_disputed("length_mm"),
-        )),
-        findings,
-        demonstration,
-    })
+        case_key: "gpu_max_length_mm",
+        part: gpu,
+        part_key: "length_mm",
+        slot: Category::Gpu,
+        axis: Axis::Z,
+        shot: Shot::GpuLength,
+        tight_margin_mm: None,
+        ok_code: "gpu_length_ok",
+        tight_code: "gpu_length_disclaimed",
+        fail_code: "gpu_length_exceeds_clearance",
+        actual_prefix: "GPU",
+    }))
 }
 
-/// CPU cooler height against the case's stated maximum.
+struct GpuAxisSpec<'a> {
+    rule_id: &'a str,
+    modelled_fact_key: &'a str,
+    case_limit_key: &'a str,
+    gpu_dim_key: &'a str,
+    axis: Axis,
+    shot: Shot,
+    axis_label: &'a str,
+    ok_code: &'a str,
+    tight_code: &'a str,
+    fail_code: &'a str,
+}
+
+fn gpu_horizontal_axis(
+    catalog: &Catalog,
+    build: &BuildState,
+    spec: GpuAxisSpec<'_>,
+) -> (Option<RuleEvaluation>, Option<NotModelledDisclosure>) {
+    let Some(case) = catalog.resolve(build, Category::Case) else {
+        return (None, None);
+    };
+    let Some(gpu) = catalog.resolve(build, Category::Gpu) else {
+        return (None, None);
+    };
+
+    // Vertical GPU mounting does not blindly reuse horizontal GFX height/thickness bounds.
+    if build.effective_gpu_orientation() == GpuOrientation::Vertical {
+        return (
+            None,
+            Some(NotModelledDisclosure {
+                scope: spec.rule_id.to_string(),
+                slot: Some(Category::Gpu),
+                component_id: Some(case.id.clone()),
+                message: format!(
+                    "Vertical-mount GPU {} clearance is not modelled in mm for {}; horizontal envelope limits are not interchangeable.",
+                    spec.axis_label,
+                    case.display_name()
+                ),
+            }),
+        );
+    }
+
+    match case.bool_fact(spec.modelled_fact_key) {
+        Some(false) => (
+            None,
+            Some(NotModelledDisclosure {
+                scope: spec.rule_id.to_string(),
+                slot: Some(Category::Gpu),
+                component_id: Some(case.id.clone()),
+                message: format!(
+                    "{} specifies expansion slots without a millimetre GPU {} limit (NOT_MODELLED — check physically).",
+                    case.display_name(),
+                    spec.axis_label
+                ),
+            }),
+        ),
+        None => (
+            Some(super::insufficient_attr(
+                spec.rule_id,
+                case,
+                spec.modelled_fact_key,
+            )),
+            None,
+        ),
+        Some(true) => (
+            Some(eval_mm_clearance(MmClearanceConfig {
+                rule_id: spec.rule_id,
+                case,
+                case_key: spec.case_limit_key,
+                part: gpu,
+                part_key: spec.gpu_dim_key,
+                slot: Category::Gpu,
+                axis: spec.axis,
+                shot: spec.shot,
+                tight_margin_mm: None,
+                ok_code: spec.ok_code,
+                tight_code: spec.tight_code,
+                fail_code: spec.fail_code,
+                actual_prefix: "GPU",
+            })),
+            None,
+        ),
+    }
+}
+
+/// GPU height against the case's horizontal envelope limit where modelled in mm.
+pub fn gpu_height(
+    catalog: &Catalog,
+    build: &BuildState,
+) -> (Option<RuleEvaluation>, Option<NotModelledDisclosure>) {
+    gpu_horizontal_axis(
+        catalog,
+        build,
+        GpuAxisSpec {
+            rule_id: "gpu_height",
+            modelled_fact_key: "gpu_horiz_height_mm_modelled",
+            case_limit_key: "gpu_max_height_mm",
+            gpu_dim_key: "height_mm",
+            axis: Axis::Y,
+            shot: Shot::GpuThickness,
+            axis_label: "height",
+            ok_code: "gpu_height_ok",
+            tight_code: "gpu_height_disclaimed",
+            fail_code: "gpu_height_exceeds_clearance",
+        },
+    )
+}
+
+/// GPU thickness against the case's horizontal envelope limit where modelled in mm.
+pub fn gpu_thickness(
+    catalog: &Catalog,
+    build: &BuildState,
+) -> (Option<RuleEvaluation>, Option<NotModelledDisclosure>) {
+    gpu_horizontal_axis(
+        catalog,
+        build,
+        GpuAxisSpec {
+            rule_id: "gpu_thickness",
+            modelled_fact_key: "gpu_horiz_thickness_mm_modelled",
+            case_limit_key: "gpu_max_thickness_mm",
+            gpu_dim_key: "thickness_mm",
+            axis: Axis::X,
+            shot: Shot::GpuThickness,
+            axis_label: "thickness",
+            ok_code: "gpu_thickness_ok",
+            tight_code: "gpu_thickness_disclaimed",
+            fail_code: "gpu_thickness_exceeds_clearance",
+        },
+    )
+}
+
+/// CPU cooler height against the context-dependent case limit (panel + GPU orientation).
+///
+/// Applies RigFit's rule-specific conservative 2 mm warning policy (`COOLER_TIGHT_MARGIN_MM`).
 pub fn cooler_height(catalog: &Catalog, build: &BuildState) -> Option<RuleEvaluation> {
     let case = catalog.resolve(build, Category::Case)?;
     let cooler = catalog.resolve(build, Category::Cooler)?;
 
-    let Some(limit) = case.limit("cooler_max_height_mm") else {
-        return Some(super::insufficient(
-            "cooler_height",
-            case,
-            "cooler_max_height_mm",
-        ));
-    };
-    let Some(actual) = cooler.dim("height_mm") else {
-        return Some(super::insufficient("cooler_height", cooler, "height_mm"));
+    let case_key = match (
+        build.effective_gpu_orientation(),
+        build.effective_panel_mode(),
+    ) {
+        (GpuOrientation::Vertical, _) => {
+            if case.declares("cooler_max_height_vertical_gpu_mm") {
+                "cooler_max_height_vertical_gpu_mm"
+            } else {
+                // Sandwich cases (Q58/A4-H2O) specify their single CPU-side ceiling under `cooler_max_height_mm`,
+                // whereas standard towers without vertical cooler specs would fail unknown if unmodelled.
+                "cooler_max_height_mm"
+            }
+        }
+        (GpuOrientation::Horizontal, PanelMode::TemperedGlass)
+            if case.declares("cooler_max_height_glass_mm") =>
+        {
+            "cooler_max_height_glass_mm"
+        }
+        _ => "cooler_max_height_mm",
     };
 
-    let gap = limit - actual;
-    let base = if gap < 0.0 {
-        Verdict::Incompatible
-    } else if gap <= TIGHT_CLEARANCE_MM {
-        Verdict::CompatibleWithDisclaimers
-    } else {
-        Verdict::Compatible
-    };
-    let outcome = uncertainty_outcome(
+    let mut rule = eval_mm_clearance(MmClearanceConfig {
+        rule_id: "cooler_height",
         case,
-        "cooler_max_height_mm",
-        uncertainty_outcome(cooler, "height_mm", base),
-    );
-
-    let reason_code = match outcome {
-        Verdict::Incompatible => "cooler_height_exceeds_clearance",
-        Verdict::CompatibleWithDisclaimers => "cooler_height_tight",
-        Verdict::Compatible => "cooler_height_ok",
-        Verdict::InsufficientData => "insufficient_data",
-    };
-
-    let mut findings = source_findings(case, "cooler_max_height_mm", &case.display_name());
-    findings.extend(source_findings(cooler, "height_mm", &cooler.display_name()));
-    findings.push(match outcome {
-        Verdict::Incompatible => finding(
-            Severity::Blocker,
-            format!(
-                "{} stands {:.0} mm tall against a {:.0} mm limit: {:.0} mm through the side panel.",
-                cooler.display_name(),
-                actual,
-                limit,
-                gap.abs()
-            ),
-        ),
-        Verdict::CompatibleWithDisclaimers => finding(
-            Severity::Warning,
-            format!(
-                "{} stands {:.0} mm tall in a {:.0} mm space. {:.0} mm remains, so the side panel will sit close enough to affect noise.",
-                cooler.display_name(),
-                actual,
-                limit,
-                gap
-            ),
-        ),
-        _ => finding(
-            Severity::Info,
-            format!(
-                "{:.0} mm cooler in a {:.0} mm space: {:.0} mm to spare.",
-                actual, limit, gap
-            ),
-        ),
+        case_key,
+        part: cooler,
+        part_key: "height_mm",
+        slot: Category::Cooler,
+        axis: Axis::Y,
+        shot: Shot::CoolerHeight,
+        tight_margin_mm: Some(COOLER_TIGHT_MARGIN_MM),
+        ok_code: "cooler_height_ok",
+        tight_code: "cooler_height_tight",
+        fail_code: "cooler_height_exceeds_clearance",
+        actual_prefix: "Cooler",
     });
 
-    let demonstration = demonstration(
-        outcome,
-        &cooler.id,
-        Category::Cooler,
-        Axis::Y,
-        Shot::CoolerHeight,
-        actual,
-        limit,
-        gap,
-        format!("Cooler {:.0} mm", actual),
-        format!("Limit {:.0} mm", limit),
-    );
+    if rule.outcome == Verdict::CompatibleWithDisclaimers && rule.reason_code == "cooler_height_tight"
+    {
+        if let Some(ev) = &rule.evidence {
+            let gap = ev.limit - ev.actual;
+            rule.findings.push(finding(
+                Severity::Info,
+                format!(
+                    "RigFit conservative warning policy flags side-panel cooler clearances within {:.0} mm (remaining gap {:.0} mm; not an OEM tolerance).",
+                    COOLER_TIGHT_MARGIN_MM, gap
+                ),
+            ));
+        }
+    }
 
-    Some(RuleEvaluation {
-        rule_id: "cooler_height".to_string(),
-        outcome,
-        reason_code: reason_code.to_string(),
-        evidence: Some(evidence(
-            actual,
-            limit,
-            Unit::Mm,
-            &cooler.id,
-            Category::Cooler,
-            case.is_disputed("cooler_max_height_mm") || cooler.is_disputed("height_mm"),
-        )),
-        findings,
-        demonstration,
-    })
+    Some(rule)
 }
 
-/// PSU body length against the case's stated maximum.
+/// PSU body length against the case's stated maximum (no arbitrary 5 mm cutoff).
 pub fn psu_length(catalog: &Catalog, build: &BuildState) -> Option<RuleEvaluation> {
     let case = catalog.resolve(build, Category::Case)?;
     let psu = catalog.resolve(build, Category::Psu)?;
 
-    let Some(limit) = case.limit("psu_max_length_mm") else {
-        return Some(super::insufficient(
-            "psu_length",
-            case,
-            "psu_max_length_mm",
-        ));
-    };
-    let Some(actual) = psu.dim("length_mm") else {
-        return Some(super::insufficient("psu_length", psu, "length_mm"));
-    };
-
-    let gap = limit - actual;
-    let base = if gap < 0.0 {
-        Verdict::Incompatible
-    } else if gap <= TIGHT_CLEARANCE_MM {
-        Verdict::CompatibleWithDisclaimers
-    } else {
-        Verdict::Compatible
-    };
-    let outcome = uncertainty_outcome(
+    Some(eval_mm_clearance(MmClearanceConfig {
+        rule_id: "psu_length",
         case,
-        "psu_max_length_mm",
-        uncertainty_outcome(psu, "length_mm", base),
-    );
-
-    let mut findings = source_findings(case, "psu_max_length_mm", &case.display_name());
-    findings.extend(source_findings(psu, "length_mm", &psu.display_name()));
-    findings.push(match outcome {
-        Verdict::Incompatible => finding(
-            Severity::Blocker,
-            format!(
-                "{} is {:.0} mm deep against a {:.0} mm bay: {:.0} mm too long.",
-                psu.display_name(),
-                actual,
-                limit,
-                gap.abs()
-            ),
-        ),
-        Verdict::CompatibleWithDisclaimers => {
-            finding(
-                Severity::Warning,
-                format!(
-                    "{} leaves {:.0} mm of cable space in the PSU bay.",
-                    psu.display_name(),
-                    gap
-                ),
-            )
-        }
-        _ => finding(
-            Severity::Info,
-            format!(
-                "{:.0} mm PSU in a {:.0} mm bay: {:.0} mm for cables.",
-                actual, limit, gap
-            ),
-        ),
-    });
-
-    Some(RuleEvaluation {
-        rule_id: "psu_length".to_string(),
-        outcome,
-        reason_code: match outcome {
-            Verdict::Incompatible => "psu_length_exceeds_clearance",
-            Verdict::CompatibleWithDisclaimers => "psu_length_tight",
-            Verdict::Compatible => "psu_length_ok",
-            Verdict::InsufficientData => "insufficient_data",
-        }
-        .to_string(),
-        evidence: Some(evidence(
-            actual,
-            limit,
-            Unit::Mm,
-            &psu.id,
-            Category::Psu,
-            case.is_disputed("psu_max_length_mm") || psu.is_disputed("length_mm"),
-        )),
-        findings,
-        demonstration: None,
-    })
-}
-
-/// Builds the demo only for outcomes that need showing.
-#[allow(clippy::too_many_arguments)]
-fn demonstration(
-    outcome: Verdict,
-    part_id: &str,
-    slot: Category,
-    axis: Axis,
-    shot: Shot,
-    actual: f64,
-    limit: f64,
-    gap: f64,
-    actual_label: String,
-    limit_label: String,
-) -> Option<crate::demo::DemonstrationSpec> {
-    let kind = match outcome {
-        Verdict::Compatible | Verdict::InsufficientData => return None,
-        Verdict::CompatibleWithDisclaimers => DemoKind::Tight,
-        Verdict::Incompatible => DemoKind::Reject,
-    };
-
-    Some(
-        DemoInput {
-            kind,
-            part_id,
-            slot,
-            axis,
-            shot,
-            actual_mm: actual,
-            limit_mm: limit,
-            gap_mm: gap,
-            actual_label: &actual_label,
-            limit_label: &limit_label,
-        }
-        .build(),
-    )
+        case_key: "psu_max_length_mm",
+        part: psu,
+        part_key: "length_mm",
+        slot: Category::Psu,
+        axis: Axis::Z,
+        shot: Shot::PsuBay,
+        tight_margin_mm: None,
+        ok_code: "psu_length_ok",
+        tight_code: "psu_length_disclaimed",
+        fail_code: "psu_length_exceeds_clearance",
+        actual_prefix: "PSU",
+    }))
 }

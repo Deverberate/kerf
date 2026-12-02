@@ -156,6 +156,20 @@ fn check_spec(id: &str, key: &str, spec: &Spec, issues: &mut Vec<ValidationIssue
 fn check_bool_fact(id: &str, key: &str, fact: &BoolFact, issues: &mut Vec<ValidationIssue>) {
     check_provenance(id, key, &fact.provenance, issues);
 
+    // Modelling-boundary flags describe RigFit's engine coverage rather than OEM-certified specs.
+    if matches!(
+        key,
+        "gpu_horiz_height_mm_modelled" | "gpu_horiz_thickness_mm_modelled"
+    ) && fact.provenance.confidence == Confidence::Manufacturer
+    {
+        issues.push(ValidationIssue::new(
+            id,
+            format!(
+                "{key}: modelling-coverage flag must use 'derived' or authored provenance, not 'manufacturer'"
+            ),
+        ));
+    }
+
     match (fact.value, fact.provenance.confidence) {
         (None, Confidence::Unknown) => {}
         (None, other) => issues.push(ValidationIssue::new(
@@ -382,6 +396,19 @@ impl Catalog {
                             &c.id,
                             "case requires bool fact 'riser_included'",
                         ));
+                    }
+                    for key in [
+                        "standard_mount_requires_riser",
+                        "vertical_mount_requires_riser",
+                        "gpu_horiz_height_mm_modelled",
+                        "gpu_horiz_thickness_mm_modelled",
+                    ] {
+                        if !c.facts.contains_key(key) {
+                            issues.push(ValidationIssue::new(
+                                &c.id,
+                                format!("case requires bool fact '{key}'"),
+                            ));
+                        }
                     }
                 }
                 Category::Cooler => {
