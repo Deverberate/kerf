@@ -91,17 +91,20 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
     await screen.findByText(/^Fits · \d+ rules$/i);
     expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
 
-    // Keyboard arrow navigation inside listbox does not mutate installed GPU.
-    const option = screen.getByRole("option", { selected: true });
-    fireEvent.keyDown(option.parentElement!, { key: "ArrowLeft" });
+    // Keyboard arrow navigation inside carousel slides does not mutate installed GPU.
+    const installedSlide = screen
+      .getAllByRole("article")
+      .find((el) => el.getAttribute("aria-current") === "true")!;
+    expect(installedSlide).toBeTruthy();
+    fireEvent.keyDown(installedSlide.parentElement!, { key: "ArrowLeft" });
     expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
 
     // Filter candidate input in Tray.
     const filterInput = screen.getByRole("textbox", { name: /Filter GPU candidates/i });
     fireEvent.change(filterInput, { target: { value: "4090" } });
-    const filteredOptions = screen.getAllByRole("option");
-    expect(filteredOptions).toHaveLength(1);
-    expect(filteredOptions[0]?.textContent).toMatch(/4090 SUPRIM X/i);
+    const filteredSlides = screen.getAllByRole("article");
+    expect(filteredSlides).toHaveLength(1);
+    expect(filteredSlides[0]?.textContent).toMatch(/4090 SUPRIM X/i);
 
     // Switch to Cooler empty bay -> install & remove cooler.
     fireEvent.click(screen.getByRole("button", { name: /05 Cooler/i }));

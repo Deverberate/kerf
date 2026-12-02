@@ -207,4 +207,101 @@
       transparent 7px
     );
   }
+
+  /*
+   * M4.3 Component Procession ("Depth where you choose. Flatness where you prove.")
+   * Pure gradients + 1px hairlines: zero blur filters, zero permanent animation loops.
+   */
+  .procession-stage {
+    background:
+      radial-gradient(80% 110% at 50% -18%, rgb(229 143 60 / 0.1), transparent 58%),
+      radial-gradient(70% 70% at 50% 118%, rgb(140 168 199 / 0.05), transparent 72%),
+      linear-gradient(180deg, #0c0e12 0%, #090a0d 55%, #0b0d11 100%);
+  }
+
+  .procession-floor {
+    background-image:
+      linear-gradient(to right, rgb(255 255 255 / 0.055) 1px, transparent 1px),
+      linear-gradient(to top, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+    background-size:
+      44px 100%,
+      100% 22px;
+    mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+  }
+
+  /* Specimen slab: cut top-right chamfer + inset hairline ring (never clipped border). */
+  .specimen-slab {
+    background: linear-gradient(164deg, #20262e 0%, #181d24 36%, #11151a 72%, #0d1115 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--color-line),
+      inset 0 1px 0 rgb(255 255 255 / 0.07),
+      inset 0 -1px 0 rgb(0 0 0 / 0.6),
+      0 26px 46px -26px rgb(0 0 0 / 0.9);
+    clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+    transition:
+      box-shadow 180ms ease,
+      background-color 180ms ease;
+  }
+
+  .specimen-slab[data-focal="true"] {
+    background: linear-gradient(164deg, #262d36 0%, #1b2129 38%, #131820 74%, #0e1217 100%);
+    box-shadow:
+      inset 0 0 0 1px rgb(229 143 60 / 0.44),
+      inset 0 1px 0 rgb(255 255 255 / 0.1),
+      inset 0 -1px 0 rgb(0 0 0 / 0.6),
+      0 34px 58px -28px rgb(0 0 0 / 0.95);
+  }
+
+  .specimen-slab[data-previewing="true"] {
+    box-shadow:
+      inset 0 0 0 1.5px rgb(229 143 60 / 0.78),
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      inset 0 -1px 0 rgb(0 0 0 / 0.6),
+      0 34px 58px -28px rgb(0 0 0 / 0.95);
+  }
+
+  /* Ground contact shadow underneath each slab. */
+  .specimen-plinth {
+    background: radial-gradient(
+      ellipse 66% 60% at 50% 50%,
+      rgb(0 0 0 / 0.72),
+      rgb(0 0 0 / 0.28) 45%,
+      transparent 74%
+    );
+  }
+
+  .procession-track {
+    --specimen-w: 264px;
+    padding-inline: calc(50% - var(--specimen-w) / 2);
+    scroll-padding-inline: calc(50% - var(--specimen-w) / 2);
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y pinch-zoom;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  @media (min-width: 640px) {
+    .procession-track {
+      --specimen-w: 312px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .procession-track {
+      --specimen-w: 320px;
+    }
+  }
+
+  .procession-slot {
+    transform-style: preserve-3d;
+    will-change: transform, opacity;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .specimen-slab,
+    .procession-slot {
+      transition: none !important;
+      transform: none !important;
+    }
+  }
 }
