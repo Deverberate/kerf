@@ -1,71 +1,80 @@
 import { useCallback, useEffect, useState } from "react";
-import { Compass, PanelRightOpen } from "lucide-react";
+import { Compass, PanelRightOpen, RotateCcw } from "lucide-react";
 
+import type { EngineFailure } from "@/core/engine";
 import type { Category } from "@/core/generated/Category";
+import type { EngineState } from "@/core/useEngine";
+import { useWorkshopBuilder } from "@/core/useWorkshopBuilder";
 import { cx } from "@/lib/cx";
 
 import { BenchCanvasPlaceholder } from "./BenchCanvasPlaceholder";
 import { ComponentTray } from "./ComponentTray";
 import { WhyEvidenceDrawer } from "./WhyEvidenceDrawer";
 import {
-  NR200P_SPECS,
   SHOT_PRESETS,
-  TRAY_SLOTS,
-  TRAY_SPECIMENS,
+  SLOT_METADATA,
   type AnchorId,
   type CameraShotId,
-  type GpuOrientation,
-  type SidePanelMode,
-  type SpecimenCard,
   type WhySectionId,
 } from "./benchSpecimens";
 
+interface WorkshopShellProps {
+  engineState: EngineState;
+  onRetryEngine: () => void;
+}
+
 /**
- * M3.4 Persistent Construction Workshop Shell.
+ * Persistent Construction Workshop (M4.2 Editable BuildState & Candidate Evaluation).
  *
- * Unites Surfaces A (Persistent Bench), B (Fit Overlay HUD), C (Docked
- * Component Tray), and D (Anchored WHY Evidence Drawer) inside one continuous
- * studio viewport without dashboard tabs or Three.js/WASM math.
+ * Unites Surfaces A (Persistent Bench), B (Fit Overlay HUD), C (Docked Component
+ * Tray backed by WASM `evaluateCandidates`), and D (Anchored WHY Evidence Drawer)
+ * using the canonical Rust `BuildState` model.
  */
-export function WorkshopShell() {
+export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps) {
+  const readyEngine = engineState.status === "ready" ? engineState.engine : null;
+  const builder = useWorkshopBuilder(readyEngine);
+
   const [activeShot, setActiveShot] = useState<CameraShotId>("overview");
-  const [activeCategory, setActiveCategory] = useState<Category>("gpu");
-  const [panelMode, setPanelMode] = useState<SidePanelMode>("steel");
-  const [gpuOrientation, setGpuOrientation] = useState<GpuOrientation>("horizontal");
   const [fitOverlayVisible, setFitOverlayVisible] = useState(true);
   const [blueprint2DMode, setBlueprint2DMode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [whySection, setWhySection] = useState<WhySectionId>("spatial");
   const [activeAnchor, setActiveAnchor] = useState<AnchorId | null>("case.gpu_bay.horizontal");
-  const [inspectedSpecimen, setInspectedSpecimen] = useState<SpecimenCard>(
-    () => TRAY_SPECIMENS.gpu[0]!,
+
+  const activeCase = builder.build.case
+    ? (builder.partsById.get(builder.build.case) ?? null)
+    : null;
+  const caseDisplayName = activeCase
+    ? `${activeCase.brand} ${activeCase.model}`
+    : "No Case Selected";
+
+  const handleSelectShot = useCallback(
+    (shotId: CameraShotId) => {
+      setActiveShot(shotId);
+      const preset = SHOT_PRESETS.find((s) => s.id === shotId);
+      if (preset) {
+        setActiveAnchor(preset.anchorFocus);
+        builder.setActiveCategory(preset.categoryFocus);
+      }
+    },
+    [builder],
   );
 
-  const handleSelectShot = useCallback((shotId: CameraShotId) => {
-    setActiveShot(shotId);
-    const preset = SHOT_PRESETS.find((s) => s.id === shotId);
-    if (preset) {
-      setActiveAnchor(preset.anchorFocus);
-      setActiveCategory(preset.categoryFocus);
-    }
-  }, []);
-
-  const handleSelectCategory = useCallback((category: Category) => {
-    setActiveCategory(category);
-    const slot = TRAY_SLOTS.find((s) => s.category === category);
-    if (slot) {
-      setActiveAnchor(slot.anchorId);
-    }
-    const firstSpecimen = TRAY_SPECIMENS[category]?.[0];
-    if (firstSpecimen) {
-      setInspectedSpecimen(firstSpecimen);
-    }
-    if (category === "gpu") setActiveShot("gpu_bay");
-    else if (category === "cooler" || category === "memory" || category === "cpu") {
-      setActiveShot("cooler_bay");
-    } else if (category === "psu") setActiveShot("psu_bay");
-    else setActiveShot("overview");
-  }, []);
+  const handleSelectCategory = useCallback(
+    (category: Category) => {
+      builder.setActiveCategory(category);
+      const slot = SLOT_METADATA.find((s) => s.category === category);
+      if (slot) {
+        setActiveAnchor(slot.anchorId);
+      }
+      if (category === "gpu") setActiveShot("gpu_bay");
+      else if (category === "cooler" || category === "memory" || category === "cpu") {
+        setActiveShot("cooler_bay");
+      } else if (category === "psu") setActiveShot("psu_bay");
+      else setActiveShot("overview");
+    },
+    [builder],
+  );
 
   const handleInspectAnchor = useCallback((anchorId: AnchorId, section: WhySectionId) => {
     setActiveAnchor(anchorId);
@@ -73,11 +82,15 @@ export function WorkshopShell() {
     setDrawerOpen(true);
   }, []);
 
-  const handleInspectSpecimen = useCallback((specimen: SpecimenCard) => {
-    setInspectedSpecimen(specimen);
-    setWhySection(specimen.targetWhySection);
-    setDrawerOpen(true);
-  }, []);
+  const handlePreviewCandidate = useCallback(
+    (partId: string) => {
+      builder.previewCandidate(partId);
+      const slot = SLOT_METADATA.find((s) => s.category === builder.activeCategory);
+      setWhySection(slot?.targetWhySection ?? "spatial");
+      setDrawerOpen(true);
+    },
+    [builder],
+  );
 
   const handleJumpToSection = useCallback((section: WhySectionId) => {
     setWhySection(section);
@@ -85,16 +98,13 @@ export function WorkshopShell() {
   }, []);
 
   const handleResetBench = useCallback(() => {
+    builder.resetBuild();
     setActiveShot("overview");
-    setActiveCategory("gpu");
-    setPanelMode("steel");
-    setGpuOrientation("horizontal");
     setFitOverlayVisible(true);
     setBlueprint2DMode(false);
     setActiveAnchor("case.gpu_bay.horizontal");
-    setInspectedSpecimen(TRAY_SPECIMENS.gpu[0]!);
     setWhySection("spatial");
-  }, []);
+  }, [builder]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -109,14 +119,14 @@ export function WorkshopShell() {
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      {/* Studio Sub-bar: Goal context + Responsive WHY Drawer / 2D Blueprint triggers */}
+      {/* Studio Sub-bar: Canonical Build Context + Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-panel px-3 py-2 sm:px-4">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-ink">
-            Bench: {NR200P_SPECS.name}
+            Bench: {caseDisplayName}
           </h1>
           <span className="label-drafting text-ink-faint">
-            Goal specimen: Compact 1440p · Layout Shell M3.4
+            Canonical BuildState · Rust WASM v{readyEngine ? readyEngine.engineProtocolVersion : "—"}
           </span>
         </div>
 
@@ -153,18 +163,40 @@ export function WorkshopShell() {
         </div>
       </div>
 
+      {/* Engine Boot Error or Mutation Rejection Banner (preserves prior valid build) */}
+      {engineState.status === "error" ? (
+        <FailureBanner failure={engineState.failure} onAction={onRetryEngine} actionLabel="Retry WASM" />
+      ) : null}
+      {builder.mutationError ? (
+        <FailureBanner
+          failure={builder.mutationError}
+          onAction={builder.clearMutationError}
+          actionLabel="Dismiss"
+        />
+      ) : null}
+
       {/* Tri-Surface Persistent Bench Layout */}
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        {/* Left/Center Main Stage: Construction Bench + Docked Component Tray */}
         <div className="flex min-w-0 flex-1 flex-col gap-3 p-2.5 sm:p-3.5">
           <BenchCanvasPlaceholder
+            build={builder.build}
+            evaluation={builder.buildEvaluation}
+            partsById={builder.partsById}
             activeShot={activeShot}
             onSelectShot={handleSelectShot}
-            activeCategory={activeCategory}
-            panelMode={panelMode}
-            onPanelModeChange={setPanelMode}
-            gpuOrientation={gpuOrientation}
-            onGpuOrientationChange={setGpuOrientation}
+            activeCategory={builder.activeCategory}
+            onPanelModeChange={(mode) => {
+              builder.setPanelMode(mode);
+            }}
+            onGpuOrientationChange={(orientation) => {
+              builder.setGpuOrientation(orientation);
+            }}
+            onUsesRiserChange={(usesRiser) => {
+              builder.setUsesRiser(usesRiser);
+            }}
+            onBiosPcieLinkSpeedChange={(speed) => {
+              builder.setBiosPcieLinkSpeed(speed);
+            }}
             fitOverlayVisible={fitOverlayVisible}
             onToggleFitOverlay={() => setFitOverlayVisible((prev) => !prev)}
             blueprint2DMode={blueprint2DMode}
@@ -173,26 +205,72 @@ export function WorkshopShell() {
           />
 
           <ComponentTray
-            activeCategory={activeCategory}
+            build={builder.build}
+            evaluation={builder.buildEvaluation}
+            partsById={builder.partsById}
+            activeCategory={builder.activeCategory}
             onSelectCategory={handleSelectCategory}
-            inspectedId={inspectedSpecimen.id}
-            onInspectSpecimen={handleInspectSpecimen}
+            candidates={builder.filteredCandidates}
+            searchQuery={builder.searchQuery}
+            onSearchQueryChange={builder.setSearchQuery}
+            focusedCandidateId={builder.focusedCandidateId}
+            onFocusCandidate={builder.setFocusedCandidateId}
+            previewCandidateId={builder.previewCandidateId}
+            onPreviewCandidate={handlePreviewCandidate}
+            onInstallPart={builder.installPart}
+            onRemovePart={builder.removePart}
             onJumpToSection={handleJumpToSection}
           />
         </div>
 
-        {/* Surface D: Anchored WHY Evidence Drawer (Docked Rail / Slide-over / Bottom Sheet) */}
         <WhyEvidenceDrawer
           open={drawerOpen}
           onClose={() => setDrawerOpen(false)}
           activeSection={whySection}
           onSelectSection={setWhySection}
           activeAnchor={activeAnchor}
-          panelMode={panelMode}
-          gpuOrientation={gpuOrientation}
-          inspectedSpecimen={inspectedSpecimen}
+          build={builder.build}
+          evaluation={builder.inspectedEvaluation}
+          isPreviewingUninstalled={builder.isPreviewingUninstalled}
+          previewPart={builder.previewPart}
+          partsById={builder.partsById}
+          activeCategory={builder.activeCategory}
+          onClearPreview={builder.clearPreview}
+          onInstallPart={(slot, partId) => {
+            builder.installPart(slot, partId);
+          }}
         />
       </div>
+    </div>
+  );
+}
+
+function FailureBanner({
+  failure,
+  onAction,
+  actionLabel,
+}: {
+  failure: EngineFailure;
+  onAction: () => void;
+  actionLabel: string;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-2 border-b border-fail-border bg-fail-surface px-4 py-2 font-mono text-[11px] text-fail"
+    >
+      <div className="min-w-0">
+        <span className="font-semibold">{failure.message}</span>
+        {failure.detail ? <span className="ml-2 text-ink-dim">{failure.detail}</span> : null}
+      </div>
+      <button
+        type="button"
+        onClick={onAction}
+        className="inline-flex min-h-[32px] items-center gap-1 rounded-[2px] border border-fail-border bg-surface-panel px-2.5 text-[10px] uppercase text-ink hover:text-fail"
+      >
+        <RotateCcw className="size-3" aria-hidden="true" />
+        <span>{actionLabel}</span>
+      </button>
     </div>
   );
 }

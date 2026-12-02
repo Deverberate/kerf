@@ -1,15 +1,19 @@
 import { ExternalLink, ShieldAlert, Wrench, X } from "lucide-react";
 
-import { Chip, InsetFrame, SectionHead, StatusIcon } from "@/components/ui";
+import type { BuildEvaluation } from "@/core/generated/BuildEvaluation";
+import type { BuildState } from "@/core/generated/BuildState";
+import type { Category } from "@/core/generated/Category";
+import type { Component } from "@/core/generated/Component";
+import type { RuleEvaluation } from "@/core/generated/RuleEvaluation";
+import type { Verdict } from "@/core/generated/Verdict";
+import { Chip, InsetFrame, ToneDot, VERDICT_PRESENTATION, ruleTitle } from "@/components/ui";
 import { cx } from "@/lib/cx";
+import { formatDelta, formatInr, formatQuantity, hostOf, humaniseKey } from "@/lib/format";
 
 import {
-  NR200P_SPECS,
-  getActiveCoolerLimit,
+  readCaseEnvelopeContext,
+  verdictTone,
   type AnchorId,
-  type GpuOrientation,
-  type SidePanelMode,
-  type SpecimenCard,
   type WhySectionId,
 } from "./benchSpecimens";
 
@@ -19,9 +23,14 @@ interface WhyEvidenceDrawerProps {
   activeSection: WhySectionId;
   onSelectSection: (section: WhySectionId) => void;
   activeAnchor: AnchorId | null;
-  panelMode: SidePanelMode;
-  gpuOrientation: GpuOrientation;
-  inspectedSpecimen: SpecimenCard;
+  build: BuildState;
+  evaluation: BuildEvaluation | null;
+  isPreviewingUninstalled: boolean;
+  previewPart: Component | null;
+  partsById: Map<string, Component>;
+  activeCategory: Category;
+  onClearPreview: () => void;
+  onInstallPart: (slot: Category, partId: string) => void;
 }
 
 const SECTION_TABS: readonly { id: WhySectionId; label: string }[] = [
@@ -31,19 +40,33 @@ const SECTION_TABS: readonly { id: WhySectionId; label: string }[] = [
   { id: "provenance", label: "Provenance" },
 ];
 
+const OUTCOME_ORDER: Record<Verdict, number> = {
+  INCOMPATIBLE: 0,
+  INSUFFICIENT_DATA: 1,
+  COMPATIBLE_WITH_DISCLAIMERS: 2,
+  COMPATIBLE: 3,
+};
+
+const SPATIAL_RULE_IDS = new Set([
+  "gpu_length",
+  "gpu_height",
+  "gpu_thickness",
+  "cooler_height",
+  "psu_length",
+  "ram_clearance",
+]);
+
+function sortRules(rules: RuleEvaluation[]): RuleEvaluation[] {
+  return [...rules].sort((a, b) => OUTCOME_ORDER[a.outcome] - OUTCOME_ORDER[b.outcome]);
+}
+
 /**
  * Surface D: Anchored WHY Evidence Drawer.
  *
- * Responsive geometry per docs/M3-3-BENCH-DESIGN.md:
- * - Desktop (`>= 1280px`, xl): Docked 360px right rail inside the persistent bench.
- * - Tablet (`640px – 1279px`): Right slide-over drawer (`max-w-[360px]`) without
- *   unmounting the bench viewport.
- * - Mobile (`< 640px`): Bottom sheet (`h-[72dvh]`) with sticky close affordance
- *   and single internal vertical scroll.
- *
- * Every numeric comparison shown inside the M3.4 shell uses explicit
- * published-spec / provisional labels (no engine verdicts or collision math
- * invented in TypeScript).
+ * Displays live canonical Rust `BuildEvaluation` results (verdict, rule findings,
+ * NOT_MODELLED boundary notices, power caveats, fix recommendations, and catalog
+ * specs/BoolFacts/provenance) for either the installed build or an explicitly
+ * previewed candidate without mutating `BuildState`.
  */
 export function WhyEvidenceDrawer({
   open,
@@ -51,16 +74,30 @@ export function WhyEvidenceDrawer({
   activeSection,
   onSelectSection,
   activeAnchor,
-  panelMode,
-  gpuOrientation,
-  inspectedSpecimen,
+  build,
+  evaluation,
+  isPreviewingUninstalled,
+  previewPart,
+  partsById,
+  activeCategory,
+  onClearPreview,
+  onInstallPart,
 }: WhyEvidenceDrawerProps) {
-  const coolerLimit = getActiveCoolerLimit(panelMode, gpuOrientation);
-  const isVertical = gpuOrientation === "vertical";
+  const casePart = build.case ? (partsById.get(build.case) ?? null) : null;
+  const envelope = readCaseEnvelopeContext(
+    casePart,
+    build.panel_mode ?? "steel",
+    build.gpu_orientation ?? "horizontal",
+  );
+
+  const verdictInfo = evaluation ? VERDICT_PRESENTATION[evaluation.verdict] : null;
+  const sortedRules = evaluation ? sortRules(evaluation.rules) : [];
+  const spatialRules = sortedRules.filter((r) => SPATIAL_RULE_IDS.has(r.rule_id));
+  const logicalElecRules = sortedRules.filter((r) => !SPATIAL_RULE_IDS.has(r.rule_id));
+  const inspectedPart = previewPart;
 
   return (
     <>
-      {/* Solid scrim on tablet/mobile when drawer or bottom sheet is open (no backdrop-filter) */}
       {open ? (
         <div
           className="fixed inset-0 z-30 bg-carbon-950/80 xl:hidden"
@@ -73,9 +110,7 @@ export function WhyEvidenceDrawer({
         aria-label="Anchored WHY Evidence Drawer"
         className={cx(
           "flex flex-col bg-surface-panel",
-          // Desktop docked 360px rail
           "xl:static xl:z-auto xl:flex xl:w-[360px] xl:shrink-0 xl:border-l xl:border-line",
-          // Responsive overlay modes below 1280px
           open
             ? "fixed inset-x-0 bottom-0 z-40 h-[72dvh] max-h-[76dvh] rounded-t-[2px] border-t-2 border-accent-border sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:h-auto sm:max-h-none sm:w-full sm:max-w-[360px] sm:rounded-none sm:border-l sm:border-t-0"
             : "hidden xl:flex",
@@ -83,16 +118,19 @@ export function WhyEvidenceDrawer({
       >
         {/* Sticky Drawer Header */}
         <div className="shrink-0 border-b border-line bg-surface-recessed">
-          {/* Mobile bottom-sheet visual grip bar */}
           <div className="flex justify-center pt-2 sm:hidden" aria-hidden="true">
             <span className="h-1 w-10 rounded-[1px] bg-line-strong" />
           </div>
 
           <div className="flex items-center justify-between gap-2 px-4 py-2.5">
             <div className="min-w-0">
-              <p className="label-drafting text-accent">Anchored WHY Drawer</p>
+              <p className="label-drafting text-accent">
+                {isPreviewingUninstalled ? "Candidate Preview (Uninstalled)" : "Anchored WHY Drawer"}
+              </p>
               <p className="mt-0.5 truncate font-mono text-[11px] text-ink">
-                {inspectedSpecimen.brand} {inspectedSpecimen.model}
+                {inspectedPart
+                  ? `${inspectedPart.brand} ${inspectedPart.model}`
+                  : `Empty bay (${activeCategory})`}
               </p>
             </div>
 
@@ -106,7 +144,30 @@ export function WhyEvidenceDrawer({
             </button>
           </div>
 
-          {/* Section Quick-Jump Pills */}
+          {isPreviewingUninstalled && inspectedPart ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-accent-border/40 bg-accent-surface/60 px-4 py-2">
+              <span className="font-mono text-[10px] text-accent">
+                Previewing swap (build unchanged)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onInstallPart(activeCategory, inspectedPart.id)}
+                  className="rounded-[2px] border border-accent-border bg-accent-surface px-2 py-1 font-mono text-[10px] uppercase text-accent hover:bg-accent/20"
+                >
+                  Install into build
+                </button>
+                <button
+                  type="button"
+                  onClick={onClearPreview}
+                  className="rounded-[2px] border border-line bg-surface-panel px-2 py-1 font-mono text-[10px] uppercase text-ink-dim hover:text-ink"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap gap-1 border-t border-line px-3 py-2">
             {SECTION_TABS.map((tab) => {
               const active =
@@ -134,91 +195,101 @@ export function WhyEvidenceDrawer({
 
         {/* Scrollable Evidence Receipt Stack */}
         <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain">
-          {/* 01 VERDICT SHELL */}
-          <section aria-labelledby="why-verdict-heading" className="border-l-2 border-l-unknown p-4">
+          {/* 01 VERDICT */}
+          <section
+            aria-labelledby="why-verdict-heading"
+            className={cx("border-l-2 p-4", verdictInfo?.rule ?? "border-l-line")}
+          >
             <div className="flex items-center justify-between gap-2">
-              <span className="label-drafting num-tech text-accent">01 · Verdict Shell</span>
-              <Chip tone="unknown" showIcon>
-                Shell · M3.4
-              </Chip>
+              <span className="label-drafting num-tech text-accent">01 · Verdict</span>
+              {evaluation && verdictInfo ? (
+                <Chip tone={verdictInfo.tone} showIcon>
+                  {verdictInfo.code}
+                </Chip>
+              ) : (
+                <Chip tone="neutral">Waiting for WASM</Chip>
+              )}
             </div>
 
-            <h2 id="why-verdict-heading" className="mt-2.5 text-base font-semibold tracking-tight text-ink">
-              Provisional Shell (No Verdict Computed)
+            <h2
+              id="why-verdict-heading"
+              className={cx(
+                "mt-2.5 text-base font-semibold tracking-tight",
+                verdictInfo?.text ?? "text-ink",
+              )}
+            >
+              {verdictInfo?.label ?? "Loading Engine…"}
             </h2>
             <p className="mt-1.5 text-[12px] leading-relaxed text-ink-dim">
-              Final compatibility verdicts and deltas will be evaluated exclusively by Rust (
-              <span className="font-mono text-ink">rigfit-core</span> WASM) in M4 after catalog
-              auditing.
+              {verdictInfo?.headline ?? "Verdict computed by rigfit-core WASM."}
             </p>
+            {evaluation?.primary_rule_id ? (
+              <p className="mt-2 font-mono text-[10px] text-ink-dim">
+                Lead rule: <span className="text-ink">{ruleTitle(evaluation.primary_rule_id)}</span>
+              </p>
+            ) : null}
             {activeAnchor ? (
-              <p className="mt-2 font-mono text-[10px] text-accent">
+              <p className="mt-1 font-mono text-[10px] text-accent">
                 Focused anchor: {activeAnchor}
               </p>
             ) : null}
+
+            {/* Separate Non-Verdict NOT_MODELLED Boundary Disclosures */}
+            {evaluation && evaluation.not_modelled.length > 0 ? (
+              <div className="mt-3 rounded-[2px] border border-dashed border-line-strong bg-surface-recessed p-2.5">
+                <p className="label-drafting text-ink-dim">
+                  NOT_MODELLED Boundaries ({evaluation.not_modelled.length})
+                </p>
+                <ul className="mt-1.5 space-y-1.5">
+                  {evaluation.not_modelled.map((notice) => (
+                    <li key={`${notice.scope}-${notice.component_id ?? "none"}`} className="text-[11px] leading-relaxed text-ink-dim">
+                      <span className="mr-1.5 font-mono text-[10px] uppercase text-ink-faint">
+                        {notice.scope}:
+                      </span>
+                      {notice.message}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </section>
 
-          {/* 02 SPATIAL EVIDENCE PLACEHOLDER */}
+          {/* 02 SPATIAL EVIDENCE */}
           <section
             aria-labelledby="why-spatial-heading"
             className={cx("p-4", activeSection === "spatial" && "bg-surface-recessed/35")}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="label-drafting num-tech text-accent">02 · Spatial Evidence</span>
-              <Chip tone="warn">Spatial · Placeholder</Chip>
+              <span className="label-drafting num-tech text-accent">02 · Spatial Rules</span>
+              <span className="label-drafting text-ink-faint">{spatialRules.length} rules</span>
             </div>
 
-            <h3 id="why-spatial-heading" className="mt-2 text-sm font-medium text-ink">
-              NR200P Documented Envelope vs Provisional GPU
+            <h3 id="why-spatial-heading" className="sr-only">
+              Spatial rule evaluations
             </h3>
 
-            {/* Active context-dependent cooler limit card */}
             <InsetFrame className="mt-3 p-3">
               <div className="flex items-baseline justify-between gap-2">
-                <span className="label-spec text-ink-dim">Active Cooler Limit</span>
+                <span className="label-spec text-ink-dim">Active Cooler Ceiling</span>
                 <span className="num-tech font-mono text-sm font-medium text-accent">
-                  {coolerLimit.mm} mm
+                  {envelope.coolerLimitMm != null ? `${envelope.coolerLimitMm} mm` : "?"}
                 </span>
               </div>
-              <p className="mt-1 font-mono text-[10px] text-ink-faint">{coolerLimit.label}</p>
+              <p className="mt-1 font-mono text-[10px] text-ink-faint">{envelope.coolerLimitLabel}</p>
             </InsetFrame>
 
-            {/* Provisional Published Spec Comparison Diagram Placeholder */}
-            <figure className="mt-3 rounded-[2px] border border-dashed border-warn-border bg-surface-recessed/60 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="label-drafting text-warn">Measurement Placeholder</span>
-                <span className="label-drafting text-ink-faint">Pending M4 audit</span>
-              </div>
-
-              <svg
-                viewBox="0 0 300 84"
-                className="mt-2.5 h-auto w-full"
-                role="img"
-                aria-label="Provisional published spec comparison diagram placeholder for NR200P 330 mm GFX L and RTX 4090 336 mm body"
-              >
-                <line x1="16" y1="62" x2="284" y2="62" className="stroke-ink-muted" strokeWidth="1" />
-                {/* Case GFX L Bar */}
-                <rect x="16" y="16" width="220" height="14" className="fill-carbon-700 stroke-accent" strokeWidth="1" />
-                <text x="18" y="12" className="fill-accent font-mono" fontSize="9.5">
-                  NR200P GFX L: 330 mm (incl. conn.)
-                </text>
-
-                {/* Card Body Bar */}
-                <rect x="16" y="36" width="234" height="14" className="fill-carbon-800 stroke-warn" strokeWidth="1" strokeDasharray="3 2" />
-                <text x="18" y="75" className="fill-ink-dim font-mono" fontSize="9.5">
-                  SUPRIM X Body: 336 mm (provisional)
-                </text>
-              </svg>
-
-              <figcaption className="mt-2 border-t border-line pt-2 font-mono text-[10px] leading-relaxed text-ink-faint">
-                Published body vs connector-inclusive GFX L (`330 × 156 × 60 mm`) requires M4 datum
-                verification. Tight-fit disclaimers use rule-specific Rust policies (retained M1/M2
-                Q58 <span className="text-ink">2.0 mm</span> case), not a universal 5 mm cutoff.
-              </figcaption>
-            </figure>
+            <div className="mt-3 space-y-2">
+              {spatialRules.length === 0 ? (
+                <p className="font-mono text-[11px] text-ink-faint">
+                  No spatial rule triggered for the current slot combination.
+                </p>
+              ) : (
+                spatialRules.map((rule) => <RuleReceiptCard key={rule.rule_id} rule={rule} />)
+              )}
+            </div>
           </section>
 
-          {/* 03 LOGICAL & ELECTRICAL PLACEHOLDERS */}
+          {/* 03 LOGICAL & ELECTRICAL RULES */}
           <section
             aria-labelledby="why-logical-heading"
             className={cx(
@@ -228,144 +299,218 @@ export function WhyEvidenceDrawer({
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="label-drafting num-tech text-accent">
-                03 · Logical & Electrical
-              </span>
-              <Chip tone="neutral">M4 Rule Spec</Chip>
+              <span className="label-drafting num-tech text-accent">03 · Logical & Electrical</span>
+              <span className="label-drafting text-ink-faint">{logicalElecRules.length} rules</span>
             </div>
 
             <h3 id="why-logical-heading" className="sr-only">
-              Logical and electrical evidence placeholders
+              Logical and electrical evaluations
             </h3>
 
-            {/* riser_generation context placeholder */}
-            <div className="mt-3 rounded-[2px] border border-line bg-surface-recessed p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="label-spec text-ink">riser_generation</span>
-                <Chip tone={isVertical ? "warn" : "neutral"}>
-                  {isVertical ? "Gen3 BIOS Req." : "Not Applicable"}
-                </Chip>
-              </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-ink-dim">
-                {isVertical
-                  ? "NR200P ships with a PCIe 3.0 x16 riser; pairing PCIe 4.0 parts requires setting Gen3 link speed in BIOS (warning when unconfirmed, never auto-incompatible)."
-                  : "GPU mounted horizontally directly in mb.pcie_x16_primary; case riser is inactive."}
-              </p>
+            <div className="mt-3 space-y-2">
+              {logicalElecRules.map((rule) => (
+                <RuleReceiptCard key={rule.rule_id} rule={rule} />
+              ))}
             </div>
 
-            {/* Separated Check A vs Check B Electrical Placeholders */}
-            <div className="mt-2.5 space-y-2">
-              <div className="rounded-[2px] border border-line bg-surface-recessed p-3">
+            {evaluation ? (
+              <div className="mt-3 rounded-[2px] border border-line bg-surface-recessed p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="label-spec text-ink">Check A · Est. System Load</span>
+                  <span className="label-spec text-ink">Power Estimate Basis</span>
                   <span className="label-drafting text-ink-faint">is_estimate</span>
                 </div>
                 <p className="mt-1 font-mono text-[10px] leading-relaxed text-ink-dim">
-                  Compares estimated draw (CPU TDP + GPU wattage + 100 W platform allowance) vs
-                  rated PSU (`SF750 · 750 W`). Reconciles `psu_headroom` in M4.
+                  {evaluation.power.basis}
                 </p>
+                {evaluation.power.caveats.map((caveat, i) => (
+                  <p key={i} className="mt-1 text-[11px] leading-relaxed text-ink-faint">
+                    • {caveat}
+                  </p>
+                ))}
+                {evaluation.power.missing.map((missing, i) => (
+                  <p key={i} className="mt-1 font-mono text-[10px] text-warn">
+                    Missing power input: {missing}
+                  </p>
+                ))}
               </div>
-
-              <div className="rounded-[2px] border border-line bg-surface-recessed p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="label-spec text-ink">Check B · Mfg PSU Floor</span>
-                  <span className="label-drafting text-warn">850 W Min / 1000 W Rec</span>
-                </div>
-                <p className="mt-1 font-mono text-[10px] leading-relaxed text-ink-dim">
-                  MSI RTX 4090 SUPRIM X specifies `480 W` max gaming, `850 W` min PSU, `1000 W` rec
-                  PSU, and `16-pin × 1` power connector. Evaluated separately from load estimates.
-                </p>
-              </div>
-            </div>
+            ) : null}
           </section>
 
-          {/* 04 FIX-ACTION PLACEMENT */}
+          {/* 04 FIX RECOMMENDATIONS */}
           <section
             aria-labelledby="why-fixes-heading"
             className={cx("p-4", activeSection === "fixes" && "bg-surface-recessed/35")}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="label-drafting num-tech text-accent">04 · Fix Placement</span>
-              <span className="label-drafting text-ink-faint">Interactive in M4</span>
+              <span className="label-drafting num-tech text-accent">04 · Fix Recommendations</span>
+              <span className="label-drafting text-ink-faint">
+                {evaluation?.fixes.length ?? 0} verified fixes
+              </span>
             </div>
 
             <h3 id="why-fixes-heading" className="sr-only">
-              Fix action placement placeholders
+              Engine fix recommendations
             </h3>
 
-            <div className="mt-3 rounded-[2px] border border-dashed border-line-strong bg-surface-recessed/50 p-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="text-[12px] font-medium text-ink">
-                    MSI RTX 4070 Ti SUPER VENTUS 3X
-                  </p>
-                  <p className="mt-0.5 font-mono text-[10px] text-ink-faint">
-                    Provisional candidate swap · length 308 mm body
-                  </p>
-                </div>
-                <Wrench className="size-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
+            {evaluation && evaluation.fixes.length > 0 ? (
+              <div className="mt-3 space-y-2">
+                {evaluation.fixes.map((fix) => (
+                  <div
+                    key={`${fix.rule_id}-${fix.to_part_id}`}
+                    className="rounded-[2px] border border-line bg-surface-recessed p-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-[12px] font-medium text-ink">{fix.to_model}</p>
+                        <p className="mt-1 font-mono text-[10px] text-ink-dim">{fix.message}</p>
+                        {fix.price_delta_inr != null ? (
+                          <p className="num-tech mt-1 text-[10px] text-ink-faint">
+                            Δ {fix.price_delta_inr > 0 ? "+" : "−"}
+                            {formatInr(Math.abs(fix.price_delta_inr))}
+                          </p>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onInstallPart(fix.slot, fix.to_part_id)}
+                        className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-[2px] border border-accent-border bg-accent-surface px-2.5 font-mono text-[10px] uppercase text-accent hover:bg-accent/20"
+                      >
+                        <Wrench className="size-3" aria-hidden="true" />
+                        Apply fix
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
-
-              <button
-                type="button"
-                disabled
-                className="mt-3 flex min-h-[44px] w-full items-center justify-center rounded-[2px] border border-dashed border-line-strong bg-surface-panel font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint opacity-75 xl:min-h-[36px]"
-              >
-                Apply Fix (Enabled in M4)
-              </button>
-            </div>
+            ) : (
+              <p className="mt-2 font-mono text-[11px] text-ink-faint">
+                {isPreviewingUninstalled
+                  ? "Fix suggestions compute on full evaluations of the installed build."
+                  : "No incompatible fix replacements available or needed."}
+              </p>
+            )}
           </section>
 
-          {/* 05 PROVENANCE & NOT MODELLED BOUNDARY */}
+          {/* 05 PROVENANCE & CATALOG FACTS */}
           <section
             aria-labelledby="why-provenance-heading"
             className={cx("p-4", activeSection === "provenance" && "bg-surface-recessed/35")}
           >
-            <SectionHead
-              index="05"
-              title="Provenance & Boundary"
-              className="-mx-4 -mt-4 mb-3"
-            />
+            <div className="flex items-center justify-between gap-2">
+              <span className="label-drafting num-tech text-accent">05 · Provenance & Specs</span>
+              <Chip tone="neutral">Catalog v2</Chip>
+            </div>
+
             <h3 id="why-provenance-heading" className="sr-only">
-              Source provenance and unmodelled boundaries
+              Part specifications, boolean facts and provenance
             </h3>
 
-            <ul className="space-y-1.5 font-mono text-[10px] text-ink-dim">
-              <li className="flex items-center justify-between gap-2">
-                <span>NR200P ({NR200P_SPECS.sku})</span>
-                <span className="inline-flex items-center gap-1 text-ink-faint">
-                  {NR200P_SPECS.sourceHost}
-                  <ExternalLink className="size-2.5" aria-hidden="true" />
-                </span>
-              </li>
-              <li className="flex items-center justify-between gap-2">
-                <span>RTX 4090 SUPRIM X 24G</span>
-                <span className="inline-flex items-center gap-1 text-ink-faint">
-                  msi.com
-                  <ExternalLink className="size-2.5" aria-hidden="true" />
-                </span>
-              </li>
-            </ul>
+            {inspectedPart ? (
+              <div className="mt-3 space-y-2.5 text-[11px]">
+                <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                  <span className="text-ink-faint">{inspectedPart.id}</span>
+                  {inspectedPart.provenance.source_url ? (
+                    <a
+                      href={inspectedPart.provenance.source_url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="inline-flex items-center gap-1 text-accent underline underline-offset-2"
+                    >
+                      <span>{hostOf(inspectedPart.provenance.source_url)}</span>
+                      <ExternalLink className="size-3" aria-hidden="true" />
+                    </a>
+                  ) : null}
+                </div>
 
-            {/* Distinct NOT_MODELLED boundary (#3c4652 hairline) */}
-            <div className="mt-3 rounded-[2px] border border-dashed border-line-strong bg-carbon-950/60 p-3">
-              <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-dim">
-                <ShieldAlert className="size-3 text-ink-faint" aria-hidden="true" />
-                <span>NOT MODELLED — CHECK PHYSICALLY</span>
+                <ul className="space-y-1.5 rounded-[2px] border border-line bg-surface-recessed p-2.5 font-mono text-[10px]">
+                  {Object.entries(inspectedPart.specs).flatMap(([key, specs]) =>
+                    specs.map((spec, idx) => (
+                      <li key={`${key}-${idx}`} className="flex items-baseline justify-between gap-2">
+                        <span className="text-ink-faint">{humaniseKey(key)}</span>
+                        <span className={spec.value == null ? "text-warn" : "text-ink"}>
+                          {spec.value == null
+                            ? "not published"
+                            : `${spec.value} ${spec.unit}`}{" "}
+                          <span className="text-ink-faint">({spec.provenance.confidence})</span>
+                        </span>
+                      </li>
+                    )),
+                  )}
+                  {Object.entries(inspectedPart.facts).map(([key, fact]) => (
+                    <li key={key} className="flex items-baseline justify-between gap-2">
+                      <span className="text-ink-faint">{key}</span>
+                      <span className={fact.value == null ? "text-warn" : "text-ink"}>
+                        {fact.value === null ? "unknown" : String(fact.value)}{" "}
+                        <span className="text-ink-faint">
+                          ({fact.provenance.verification})
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                {inspectedPart.notes.length > 0 ? (
+                  <div className="rounded-[2px] border border-line bg-surface-recessed p-2.5">
+                    <div className="flex items-center gap-1.5 font-mono text-[10px] text-ink-dim">
+                      <ShieldAlert className="size-3 text-accent" aria-hidden="true" />
+                      <span>Audit Notes</span>
+                    </div>
+                    <ul className="mt-1 space-y-1 text-[11px] leading-relaxed text-ink-faint">
+                      {inspectedPart.notes.map((note, idx) => (
+                        <li key={idx}>• {note}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
               </div>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-ink-faint">
-                Dynamic GPU 16-pin cable bend radius, airflow turbulence, and AIO tube routing are
-                explicitly unmodelled and never implied as passing.
+            ) : (
+              <p className="mt-2 font-mono text-[11px] text-ink-faint">
+                Select or preview a hardware candidate to inspect its catalog provenance.
               </p>
-            </div>
-
-            <div className="mt-3 flex items-center gap-2 font-mono text-[10px] text-ink-faint">
-              <StatusIcon tone="unknown" className="size-3" />
-              <span>Engine-verified live builds remain accessible in Verified Builds (M1/M2).</span>
-            </div>
+            )}
           </section>
         </div>
       </aside>
     </>
+  );
+}
+
+function RuleReceiptCard({ rule }: { rule: RuleEvaluation }) {
+  const tone = verdictTone(rule.outcome);
+  const evidence = rule.evidence;
+
+  return (
+    <div
+      className={cx(
+        "rounded-[2px] border border-line bg-surface-recessed p-3",
+        rule.outcome === "INCOMPATIBLE" && "border-fail-border/70 bg-fail-surface/40",
+        rule.outcome === "INSUFFICIENT_DATA" && "border-unknown-border/70 bg-unknown-surface/40",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] font-medium text-ink">{ruleTitle(rule.rule_id)}</span>
+        <Chip tone={tone} showIcon>
+          {rule.outcome.replace(/_/g, " ")}
+        </Chip>
+      </div>
+
+      {evidence ? (
+        <p className="num-tech mt-1.5 font-mono text-[11px] text-ink-dim">
+          {formatQuantity(evidence.unit, evidence.actual)} / {formatQuantity(evidence.unit, evidence.limit)}{" "}
+          <span className={evidence.delta > 0 ? "text-fail" : "text-ink"}>
+            ({formatDelta(evidence.unit, evidence.delta)})
+          </span>
+        </p>
+      ) : null}
+
+      {rule.findings.map((finding, idx) => (
+        <p key={idx} className="mt-1.5 flex items-start gap-2 text-[11px] leading-relaxed text-ink-dim">
+          <span className="pt-[5px]">
+            <ToneDot tone={finding.severity === "blocker" ? "fail" : finding.severity === "warning" ? "warn" : "neutral"} />
+          </span>
+          <span>{finding.message}</span>
+        </p>
+      ))}
+    </div>
   );
 }

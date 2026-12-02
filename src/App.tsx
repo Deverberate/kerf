@@ -29,7 +29,7 @@ export default function App() {
 
       {mode === "workshop" ? (
         <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col">
-          <WorkshopShell />
+          <WorkshopShell engineState={state} onRetryEngine={retry} />
         </main>
       ) : (
         <main className="mx-auto w-full max-w-[1180px] flex-1 px-3 pb-14 pt-4 sm:px-6 sm:pt-6">

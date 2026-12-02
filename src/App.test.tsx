@@ -50,45 +50,105 @@ function fixedWidthsWiderThan(root: ParentNode, limit: number): string[] {
   return offenders;
 }
 
-describe("M3.4 persistent construction workshop shell", () => {
-  it("opens on the NR200P workshop shell with all 7 categories and provisional labels", async () => {
+describe("M4.2 persistent construction workshop shell (editable BuildState + WASM)", () => {
+  it("opens on the NR200P workshop shell wired to WASM v4 with all 7 bays", async () => {
     render(<App />);
 
     const heading = await screen.findByRole("heading", { level: 1 });
     expect(heading.textContent).toMatch(/MasterBox NR200P/i);
 
+    await screen.findByText(/Fits ·|Does not fit ·|Cannot determine ·|Fits, with disclaimers ·/i);
     expect(screen.getByRole("region", { name: /Persistent Construction Bench/i })).toBeTruthy();
     expect(screen.getByRole("region", { name: /Docked Component Tray/i })).toBeTruthy();
     expect(screen.getByRole("complementary", { name: /Anchored WHY Evidence Drawer/i })).toBeTruthy();
 
-    expect(screen.getAllByText(/Provisional Shell/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/7 Bays/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /05 Cooler/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /04 GPU/i })).toBeTruthy();
+    expect(screen.getAllByText(/Canonical BuildState/i).length).toBeGreaterThan(0);
   });
 
-  it("updates displayed cooler limits strictly by panel and GPU orientation context", () => {
+  it("previews without mutating BuildState, then installs, removes, and filters candidates", async () => {
     render(<App />);
+    await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
 
-    expect(screen.getByText(/155 mm \(Vented Steel Side Panel\)/i)).toBeTruthy();
+    // Wait for initial batch evaluation (4090 installed -> Does not fit).
+    const replaceBtn = await screen.findByRole("button", {
+      name: /Replace with .*4070 Ti SUPER/i,
+    });
 
-    fireEvent.click(screen.getByRole("button", { name: /Glass \(153 mm\)/i }));
-    expect(screen.getByText(/153 mm \(Tempered Glass Side Panel\)/i)).toBeTruthy();
-    expect(screen.queryByText(/155 mm \(Vented Steel Side Panel\)/i)).toBeNull();
+    // Click Preview on 4070 Ti SUPER -> opens preview in WHY Drawer without replacing 4090!
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Preview .*4070 Ti SUPER/i,
+      }),
+    );
+    expect(screen.getByText(/Previewing swap \(build unchanged\)/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Vertical \(76 mm\)/i }));
-    expect(screen.getByText(/76 mm \(GPU Mounted Vertically\)/i)).toBeTruthy();
-    expect(screen.getByText(/Gen3 BIOS Req\./i)).toBeTruthy();
+    // Explicitly install/replace with 4070 Ti SUPER -> updates verdict to Fits!
+    fireEvent.click(replaceBtn);
+    await screen.findByText(/^Fits · \d+ rules$/i);
+    expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
+
+    // Keyboard arrow navigation inside listbox does not mutate installed GPU.
+    const option = screen.getByRole("option", { selected: true });
+    fireEvent.keyDown(option.parentElement!, { key: "ArrowLeft" });
+    expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
+
+    // Filter candidate input in Tray.
+    const filterInput = screen.getByRole("textbox", { name: /Filter GPU candidates/i });
+    fireEvent.change(filterInput, { target: { value: "4090" } });
+    const filteredOptions = screen.getAllByRole("option");
+    expect(filteredOptions).toHaveLength(1);
+    expect(filteredOptions[0]?.textContent).toMatch(/4090 SUPRIM X/i);
+
+    // Switch to Cooler empty bay -> install & remove cooler.
+    fireEvent.click(screen.getByRole("button", { name: /05 Cooler/i }));
+    const installCooler = await screen.findByRole("button", {
+      name: /Install Noctua NH-L9x65/i,
+    });
+    fireEvent.click(installCooler);
+    const removeCooler = await screen.findByRole("button", {
+      name: /Remove Noctua NH-L9x65/i,
+    });
+    fireEvent.click(removeCooler);
+    await screen.findByRole("button", { name: /Install Noctua NH-L9x65/i });
   });
 
-  it("switches tray categories and declares no fixed width wider than 390 px", () => {
+  it("updates BuildState config (Glass, Vertical Mount, Riser, BIOS Gen3) and surfaces honest INSUFFICIENT_DATA & NOT_MODELLED", async () => {
+    render(<App />);
+    await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
+    const replaceBtn = await screen.findByRole("button", {
+      name: /Replace with .*4070 Ti SUPER/i,
+    });
+
+    // Replace 4090 with 4070 Ti SUPER first so base horizontal build passes.
+    fireEvent.click(replaceBtn);
+    await screen.findByText(/^Fits · \d+ rules$/i);
+
+    // Switch to Tempered Glass -> cooler ceiling 153 mm reflected.
+    fireEvent.click(screen.getByRole("button", { name: /^Glass$/i }));
+    expect(screen.getByText(/COOLER LIMIT: 153 MM/i)).toBeTruthy();
+
+    // Switch to Vertical Mount + Riser Installed + BIOS Gen3 -> INSUFFICIENT_DATA (unverified MB downgrade) & NOT_MODELLED.
+    fireEvent.click(screen.getByRole("button", { name: /^Vertical Mount$/i }));
+    expect(screen.getByText(/COOLER LIMIT: 76 MM/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Installed$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Gen3$/i }));
+
+    await screen.findByText(/Cannot determine · \d+ rules/i);
+    expect(screen.getByText(/2 Not Modelled/i)).toBeTruthy();
+  });
+
+  it("switches tray categories cleanly on a 390 px viewport without horizontal fixed overflow", async () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     render(<App />);
 
+    await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
     expect(fixedWidthsWiderThan(document.body, 390)).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: /05 Cooler/i }));
-    expect(screen.getAllByText(/No Cooler Installed \(Empty Bay\)/i).length).toBeGreaterThan(0);
     expect(fixedWidthsWiderThan(document.body, 390)).toEqual([]);
 
     fireEvent.click(screen.getByRole("button", { name: /06 PSU/i }));
