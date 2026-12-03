@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import App from "@/App";
@@ -162,6 +162,40 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
     fireEvent.click(screen.getByRole("button", { name: /06 PSU/i }));
     expect(screen.getAllByText(/SF750/i).length).toBeGreaterThan(0);
     expect(fixedWidthsWiderThan(document.body, 390)).toEqual([]);
+  });
+
+  it("M4.4d stages an engine fix as a preview and applies it only on explicit confirmation", async () => {
+    render(<App />);
+    await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
+    await screen.findByText(/^Does not fit · \d+ rules$/i);
+
+    // Nothing is installed by the recommendation itself: the 4090 is still in place.
+    expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
+
+    const fixButtons = screen.getAllByRole("button", { name: /Preview fix/i });
+    expect(fixButtons.length).toBeGreaterThan(0);
+    fireEvent.click(fixButtons[0]!);
+
+    const banner = await screen.findByRole("region", { name: /Pending engine fix preview/i });
+    expect(banner.textContent).toMatch(/not installed/i);
+    // A staged preview is not a mutation: no undo entry, no installed change.
+    expect(screen.getByText(/0\/20 reversible/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
+    expect(screen.getByText(/^Does not fit · \d+ rules$/i)).toBeTruthy();
+
+    fireEvent.click(within(banner).getByRole("button", { name: /Confirm fix/i }));
+
+    await screen.findByText(/^Fits · \d+ rules$/i);
+    expect(screen.queryByRole("region", { name: /Pending engine fix preview/i })).toBeNull();
+    expect(screen.getByText(/1\/20 reversible/i)).toBeTruthy();
+    expect(screen.getAllByText(/Apply engine fix:/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
+
+    // Undo reverses exactly that fix and nothing else.
+    fireEvent.click(screen.getByRole("button", { name: /Undo Apply engine fix/i }));
+    await screen.findByText(/^Does not fit · \d+ rules$/i);
+    expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
+    expect(screen.getByText(/0\/20 reversible/i)).toBeTruthy();
   });
 });
 

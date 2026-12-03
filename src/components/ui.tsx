@@ -210,6 +210,28 @@ export const VERDICT_TONE: Record<Verdict, Tone> = {
   COMPATIBLE: "pass",
 };
 
+/**
+ * Text colour for a measured difference.
+ *
+ * The status comes from the engine's own `outcome`, never from the sign of the
+ * delta: the engine reports `delta = actual - limit`, so a positive number means
+ * "over the limit" for a clearance rule but "headroom" for a PSU requirement
+ * (750 W against a 700 W recommendation is +50 W and fully compatible). Only an
+ * INCOMPATIBLE outcome may be painted as a failure.
+ */
+export function evidenceDeltaClass(outcome: Verdict, neutralClass = "text-ink-dim"): string {
+  switch (outcome) {
+    case "INCOMPATIBLE":
+      return "text-fail";
+    case "COMPATIBLE_WITH_DISCLAIMERS":
+      return "text-warn";
+    case "INSUFFICIENT_DATA":
+      return "text-unknown";
+    case "COMPATIBLE":
+      return neutralClass;
+  }
+}
+
 /** Short labels for the engine's rule ids. Presentation only. */
 export const RULE_TITLE: Record<string, string> = {
   gpu_length: "GPU length",

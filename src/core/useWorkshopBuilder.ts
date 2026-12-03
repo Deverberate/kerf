@@ -11,6 +11,8 @@ import type { Category } from "@/core/generated/Category";
 import type { Component } from "@/core/generated/Component";
 import type { GpuOrientation } from "@/core/generated/GpuOrientation";
 import type { PanelMode } from "@/core/generated/PanelMode";
+import type { Fix } from "@/core/generated/Fix";
+import type { Verdict } from "@/core/generated/Verdict";
 
 const MAX_CACHE_ENTRIES = 64;
 
@@ -21,7 +23,13 @@ const MAX_CACHE_ENTRIES = 64;
  */
 export const MUTATION_HISTORY_LIMIT = 20;
 
-export type MutationKind = "install" | "replace" | "remove" | "configure" | "reset";
+export type MutationKind =
+  | "install"
+  | "replace"
+  | "remove"
+  | "configure"
+  | "reset"
+  | "fix";
 
 /**
  * Receipt for the most recent mutation attempt. `applied` and `restored` only
@@ -43,6 +51,43 @@ export interface MutationHistoryEntry {
   slot: Category | null;
   label: string;
   previousBuild: BuildState;
+}
+
+/**
+ * An engine-recommended fix staged for explicit confirmation.
+ *
+ * It carries the canonical build it was computed against, the proposed build and
+ * the Rust evaluation of that proposal. Nothing in here is committed: the
+ * installed `build`, its verdict and its evidence stay exactly as they were until
+ * `confirmFix` accepts the proposal through the transactional mutation path.
+ */
+export interface PendingFixPreview {
+  /** `${rule_id}::${slot}::${to_part_id}` — identity of the exact proposal. */
+  id: string;
+  ruleId: string;
+  slot: Category;
+  fromPartId: string | null;
+  fromModel: string | null;
+  toPartId: string;
+  toModel: string;
+  message: string;
+  priceDeltaInr: number | null;
+  /** The verdict the engine's recommendation declared (cross-checked, never trusted alone). */
+  claimedResultingVerdict: Verdict;
+  baseBuild: BuildState;
+  baseBuildKey: string;
+  baseEvaluation: BuildEvaluation;
+  proposedBuild: BuildState;
+  proposedBuildKey: string;
+  proposedEvaluation: BuildEvaluation;
+}
+
+export type FixPreviewFailureReason = "stale" | "invalid" | "engine";
+
+/** Why a fix could not be previewed or confirmed. Never a compatibility claim. */
+export interface FixPreviewFailure {
+  reason: FixPreviewFailureReason;
+  message: string;
 }
 
 interface MutationSpec {
@@ -164,6 +209,18 @@ export interface WorkshopBuilderController {
   undoLabel: string | null;
   /** Reverses the newest successful mutation once the engine accepts the prior build. */
   undo: () => boolean;
+  /** The single staged fix preview. Never more than one, never implicitly applied. */
+  pendingFix: PendingFixPreview | null;
+  /** True when the canonical build changed after this preview was evaluated. */
+  pendingFixIsStale: boolean;
+  /** Latest preview/confirmation refusal, with its reason. */
+  fixPreviewFailure: FixPreviewFailure | null;
+  /** Stages an engine `Fix` as a non-mutating preview of its resulting build. */
+  previewFix: (fix: Fix) => boolean;
+  /** Commits exactly the previewed build, re-accepted by the engine. One undo entry. */
+  confirmFix: () => boolean;
+  /** Discards the staged preview. Never mutates the build or the ledger. */
+  cancelFix: () => void;
 }
 
 export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilderController {
@@ -181,12 +238,17 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
   const [mutationError, setMutationError] = useState<EngineFailure | null>(null);
   const [lastMutation, setLastMutation] = useState<MutationReceipt | null>(null);
   const [history, setHistory] = useState<MutationHistoryEntry[]>([]);
+  const [pendingFix, setPendingFix] = useState<PendingFixPreview | null>(null);
+  const [fixPreviewFailure, setFixPreviewFailure] = useState<FixPreviewFailure | null>(null);
 
   const buildRef = useRef<BuildState>(build);
   buildRef.current = build;
 
   const historyRef = useRef<MutationHistoryEntry[]>(history);
   historyRef.current = history;
+
+  const pendingFixRef = useRef<PendingFixPreview | null>(pendingFix);
+  pendingFixRef.current = pendingFix;
 
   /** Monotonic counter so receipts and history entries stay distinguishable. */
   const sequenceRef = useRef(0);
@@ -493,6 +555,181 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
     setPreviewCandidateId(null);
   }, []);
 
+  /**
+   * Stages an engine-produced `Fix` as a preview of its resulting build.
+   *
+   * The proposed BuildState is built from the engine's own recommendation and
+   * evaluated through Rust/WASM, but nothing is committed: the installed build,
+   * its verdict, its evidence and the undo ledger are untouched. Staging a second
+   * fix replaces the first, so two competing previews can never exist.
+   */
+  const previewFix = useCallback(
+    (fix: Fix): boolean => {
+      if (!engine) {
+        setFixPreviewFailure({
+          reason: "engine",
+          message: "The compatibility engine is not ready; no fix preview was created.",
+        });
+        return false;
+      }
+
+      const part = partsById.get(fix.to_part_id) ?? null;
+      if (!part || part.category !== fix.slot) {
+        setFixPreviewFailure({
+          reason: "invalid",
+          message: `The engine's suggested component is not a ${fix.slot} in this catalog; no preview was created.`,
+        });
+        return false;
+      }
+
+      const base = buildRef.current;
+      if ((base[fix.slot] ?? null) !== fix.from_part_id) {
+        setFixPreviewFailure({
+          reason: "stale",
+          message:
+            "This recommendation was computed for a different installed component. Re-evaluate the build before previewing the fix.",
+        });
+        return false;
+      }
+
+      const fromPartId = base[fix.slot] ?? null;
+      const fromPart = fromPartId ? (partsById.get(fromPartId) ?? null) : null;
+      const proposedBuild: BuildState = { ...base, [fix.slot]: fix.to_part_id };
+
+      try {
+        const baseEvaluation = evaluateCached(engine, base);
+        const proposedEvaluation = evaluateCached(engine, proposedBuild);
+        setPendingFix({
+          id: `${fix.rule_id}::${fix.slot}::${fix.to_part_id}`,
+          ruleId: fix.rule_id,
+          slot: fix.slot,
+          fromPartId,
+          fromModel: fromPart ? `${fromPart.brand} ${fromPart.model}` : null,
+          toPartId: fix.to_part_id,
+          toModel: fix.to_model,
+          message: fix.message,
+          priceDeltaInr: fix.price_delta_inr,
+          claimedResultingVerdict: fix.resulting_verdict,
+          baseBuild: base,
+          baseBuildKey: serializeBuildCacheKey(base),
+          baseEvaluation,
+          proposedBuild,
+          proposedBuildKey: serializeBuildCacheKey(proposedBuild),
+          proposedEvaluation,
+        });
+        setFixPreviewFailure(null);
+        return true;
+      } catch (cause) {
+        setFixPreviewFailure({
+          reason: "engine",
+          message: "The engine could not evaluate the proposed fix; nothing was changed.",
+        });
+        setMutationError(toEngineFailure(cause));
+        return false;
+      }
+    },
+    [engine, partsById, evaluateCached],
+  );
+
+  /**
+   * Applies the staged fix — and only the staged fix.
+   *
+   * Staleness is checked before anything is committed: the preview must belong to
+   * the build installed right now, the candidate must still be valid for that bay,
+   * and the bay must still hold the component the recommendation replaced. The
+   * proposed build is then re-accepted by the engine and committed through the
+   * same transactional path as install/remove, earning exactly one undo entry.
+   */
+  const confirmFix = useCallback((): boolean => {
+    const pending = pendingFixRef.current;
+    if (!pending) {
+      setFixPreviewFailure({ reason: "invalid", message: "There is no pending fix to confirm." });
+      return false;
+    }
+
+    if (pending.baseBuildKey !== serializeBuildCacheKey(buildRef.current)) {
+      setFixPreviewFailure({
+        reason: "stale",
+        message:
+          "The build changed after this fix was previewed, so the confirmation was refused. Preview the fix again before applying it.",
+      });
+      return false;
+    }
+
+    const part = partsById.get(pending.toPartId) ?? null;
+    if (!part || part.category !== pending.slot) {
+      setPendingFix(null);
+      setFixPreviewFailure({
+        reason: "invalid",
+        message: "The suggested component is no longer valid for that bay; the fix was not applied.",
+      });
+      return false;
+    }
+
+    if ((buildRef.current[pending.slot] ?? null) !== pending.fromPartId) {
+      setFixPreviewFailure({
+        reason: "stale",
+        message:
+          "The installed component in that bay is no longer the one this fix replaced. Preview the fix again.",
+      });
+      return false;
+    }
+
+    if (!engine) {
+      setFixPreviewFailure({
+        reason: "engine",
+        message: "The compatibility engine is not ready; the fix was not applied.",
+      });
+      return false;
+    }
+
+    // Rust re-accepts the exact proposed build at confirmation time. A verdict that
+    // no longer matches the preview means the preview is obsolete, not that the fix
+    // works, so nothing is committed.
+    let recheck: BuildEvaluation;
+    try {
+      recheck = evaluateCached(engine, pending.proposedBuild, true);
+    } catch (cause) {
+      setFixPreviewFailure({
+        reason: "engine",
+        message: "The engine rejected the fix; the installed build was preserved.",
+      });
+      setMutationError(toEngineFailure(cause));
+      return false;
+    }
+
+    if (recheck.verdict !== pending.proposedEvaluation.verdict) {
+      setFixPreviewFailure({
+        reason: "engine",
+        message: `The engine now reports ${recheck.verdict} for this change instead of the previewed ${pending.proposedEvaluation.verdict}. It was not applied; preview the fix again.`,
+      });
+      return false;
+    }
+
+    const applied = applyMutation(() => pending.proposedBuild, {
+      kind: "fix",
+      slot: pending.slot,
+      label: `Apply engine fix: ${part.brand} ${part.model}`,
+    });
+
+    if (!applied) {
+      setFixPreviewFailure({
+        reason: "engine",
+        message: "The engine rejected the fix; the installed build was preserved.",
+      });
+      return false;
+    }
+
+    setPendingFix(null);
+    setFixPreviewFailure(null);
+    return true;
+  }, [applyMutation, engine, partsById, evaluateCached]);
+
+  const cancelFix = useCallback(() => {
+    setPendingFix(null);
+    setFixPreviewFailure(null);
+  }, []);
+
   const resetBuild = useCallback(() => {
     const initial = createInitialWorkshopBuildState();
     applyMutation(() => initial, {
@@ -645,5 +882,12 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
     canUndo: history.length > 0,
     undoLabel,
     undo,
+    pendingFix,
+    pendingFixIsStale:
+      pendingFix != null && pendingFix.baseBuildKey !== serializeBuildCacheKey(build),
+    fixPreviewFailure,
+    previewFix,
+    confirmFix,
+    cancelFix,
   };
 }

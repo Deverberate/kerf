@@ -4,9 +4,18 @@ import type { BuildEvaluation } from "@/core/generated/BuildEvaluation";
 import type { BuildState } from "@/core/generated/BuildState";
 import type { Category } from "@/core/generated/Category";
 import type { Component } from "@/core/generated/Component";
+import type { Fix } from "@/core/generated/Fix";
 import type { RuleEvaluation } from "@/core/generated/RuleEvaluation";
 import type { Verdict } from "@/core/generated/Verdict";
-import { Chip, InsetFrame, ToneDot, VERDICT_PRESENTATION, ruleTitle } from "@/components/ui";
+import type { FixPreviewFailure, PendingFixPreview } from "@/core/useWorkshopBuilder";
+import {
+  Chip,
+  InsetFrame,
+  ToneDot,
+  VERDICT_PRESENTATION,
+  evidenceDeltaClass,
+  ruleTitle,
+} from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { formatDelta, formatInr, formatQuantity, hostOf, humaniseKey } from "@/lib/format";
 
@@ -16,6 +25,7 @@ import {
   type AnchorId,
   type WhySectionId,
 } from "./benchSpecimens";
+import { FixPreviewPanel } from "./FixPreview";
 
 interface WhyEvidenceDrawerProps {
   open: boolean;
@@ -31,6 +41,15 @@ interface WhyEvidenceDrawerProps {
   activeCategory: Category;
   onClearPreview: () => void;
   onInstallPart: (slot: Category, partId: string) => void;
+  /** False while the engine is unavailable; fix confirmation stays disabled. */
+  mutationsEnabled: boolean;
+  /** The same pending fix the bench banner renders — one shared preview state. */
+  pendingFix: PendingFixPreview | null;
+  pendingFixIsStale: boolean;
+  fixPreviewFailure: FixPreviewFailure | null;
+  onPreviewFix: (fix: Fix) => void;
+  onConfirmFix: () => void;
+  onCancelFix: () => void;
 }
 
 const SECTION_TABS: readonly { id: WhySectionId; label: string }[] = [
@@ -82,6 +101,13 @@ export function WhyEvidenceDrawer({
   activeCategory,
   onClearPreview,
   onInstallPart,
+  mutationsEnabled,
+  pendingFix,
+  pendingFixIsStale,
+  fixPreviewFailure,
+  onPreviewFix,
+  onConfirmFix,
+  onCancelFix,
 }: WhyEvidenceDrawerProps) {
   const casePart = build.case ? (partsById.get(build.case) ?? null) : null;
   const envelope = readCaseEnvelopeContext(
@@ -179,6 +205,7 @@ export function WhyEvidenceDrawer({
                   type="button"
                   onClick={() => onSelectSection(tab.id)}
                   aria-pressed={active}
+                  data-why-fixes-tab={tab.id === "fixes" ? "true" : undefined}
                   className={cx(
                     "min-h-[36px] rounded-[2px] border px-2 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors xl:min-h-[28px]",
                     active
@@ -352,35 +379,71 @@ export function WhyEvidenceDrawer({
               Engine fix recommendations
             </h3>
 
+            {pendingFix ? (
+              <FixPreviewPanel
+                pendingFix={pendingFix}
+                isStale={pendingFixIsStale}
+                failure={fixPreviewFailure}
+                engineReady={mutationsEnabled}
+                proposedPart={partsById.get(pendingFix.toPartId) ?? null}
+                onConfirm={onConfirmFix}
+                onCancel={onCancelFix}
+              />
+            ) : null}
+
             {evaluation && evaluation.fixes.length > 0 ? (
               <div className="mt-3 space-y-2">
-                {evaluation.fixes.map((fix) => (
-                  <div
-                    key={`${fix.rule_id}-${fix.to_part_id}`}
-                    className="rounded-[2px] border border-line bg-surface-recessed p-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-[12px] font-medium text-ink">{fix.to_model}</p>
-                        <p className="mt-1 font-mono text-[10px] text-ink-dim">{fix.message}</p>
-                        {fix.price_delta_inr != null ? (
-                          <p className="num-tech mt-1 text-[10px] text-ink-faint">
-                            Δ {fix.price_delta_inr > 0 ? "+" : "−"}
-                            {formatInr(Math.abs(fix.price_delta_inr))}
+                {evaluation.fixes.map((fix) => {
+                  const isPending =
+                    pendingFix?.ruleId === fix.rule_id && pendingFix?.toPartId === fix.to_part_id;
+                  return (
+                    <div
+                      key={`${fix.rule_id}-${fix.to_part_id}`}
+                      className={cx(
+                        "rounded-[2px] border bg-surface-recessed p-3",
+                        isPending ? "border-accent-border" : "border-line",
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-[12px] font-medium text-ink">{fix.to_model}</p>
+                          <p className="mt-1 font-mono text-[10px] text-ink-dim">{fix.message}</p>
+                          <p className="mt-1 font-mono text-[10px] text-ink-faint">
+                            Engine-declared result:{" "}
+                            <span className="text-ink-dim">
+                              {VERDICT_PRESENTATION[fix.resulting_verdict].code}
+                            </span>
                           </p>
+                          {fix.price_delta_inr != null ? (
+                            <p className="num-tech mt-1 text-[10px] text-ink-faint">
+                              Δ {fix.price_delta_inr > 0 ? "+" : "−"}
+                              {formatInr(Math.abs(fix.price_delta_inr))}
+                            </p>
+                          ) : null}
+                        </div>
+                        {!isPreviewingUninstalled ? (
+                          <button
+                            type="button"
+                            onClick={() => onPreviewFix(fix)}
+                            aria-pressed={isPending}
+                            aria-label={`Preview fix · ${ruleTitle(fix.rule_id)}`}
+                            data-fix-preview-trigger={`${fix.rule_id}::${fix.slot}::${fix.to_part_id}`}
+                            title="Evaluate this fix's resulting build without installing it"
+                            className={cx(
+                              "inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-[2px] border px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:min-h-[32px]",
+                              isPending
+                                ? "border-accent-border bg-accent-surface text-accent"
+                                : "border-line-strong bg-surface-panel text-ink-dim hover:border-accent-border hover:text-ink",
+                            )}
+                          >
+                            <Wrench className="size-3" aria-hidden="true" />
+                            {isPending ? "Previewing" : "Preview fix"}
+                          </button>
                         ) : null}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onInstallPart(fix.slot, fix.to_part_id)}
-                        className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-[2px] border border-accent-border bg-accent-surface px-2.5 font-mono text-[10px] uppercase text-accent hover:bg-accent/20"
-                      >
-                        <Wrench className="size-3" aria-hidden="true" />
-                        Apply fix
-                      </button>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className="mt-2 font-mono text-[11px] text-ink-faint">
@@ -475,7 +538,7 @@ export function WhyEvidenceDrawer({
   );
 }
 
-function RuleReceiptCard({ rule }: { rule: RuleEvaluation }) {
+export function RuleReceiptCard({ rule }: { rule: RuleEvaluation }) {
   const tone = verdictTone(rule.outcome);
   const evidence = rule.evidence;
 
@@ -497,7 +560,7 @@ function RuleReceiptCard({ rule }: { rule: RuleEvaluation }) {
       {evidence ? (
         <p className="num-tech mt-1.5 font-mono text-[11px] text-ink-dim">
           {formatQuantity(evidence.unit, evidence.actual)} / {formatQuantity(evidence.unit, evidence.limit)}{" "}
-          <span className={evidence.delta > 0 ? "text-fail" : "text-ink"}>
+          <span className={evidenceDeltaClass(rule.outcome, "text-ink")}>
             ({formatDelta(evidence.unit, evidence.delta)})
           </span>
         </p>

@@ -5,7 +5,15 @@ import type { Verdict } from "@/core/generated/Verdict";
 import { cx } from "@/lib/cx";
 import { formatDelta, formatQuantity } from "@/lib/format";
 
-import { Chip, SectionHead, ToneDot, VERDICT_TONE, ruleTitle, type Tone } from "./ui";
+import {
+  Chip,
+  SectionHead,
+  ToneDot,
+  VERDICT_TONE,
+  evidenceDeltaClass,
+  ruleTitle,
+  type Tone,
+} from "./ui";
 
 const RANK: Record<Verdict, number> = {
   COMPATIBLE: 0,
@@ -54,7 +62,6 @@ export function WhyReceipt({ evaluation }: { evaluation: BuildEvaluation }) {
       <ol className="divide-y divide-line">
         {ordered.map((rule, index) => {
           const evidence = rule.evidence;
-          const wrong = evidence ? evidence.delta > 0 : false;
 
           return (
             <li
@@ -81,7 +88,7 @@ export function WhyReceipt({ evaluation }: { evaluation: BuildEvaluation }) {
                     {formatQuantity(evidence.unit, evidence.actual)}
                     <span className="mx-1.5 text-line-strong">/</span>
                     {formatQuantity(evidence.unit, evidence.limit)}
-                    <span className={cx("ml-2 font-medium", wrong ? "text-fail" : "text-ink-dim")}>
+                    <span className={cx("ml-2 font-medium", evidenceDeltaClass(rule.outcome))}>
                       {formatDelta(evidence.unit, evidence.delta)}
                     </span>
                   </span>

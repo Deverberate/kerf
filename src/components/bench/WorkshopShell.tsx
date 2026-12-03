@@ -10,6 +10,7 @@ import { isEditableUndoTarget } from "@/lib/undoTarget";
 
 import { BenchCanvasPlaceholder } from "./BenchCanvasPlaceholder";
 import { ComponentTray } from "./ComponentTray";
+import { FixPreviewBanner } from "./FixPreview";
 import { MutationLedger } from "./MutationLedger";
 import { WhyEvidenceDrawer } from "./WhyEvidenceDrawer";
 import {
@@ -204,6 +205,20 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
         onUndo={builder.undo}
       />
 
+      {/* M4.4d: one persistent bench-level fix preview, shared with the WHY drawer. */}
+      <FixPreviewBanner
+        pendingFix={builder.pendingFix}
+        isStale={builder.pendingFixIsStale}
+        failure={builder.fixPreviewFailure}
+        engineReady={Boolean(readyEngine)}
+        onConfirm={builder.confirmFix}
+        onCancel={builder.cancelFix}
+        onInspect={() => {
+          setWhySection("fixes");
+          setDrawerOpen(true);
+        }}
+      />
+
       {/* Tri-Surface Persistent Bench Layout */}
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-3 p-2.5 sm:p-3.5">
@@ -269,6 +284,13 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
           onInstallPart={(slot, partId) => {
             builder.installPart(slot, partId);
           }}
+          mutationsEnabled={Boolean(readyEngine)}
+          pendingFix={builder.pendingFix}
+          pendingFixIsStale={builder.pendingFixIsStale}
+          fixPreviewFailure={builder.fixPreviewFailure}
+          onPreviewFix={builder.previewFix}
+          onConfirmFix={builder.confirmFix}
+          onCancelFix={builder.cancelFix}
         />
       </div>
     </div>
