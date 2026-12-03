@@ -15,6 +15,43 @@ import type { PanelMode } from "@/core/generated/PanelMode";
 const MAX_CACHE_ENTRIES = 64;
 
 /**
+ * Bounded undo depth. Each entry stores only the ~11 canonical `BuildState`
+ * fields needed to reverse one mutation — never an evaluation, verdict or
+ * evidence snapshot (those are always re-derived by the engine).
+ */
+export const MUTATION_HISTORY_LIMIT = 20;
+
+export type MutationKind = "install" | "replace" | "remove" | "configure" | "reset";
+
+/**
+ * Receipt for the most recent mutation attempt. `applied` and `restored` only
+ * exist once the engine accepted the resulting canonical BuildState; `rejected`
+ * means nothing was committed and no undo entry was created.
+ */
+export interface MutationReceipt {
+  kind: MutationKind;
+  slot: Category | null;
+  label: string;
+  status: "applied" | "restored" | "rejected";
+  sequence: number;
+}
+
+/** One successful mutation, recording exactly what is needed to reverse it. */
+export interface MutationHistoryEntry {
+  id: number;
+  kind: MutationKind;
+  slot: Category | null;
+  label: string;
+  previousBuild: BuildState;
+}
+
+interface MutationSpec {
+  kind: MutationKind;
+  slot: Category | null;
+  label: string;
+}
+
+/**
  * Authoritative initial workshop BuildState using verified catalog IDs.
  * Cooler bay intentionally begins empty (`null`) so users can test empty-slot
  * installation cleanly alongside populated slots.
@@ -116,6 +153,17 @@ export interface WorkshopBuilderController {
   setUsesRiser: (usesRiser: boolean | null) => boolean;
   setBiosPcieLinkSpeed: (speed: BiosPcieLinkSpeed) => boolean;
   resetBuild: () => void;
+  /** Most recent mutation attempt and whether the engine accepted it. */
+  lastMutation: MutationReceipt | null;
+  /** Number of successful mutations currently reversible, in reverse order. */
+  undoDepth: number;
+  historyLimit: number;
+  /** True only when a successful mutation can be reversed. */
+  canUndo: boolean;
+  /** `Undo Remove <part>` — the exact mutation the undo action would reverse. */
+  undoLabel: string | null;
+  /** Reverses the newest successful mutation once the engine accepts the prior build. */
+  undo: () => boolean;
 }
 
 export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilderController {
@@ -131,9 +179,17 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
   );
   const [previewCandidateId, setPreviewCandidateId] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<EngineFailure | null>(null);
+  const [lastMutation, setLastMutation] = useState<MutationReceipt | null>(null);
+  const [history, setHistory] = useState<MutationHistoryEntry[]>([]);
 
   const buildRef = useRef<BuildState>(build);
   buildRef.current = build;
+
+  const historyRef = useRef<MutationHistoryEntry[]>(history);
+  historyRef.current = history;
+
+  /** Monotonic counter so receipts and history entries stay distinguishable. */
+  const sequenceRef = useRef(0);
 
   const revisionRef = useRef(0);
   const evalCacheRef = useRef<Map<string, BuildEvaluation>>(new Map());
@@ -147,25 +203,29 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
   }
 
   const evaluateCached = useCallback(
-    (eng: RigFitEngine, target: BuildState): BuildEvaluation => {
+    (eng: RigFitEngine, target: BuildState, fresh = false): BuildEvaluation => {
       const key = serializeBuildCacheKey(target);
-      const cached = evalCacheRef.current.get(key);
-      if (cached) return cached;
-      const fresh = eng.evaluate(target);
-      setBoundedCache(evalCacheRef.current, key, fresh);
-      return fresh;
+      if (!fresh) {
+        const cached = evalCacheRef.current.get(key);
+        if (cached) return cached;
+      }
+      const result = eng.evaluate(target);
+      setBoundedCache(evalCacheRef.current, key, result);
+      return result;
     },
     [],
   );
 
   const evaluateCandidatesCached = useCallback(
-    (eng: RigFitEngine, target: BuildState, slot: Category): CandidateBatchEvaluation => {
+    (eng: RigFitEngine, target: BuildState, slot: Category, fresh = false): CandidateBatchEvaluation => {
       const key = `${serializeBuildCacheKey(target)}::${slot}`;
-      const cached = batchCacheRef.current.get(key);
-      if (cached) return cached;
-      const fresh = eng.evaluateCandidates(target, slot);
-      setBoundedCache(batchCacheRef.current, key, fresh);
-      return fresh;
+      if (!fresh) {
+        const cached = batchCacheRef.current.get(key);
+        if (cached) return cached;
+      }
+      const result = eng.evaluateCandidates(target, slot);
+      setBoundedCache(batchCacheRef.current, key, result);
+      return result;
     },
     [],
   );
@@ -220,95 +280,6 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
     }
   }, [engine, build, activeCategory, previewCandidateId, evaluateCached]);
 
-  const applyMutation = useCallback(
-    (mutator: (current: BuildState) => BuildState): boolean => {
-      const current = buildRef.current;
-      const nextBuild = mutator(current);
-      if (serializeBuildCacheKey(current) === serializeBuildCacheKey(nextBuild)) {
-        return true;
-      }
-
-      if (!engine) {
-        return false;
-      }
-
-      const nextRev = ++revisionRef.current;
-      try {
-        // Validate + evaluate candidate build BEFORE committing state so failed
-        // WASM evaluations never corrupt the installed build.
-        const nextEval = evaluateCached(engine, nextBuild);
-        const nextBatch = evaluateCandidatesCached(engine, nextBuild, activeCategory);
-        if (nextRev !== revisionRef.current) return false;
-
-        buildRef.current = nextBuild;
-        setBuild(nextBuild);
-        setBuildEvaluation(nextEval);
-        setBatchEvaluation(nextBatch);
-        setMutationError(null);
-        return true;
-      } catch (cause) {
-        if (nextRev !== revisionRef.current) return false;
-        setMutationError(toEngineFailure(cause));
-        return false;
-      }
-    },
-    [engine, activeCategory, evaluateCached, evaluateCandidatesCached],
-  );
-
-  const installPart = useCallback(
-    (slot: Category, partId: string) =>
-      applyMutation((current) => ({
-        ...current,
-        [slot]: partId,
-      })),
-    [applyMutation],
-  );
-
-  const removePart = useCallback(
-    (slot: Category) =>
-      applyMutation((current) => ({
-        ...current,
-        [slot]: null,
-      })),
-    [applyMutation],
-  );
-
-  const setGpuOrientation = useCallback(
-    (gpu_orientation: GpuOrientation) =>
-      applyMutation((current) => ({
-        ...current,
-        gpu_orientation,
-      })),
-    [applyMutation],
-  );
-
-  const setPanelMode = useCallback(
-    (panel_mode: PanelMode) =>
-      applyMutation((current) => ({
-        ...current,
-        panel_mode,
-      })),
-    [applyMutation],
-  );
-
-  const setUsesRiser = useCallback(
-    (uses_riser: boolean | null) =>
-      applyMutation((current) => ({
-        ...current,
-        uses_riser,
-      })),
-    [applyMutation],
-  );
-
-  const setBiosPcieLinkSpeed = useCallback(
-    (bios_pcie_link_speed: BiosPcieLinkSpeed) =>
-      applyMutation((current) => ({
-        ...current,
-        bios_pcie_link_speed,
-      })),
-    [applyMutation],
-  );
-
   const parts = useMemo(() => (engine ? engine.parts() : []), [engine]);
 
   const partsById = useMemo(() => {
@@ -318,6 +289,188 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
     }
     return map;
   }, [parts]);
+
+  const rejectMutation = useCallback((spec: MutationSpec, message: string, detail: string) => {
+    setMutationError(new EngineFailureError("evaluate", message, detail));
+    setLastMutation({
+      kind: spec.kind,
+      slot: spec.slot,
+      label: spec.label,
+      status: "rejected",
+      sequence: ++sequenceRef.current,
+    });
+    return false;
+  }, []);
+
+  /**
+   * Single transactional write path for canonical `BuildState`.
+   *
+   * The mutated build is evaluated by the Rust engine BEFORE it is committed, so
+   * the installed state, the visible verdict and the undo history can never claim
+   * a build the engine did not accept. Only an accepted mutation earns an undo
+   * entry; preview/focus/search never reach this function at all.
+   */
+  const applyMutation = useCallback(
+    (mutator: (current: BuildState) => BuildState, spec: MutationSpec): boolean => {
+      const current = buildRef.current;
+      const nextBuild = mutator(current);
+      if (serializeBuildCacheKey(current) === serializeBuildCacheKey(nextBuild)) {
+        return true;
+      }
+
+      if (!engine) {
+        return rejectMutation(
+          spec,
+          "The compatibility engine is not ready; no change was applied.",
+          "WASM engine unavailable.",
+        );
+      }
+
+      const nextRev = ++revisionRef.current;
+      try {
+        const nextEval = evaluateCached(engine, nextBuild);
+        const nextBatch = evaluateCandidatesCached(engine, nextBuild, activeCategory);
+        if (nextRev !== revisionRef.current) return false;
+
+        const nextHistory = [
+          ...historyRef.current,
+          {
+            id: ++sequenceRef.current,
+            kind: spec.kind,
+            slot: spec.slot,
+            label: spec.label,
+            previousBuild: current,
+          },
+        ].slice(-MUTATION_HISTORY_LIMIT);
+
+        historyRef.current = nextHistory;
+        buildRef.current = nextBuild;
+        setHistory(nextHistory);
+        setBuild(nextBuild);
+        setBuildEvaluation(nextEval);
+        setBatchEvaluation(nextBatch);
+        setMutationError(null);
+        setLastMutation({
+          kind: spec.kind,
+          slot: spec.slot,
+          label: spec.label,
+          status: "applied",
+          sequence: sequenceRef.current,
+        });
+        return true;
+      } catch (cause) {
+        if (nextRev !== revisionRef.current) return false;
+        setMutationError(toEngineFailure(cause));
+        setLastMutation({
+          kind: spec.kind,
+          slot: spec.slot,
+          label: spec.label,
+          status: "rejected",
+          sequence: ++sequenceRef.current,
+        });
+        return false;
+      }
+    },
+    [engine, activeCategory, evaluateCached, evaluateCandidatesCached, rejectMutation],
+  );
+
+  const installPart = useCallback(
+    (slot: Category, partId: string) => {
+      const part = partsById.get(partId) ?? null;
+      if (!part) {
+        return rejectMutation(
+          { kind: "install", slot, label: `Install ${partId}` },
+          "That component is not in the catalog; no change was applied.",
+          `Unknown component id "${partId}".`,
+        );
+      }
+
+      // Slot identity is enforced before any state can change, so a component can
+      // never appear in a bay it does not belong to.
+      if (part.category !== slot) {
+        return rejectMutation(
+          { kind: "install", slot, label: `Install ${part.brand} ${part.model}` },
+          `That component cannot be installed into the ${slot} bay; no change was applied.`,
+          `Catalog category "${part.category}" does not match slot "${slot}".`,
+        );
+      }
+
+      const installedId = buildRef.current[slot] ?? null;
+      const installedPart = installedId ? (partsById.get(installedId) ?? null) : null;
+
+      if (installedPart && installedId !== partId) {
+        return applyMutation((current) => ({ ...current, [slot]: partId }), {
+          kind: "replace",
+          slot,
+          label: `Replace ${installedPart.brand} ${installedPart.model} with ${part.brand} ${part.model}`,
+        });
+      }
+
+      return applyMutation((current) => ({ ...current, [slot]: partId }), {
+        kind: "install",
+        slot,
+        label: `Install ${part.brand} ${part.model}`,
+      });
+    },
+    [applyMutation, partsById, rejectMutation],
+  );
+
+  const removePart = useCallback(
+    (slot: Category) => {
+      const installedId = buildRef.current[slot] ?? null;
+      const installedPart = installedId ? (partsById.get(installedId) ?? null) : null;
+      return applyMutation((current) => ({ ...current, [slot]: null }), {
+        kind: "remove",
+        slot,
+        label: installedPart
+          ? `Remove ${installedPart.brand} ${installedPart.model}`
+          : `Clear ${slot} bay`,
+      });
+    },
+    [applyMutation, partsById],
+  );
+
+  const setGpuOrientation = useCallback(
+    (gpu_orientation: GpuOrientation) =>
+      applyMutation((current) => ({ ...current, gpu_orientation }), {
+        kind: "configure",
+        slot: null,
+        label: `Set GPU mount to ${gpu_orientation}`,
+      }),
+    [applyMutation],
+  );
+
+  const setPanelMode = useCallback(
+    (panel_mode: PanelMode) =>
+      applyMutation((current) => ({ ...current, panel_mode }), {
+        kind: "configure",
+        slot: null,
+        label: `Set side panel to ${panel_mode === "tempered_glass" ? "tempered glass" : "steel"}`,
+      }),
+    [applyMutation],
+  );
+
+  const setUsesRiser = useCallback(
+    (uses_riser: boolean | null) =>
+      applyMutation((current) => ({ ...current, uses_riser }), {
+        kind: "configure",
+        slot: null,
+        label: `Set riser installation to ${
+          uses_riser === true ? "installed" : uses_riser === false ? "none" : "unconfirmed"
+        }`,
+      }),
+    [applyMutation],
+  );
+
+  const setBiosPcieLinkSpeed = useCallback(
+    (bios_pcie_link_speed: BiosPcieLinkSpeed) =>
+      applyMutation((current) => ({ ...current, bios_pcie_link_speed }), {
+        kind: "configure",
+        slot: null,
+        label: `Set BIOS PCIe link speed to ${bios_pcie_link_speed}`,
+      }),
+    [applyMutation],
+  );
 
   const setActiveCategory = useCallback(
     (category: Category) => {
@@ -342,12 +495,73 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
 
   const resetBuild = useCallback(() => {
     const initial = createInitialWorkshopBuildState();
-    applyMutation(() => initial);
+    applyMutation(() => initial, {
+      kind: "reset",
+      slot: null,
+      label: "Reset build to the workshop baseline",
+    });
     setPreviewCandidateId(null);
     setSearchQuery("");
     setActiveCategoryState("gpu");
     setFocusedCandidateId(initial.gpu ?? null);
   }, [applyMutation]);
+
+  /**
+   * Reverses the newest accepted mutation.
+   *
+   * The restored canonical build is evaluated first; a rejected undo leaves the
+   * current build, verdict and undo history exactly as they were.
+   */
+  const undo = useCallback((): boolean => {
+    const entry = historyRef.current[historyRef.current.length - 1];
+    if (!entry) return false;
+
+    if (!engine) {
+      return rejectMutation(
+        { kind: entry.kind, slot: entry.slot, label: `Undo ${entry.label}` },
+        "The compatibility engine is not ready; undo did not run.",
+        "WASM engine unavailable.",
+      );
+    }
+
+    const nextRev = ++revisionRef.current;
+    try {
+      // Force a real re-evaluation of the restored build: undo must be accepted
+      // by the engine now, not merely replayed from a cached envelope.
+      const restoredEval = evaluateCached(engine, entry.previousBuild, true);
+      const restoredBatch = evaluateCandidatesCached(
+        engine,
+        entry.previousBuild,
+        activeCategory,
+        true,
+      );
+      if (nextRev !== revisionRef.current) return false;
+
+      const nextHistory = historyRef.current.slice(0, -1);
+      historyRef.current = nextHistory;
+      buildRef.current = entry.previousBuild;
+      setHistory(nextHistory);
+      setBuild(entry.previousBuild);
+      setBuildEvaluation(restoredEval);
+      setBatchEvaluation(restoredBatch);
+      setMutationError(null);
+      setLastMutation({
+        kind: entry.kind,
+        slot: entry.slot,
+        label: entry.label,
+        status: "restored",
+        sequence: ++sequenceRef.current,
+      });
+      return true;
+    } catch (cause) {
+      if (nextRev !== revisionRef.current) return false;
+      return rejectMutation(
+        { kind: entry.kind, slot: entry.slot, label: `Undo ${entry.label}` },
+        "The compatibility engine rejected the undo; the current build was preserved.",
+        cause instanceof Error ? cause.message : String(cause),
+      );
+    }
+  }, [engine, activeCategory, evaluateCached, evaluateCandidatesCached, rejectMutation]);
 
   const clearMutationError = useCallback(() => setMutationError(null), []);
 
@@ -393,6 +607,9 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
   const inspectedEvaluation =
     isPreviewingUninstalled && previewEvaluation ? previewEvaluation : buildEvaluation;
 
+  const undoLabel =
+    history.length > 0 ? `Undo ${history[history.length - 1]!.label}` : null;
+
   return {
     build,
     buildEvaluation,
@@ -422,5 +639,11 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
     setUsesRiser,
     setBiosPcieLinkSpeed,
     resetBuild,
+    lastMutation,
+    undoDepth: history.length,
+    historyLimit: MUTATION_HISTORY_LIMIT,
+    canUndo: history.length > 0,
+    undoLabel,
+    undo,
   };
 }

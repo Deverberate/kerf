@@ -1,4 +1,4 @@
-import { ArrowUpDown, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowUpDown, Search, SlidersHorizontal } from "lucide-react";
 
 import type { BuildEvaluation } from "@/core/generated/BuildEvaluation";
 import type { BuildState } from "@/core/generated/BuildState";
@@ -9,6 +9,7 @@ import { SectionHead, StatusIcon } from "@/components/ui";
 import { cx } from "@/lib/cx";
 
 import { ComponentProcession } from "./ComponentProcession";
+import { ConfirmRemoveButton } from "./ConfirmRemoveButton";
 import {
   SLOT_METADATA,
   computeSlotStatus,
@@ -31,6 +32,8 @@ interface ComponentTrayProps {
   onPreviewCandidate: (partId: string) => void;
   onInstallPart: (slot: Category, partId: string) => void;
   onRemovePart: (slot: Category) => void;
+  /** False while the engine is unavailable; mutation controls stay disabled. */
+  mutationsEnabled: boolean;
   onJumpToSection: (section: WhySectionId) => void;
 }
 
@@ -56,6 +59,7 @@ export function ComponentTray({
   onPreviewCandidate,
   onInstallPart,
   onRemovePart,
+  mutationsEnabled,
   onJumpToSection,
 }: ComponentTrayProps) {
   const slotStatuses = SLOT_METADATA.map((meta) =>
@@ -65,6 +69,9 @@ export function ComponentTray({
     slotStatuses.find((s) => s.meta.category === activeCategory) ?? slotStatuses[3]!;
   const populatedCount = slotStatuses.filter((s) => s.installedPart !== null).length;
   const installedInActiveSlot = build[activeCategory] ?? null;
+  const installedPartInActiveSlot = installedInActiveSlot
+    ? (partsById.get(installedInActiveSlot) ?? null)
+    : null;
 
   return (
     <section
@@ -131,15 +138,16 @@ export function ComponentTray({
             <ArrowUpDown className="size-3 text-accent" aria-hidden="true" />
             <span>{candidates.length} candidates</span>
           </span>
-          {installedInActiveSlot ? (
-            <button
-              type="button"
-              onClick={() => onRemovePart(activeCategory)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-line-strong bg-surface-panel px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-dim hover:border-fail-border hover:text-fail xl:min-h-[30px]"
-            >
-              <Trash2 className="size-3" aria-hidden="true" />
-              <span>Remove {activeSlotStatus.meta.label}</span>
-            </button>
+          {installedPartInActiveSlot ? (
+            <ConfirmRemoveButton
+              partName={`${installedPartInActiveSlot.brand} ${installedPartInActiveSlot.model}`}
+              slotLabel={activeSlotStatus.meta.label}
+              identify="slot"
+              showIcon
+              disabled={!mutationsEnabled}
+              onConfirm={() => onRemovePart(activeCategory)}
+              className="min-h-[44px] rounded-[2px] border border-line-strong bg-surface-panel px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-dim hover:border-fail-border hover:text-fail xl:min-h-[30px]"
+            />
           ) : null}
           <button
             type="button"
@@ -160,6 +168,7 @@ export function ComponentTray({
         focusedCandidateId={focusedCandidateId}
         previewCandidateId={previewCandidateId}
         installedPartId={installedInActiveSlot}
+        mutationsEnabled={mutationsEnabled}
         onClearSearch={() => onSearchQueryChange("")}
         onFocusCandidate={onFocusCandidate}
         onPreviewCandidate={onPreviewCandidate}

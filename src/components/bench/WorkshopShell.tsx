@@ -6,9 +6,11 @@ import type { Category } from "@/core/generated/Category";
 import type { EngineState } from "@/core/useEngine";
 import { useWorkshopBuilder } from "@/core/useWorkshopBuilder";
 import { cx } from "@/lib/cx";
+import { isEditableUndoTarget } from "@/lib/undoTarget";
 
 import { BenchCanvasPlaceholder } from "./BenchCanvasPlaceholder";
 import { ComponentTray } from "./ComponentTray";
+import { MutationLedger } from "./MutationLedger";
 import { WhyEvidenceDrawer } from "./WhyEvidenceDrawer";
 import {
   SHOT_PRESETS,
@@ -117,6 +119,23 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [drawerOpen]);
 
+  // ⌘/Ctrl+Z reverses the newest accepted mutation, except inside text fields
+  // where the browser's own undo must keep working.
+  const { undo, canUndo } = builder;
+  useEffect(() => {
+    if (!canUndo) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== "z") return;
+      // Text fields keep their own editing undo; never intercept it.
+      if (isEditableUndoTarget(event.target)) return;
+      event.preventDefault();
+      undo();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canUndo, undo]);
+
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       {/* Studio Sub-bar: Canonical Build Context + Controls */}
@@ -175,6 +194,16 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
         />
       ) : null}
 
+      <MutationLedger
+        lastMutation={builder.lastMutation}
+        canUndo={builder.canUndo}
+        undoLabel={builder.undoLabel}
+        undoDepth={builder.undoDepth}
+        historyLimit={builder.historyLimit}
+        engineReady={Boolean(readyEngine)}
+        onUndo={builder.undo}
+      />
+
       {/* Tri-Surface Persistent Bench Layout */}
       <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-3 p-2.5 sm:p-3.5">
@@ -219,6 +248,7 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
             onPreviewCandidate={handlePreviewCandidate}
             onInstallPart={builder.installPart}
             onRemovePart={builder.removePart}
+            mutationsEnabled={Boolean(readyEngine)}
             onJumpToSection={handleJumpToSection}
           />
         </div>

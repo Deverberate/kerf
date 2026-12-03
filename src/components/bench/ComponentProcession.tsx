@@ -31,6 +31,8 @@ export interface ComponentProcessionProps {
   focusedCandidateId: string | null;
   previewCandidateId: string | null;
   installedPartId: string | null;
+  /** False while the engine is unavailable; install/replace/remove stay inert. */
+  mutationsEnabled?: boolean;
   onClearSearch: () => void;
   onFocusCandidate: (partId: string) => void;
   onPreviewCandidate: (partId: string) => void;
@@ -54,6 +56,7 @@ export function ComponentProcession({
   focusedCandidateId,
   previewCandidateId,
   installedPartId,
+  mutationsEnabled = true,
   onClearSearch,
   onFocusCandidate,
   onPreviewCandidate,
@@ -319,6 +322,8 @@ export function ComponentProcession({
                 isPreviewing={isPreviewing}
                 slotEmpty={!installedPartId}
                 canReplace={hasOccupiedOtherPart}
+                slotLabel={categoryLabel}
+                mutationsEnabled={mutationsEnabled}
                 poseStyle={{
                   transform: transformForPose(pose, reducedMotion),
                   opacity: reducedMotion ? (isFocal ? 1 : 0.8) : pose.opacity,

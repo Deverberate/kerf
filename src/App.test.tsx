@@ -36,6 +36,7 @@ function drawings() {
   return screen.queryAllByRole("img", { name: /against a .* limit, a difference of/i });
 }
 
+
 function fixedWidthsWiderThan(root: ParentNode, limit: number): string[] {
   const offenders: string[] = [];
   const elements = Array.from(root.querySelectorAll<HTMLElement>("*"));
@@ -115,7 +116,11 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
     const removeCooler = await screen.findByRole("button", {
       name: /Remove Noctua NH-L9x65/i,
     });
+    // M4.4c: removal is confirmed by a second activation that names the component.
     fireEvent.click(removeCooler);
+    fireEvent.click(
+      screen.getByRole("button", { name: /Confirm removing Noctua NH-L9x65/i }),
+    );
     await screen.findByRole("button", { name: /Install Noctua NH-L9x65/i });
   });
 

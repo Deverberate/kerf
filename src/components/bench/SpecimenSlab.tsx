@@ -6,6 +6,7 @@ import { cx } from "@/lib/cx";
 import { formatInr } from "@/lib/format";
 
 import { BENCH_VERDICT_BADGE, formatPartKeySpecs, verdictTone } from "./benchSpecimens";
+import { ConfirmRemoveButton } from "./ConfirmRemoveButton";
 import { ProcessionArt } from "./ProcessionArt";
 
 export interface SpecimenSlabProps {
@@ -18,6 +19,10 @@ export interface SpecimenSlabProps {
   isPreviewing: boolean;
   slotEmpty: boolean;
   canReplace: boolean;
+  /** Truthful bay name used by the removal confirmation copy. */
+  slotLabel: string;
+  /** False while the engine is unavailable: no mutation can be requested. */
+  mutationsEnabled: boolean;
   slideRef: RefCallback<HTMLElement>;
   onFocusWithinSlide: () => void;
   onCenterNeighbor: () => void;
@@ -53,6 +58,8 @@ export function SpecimenSlab({
   isPreviewing,
   slotEmpty,
   canReplace,
+  slotLabel,
+  mutationsEnabled,
   slideRef,
   onFocusWithinSlide,
   onCenterNeighbor,
@@ -210,17 +217,13 @@ export function SpecimenSlab({
                 </button>
 
                 {isInstalled ? (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onRemove();
-                    }}
-                    aria-label={`Remove ${part.brand} ${part.model}`}
+                  <ConfirmRemoveButton
+                    partName={`${part.brand} ${part.model}`}
+                    slotLabel={slotLabel}
+                    disabled={!mutationsEnabled}
+                    onConfirm={onRemove}
                     className="min-h-[44px] rounded-[2px] border border-line-strong bg-surface-elevated px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-dim hover:border-fail-border hover:text-fail focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:min-h-[32px]"
-                  >
-                    Remove
-                  </button>
+                  />
                 ) : (
                   <button
                     type="button"
@@ -228,8 +231,12 @@ export function SpecimenSlab({
                       event.stopPropagation();
                       onInstall();
                     }}
+                    disabled={!mutationsEnabled}
                     aria-label={`${canReplace ? "Replace with" : "Install"} ${part.brand} ${part.model}`}
-                    className="min-h-[44px] rounded-[2px] border border-accent-border bg-accent-surface px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-accent hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:min-h-[32px]"
+                    title={
+                      mutationsEnabled ? undefined : "Waiting for the Rust/WASM engine"
+                    }
+                    className="min-h-[44px] rounded-[2px] border border-accent-border bg-accent-surface px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-accent hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-45 xl:min-h-[32px]"
                   >
                     {slotEmpty ? "Install" : "Replace"}
                   </button>

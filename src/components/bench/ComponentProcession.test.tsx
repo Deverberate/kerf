@@ -199,4 +199,101 @@ describe("M4.3 ComponentProcession interaction & state boundaries", () => {
     fireEvent.click(screen.getByRole("button", { name: /Reset search filter/i }));
     expect(onClearSearch).toHaveBeenCalledTimes(1);
   });
+
+  it("requires a second, named confirmation before removing an installed component", async () => {
+    const entries = await buildGpuEntries();
+    const onRemovePart = vi.fn();
+    const onInstallPart = vi.fn();
+
+    render(
+      <ComponentProcession
+        activeCategory="gpu"
+        categoryLabel="GPU"
+        candidates={entries}
+        searchQuery=""
+        focusedCandidateId={entries[0]!.part.id}
+        previewCandidateId={null}
+        installedPartId="gpu-msi-rtx-4090-suprim-x"
+        onClearSearch={vi.fn()}
+        onFocusCandidate={vi.fn()}
+        onPreviewCandidate={vi.fn()}
+        onInstallPart={onInstallPart}
+        onRemovePart={onRemovePart}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Remove MSI.*4090.*GPU bay/i }));
+    // First activation only asks for confirmation: nothing is removed yet.
+    expect(onRemovePart).not.toHaveBeenCalled();
+    expect(screen.getByRole("status").textContent).toMatch(/Press again to remove/i);
+
+    const confirm = screen.getByRole("button", { name: /Confirm removing MSI.*4090.*GPU bay/i });
+    fireEvent.click(confirm);
+
+    expect(onRemovePart).toHaveBeenCalledTimes(1);
+    expect(onRemovePart).toHaveBeenCalledWith("gpu");
+    expect(onInstallPart).not.toHaveBeenCalled();
+  });
+
+  it("cancels a pending removal on Escape without mutating the build", async () => {
+    const entries = await buildGpuEntries();
+    const onRemovePart = vi.fn();
+
+    render(
+      <ComponentProcession
+        activeCategory="gpu"
+        categoryLabel="GPU"
+        candidates={entries}
+        searchQuery=""
+        focusedCandidateId={entries[0]!.part.id}
+        previewCandidateId={null}
+        installedPartId="gpu-msi-rtx-4090-suprim-x"
+        onClearSearch={vi.fn()}
+        onFocusCandidate={vi.fn()}
+        onPreviewCandidate={vi.fn()}
+        onInstallPart={vi.fn()}
+        onRemovePart={onRemovePart}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Remove MSI.*4090.*GPU bay/i }));
+    fireEvent.keyDown(screen.getByRole("button", { name: /Confirm removing .*/i }), {
+      key: "Escape",
+    });
+
+    expect(onRemovePart).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Remove MSI.*4090.*GPU bay/i })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Confirm removing .*/i })).toBeNull();
+  });
+
+  it("disables install and remove while the engine is unavailable", async () => {
+    const entries = await buildGpuEntries();
+
+    render(
+      <ComponentProcession
+        activeCategory="gpu"
+        categoryLabel="GPU"
+        candidates={entries}
+        searchQuery=""
+        focusedCandidateId={entries[0]!.part.id}
+        previewCandidateId={null}
+        installedPartId="gpu-msi-rtx-4090-suprim-x"
+        mutationsEnabled={false}
+        onClearSearch={vi.fn()}
+        onFocusCandidate={vi.fn()}
+        onPreviewCandidate={vi.fn()}
+        onInstallPart={vi.fn()}
+        onRemovePart={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen
+        .getByRole("button", { name: /Replace with MSI.*4070 Ti SUPER/i })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      screen.getByRole("button", { name: /Remove MSI.*4090.*GPU bay/i }).hasAttribute("disabled"),
+    ).toBe(true);
+  });
 });
