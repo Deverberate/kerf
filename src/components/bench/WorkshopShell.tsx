@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Compass, PanelRightOpen, RotateCcw } from "lucide-react";
+import { PanelRightOpen, RotateCcw } from "lucide-react";
 
 import type { EngineFailure } from "@/core/engine";
 import type { Category } from "@/core/generated/Category";
@@ -10,6 +10,7 @@ import { isEditableUndoTarget } from "@/lib/undoTarget";
 
 import { BenchCanvasPlaceholder } from "./BenchCanvasPlaceholder";
 import { ComponentTray } from "./ComponentTray";
+import { FirstRunBrief } from "./FirstRunBrief";
 import { FixPreviewBanner } from "./FixPreview";
 import { MutationLedger } from "./MutationLedger";
 import { WhyEvidenceDrawer } from "./WhyEvidenceDrawer";
@@ -20,6 +21,7 @@ import {
   type CameraShotId,
   type WhySectionId,
 } from "./benchSpecimens";
+import type { OrthographicViewId } from "./orthographicProof";
 
 interface WorkshopShellProps {
   engineState: EngineState;
@@ -38,11 +40,13 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
   const builder = useWorkshopBuilder(readyEngine);
 
   const [activeShot, setActiveShot] = useState<CameraShotId>("overview");
-  const [fitOverlayVisible, setFitOverlayVisible] = useState(true);
-  const [blueprint2DMode, setBlueprint2DMode] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [whySection, setWhySection] = useState<WhySectionId>("spatial");
   const [activeAnchor, setActiveAnchor] = useState<AnchorId | null>("case.gpu_bay.horizontal");
+  // M4.4e: one shared proof selection, owned here so the projection and WHY
+  // always name the same rule of the same canonical build.
+  const [proofView, setProofView] = useState<OrthographicViewId>("front");
+  const [selectedRuleId, setSelectedRuleId] = useState<string | null>(null);
 
   const activeCase = builder.build.case
     ? (builder.partsById.get(builder.build.case) ?? null)
@@ -100,14 +104,35 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
     setDrawerOpen(true);
   }, []);
 
+  /**
+   * Selecting a rule anywhere (projection annotation or WHY row) sets the same
+   * state; the engine evaluation itself is never touched.
+   */
+  const handleSelectRule = useCallback((ruleId: string) => {
+    setSelectedRuleId(ruleId);
+    const slot = SLOT_METADATA.find((entry) => entry.ruleIds.includes(ruleId));
+    setWhySection(slot?.targetWhySection ?? "spatial");
+    setDrawerOpen(true);
+  }, []);
+
   const handleResetBench = useCallback(() => {
     builder.resetBuild();
     setActiveShot("overview");
-    setFitOverlayVisible(true);
-    setBlueprint2DMode(false);
     setActiveAnchor("case.gpu_bay.horizontal");
     setWhySection("spatial");
+    setProofView("front");
+    setSelectedRuleId(null);
   }, [builder]);
+
+  // A canonical change that removes the selected rule drops the selection rather
+  // than leaving an annotation that no longer points at anything.
+  useEffect(() => {
+    if (!selectedRuleId) return;
+    const rules = builder.buildEvaluation?.rules ?? [];
+    if (!rules.some((rule) => rule.rule_id === selectedRuleId)) {
+      setSelectedRuleId(null);
+    }
+  }, [builder.buildEvaluation, selectedRuleId]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -153,21 +178,6 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setBlueprint2DMode((prev) => !prev)}
-            aria-pressed={blueprint2DMode}
-            className={cx(
-              "inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border px-2.5 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors xl:min-h-[34px]",
-              blueprint2DMode
-                ? "border-accent-border bg-accent-surface text-accent"
-                : "border-line bg-surface-recessed text-ink-dim hover:border-line-strong hover:text-ink",
-            )}
-          >
-            <Compass className="size-3.5" aria-hidden="true" />
-            <span>2D Blueprint</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setDrawerOpen((prev) => !prev)}
             aria-expanded={drawerOpen}
             className={cx(
@@ -205,6 +215,20 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
         onUndo={builder.undo}
       />
 
+      {/* M4.4e: beginner-readable answer first; the technical proof stays below. */}
+      <FirstRunBrief
+        evaluation={builder.buildEvaluation}
+        engineReady={Boolean(readyEngine)}
+        onInspect={(ruleId) => {
+          if (ruleId) {
+            handleSelectRule(ruleId);
+          } else {
+            setWhySection("verdict");
+            setDrawerOpen(true);
+          }
+        }}
+      />
+
       {/* M4.4d: one persistent bench-level fix preview, shared with the WHY drawer. */}
       <FixPreviewBanner
         pendingFix={builder.pendingFix}
@@ -228,7 +252,6 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
             partsById={builder.partsById}
             activeShot={activeShot}
             onSelectShot={handleSelectShot}
-            activeCategory={builder.activeCategory}
             onPanelModeChange={(mode) => {
               builder.setPanelMode(mode);
             }}
@@ -241,11 +264,12 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
             onBiosPcieLinkSpeedChange={(speed) => {
               builder.setBiosPcieLinkSpeed(speed);
             }}
-            fitOverlayVisible={fitOverlayVisible}
-            onToggleFitOverlay={() => setFitOverlayVisible((prev) => !prev)}
-            blueprint2DMode={blueprint2DMode}
             onResetBench={handleResetBench}
             onInspectAnchor={handleInspectAnchor}
+            proofView={proofView}
+            onSelectProofView={setProofView}
+            selectedRuleId={selectedRuleId}
+            onSelectRule={handleSelectRule}
           />
 
           <ComponentTray
@@ -291,6 +315,8 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
           onPreviewFix={builder.previewFix}
           onConfirmFix={builder.confirmFix}
           onCancelFix={builder.cancelFix}
+          selectedRuleId={selectedRuleId}
+          onSelectRule={handleSelectRule}
         />
       </div>
     </div>

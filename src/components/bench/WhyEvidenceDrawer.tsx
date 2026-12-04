@@ -1,4 +1,4 @@
-import { ExternalLink, ShieldAlert, Wrench, X } from "lucide-react";
+import { Crosshair, ExternalLink, ShieldAlert, Wrench, X } from "lucide-react";
 
 import type { BuildEvaluation } from "@/core/generated/BuildEvaluation";
 import type { BuildState } from "@/core/generated/BuildState";
@@ -50,6 +50,9 @@ interface WhyEvidenceDrawerProps {
   onPreviewFix: (fix: Fix) => void;
   onConfirmFix: () => void;
   onCancelFix: () => void;
+  /** M4.4e: the rule currently selected in the orthographic proof, if any. */
+  selectedRuleId?: string | null;
+  onSelectRule?: (ruleId: string) => void;
 }
 
 const SECTION_TABS: readonly { id: WhySectionId; label: string }[] = [
@@ -108,6 +111,8 @@ export function WhyEvidenceDrawer({
   onPreviewFix,
   onConfirmFix,
   onCancelFix,
+  selectedRuleId = null,
+  onSelectRule,
 }: WhyEvidenceDrawerProps) {
   const casePart = build.case ? (partsById.get(build.case) ?? null) : null;
   const envelope = readCaseEnvelopeContext(
@@ -311,7 +316,14 @@ export function WhyEvidenceDrawer({
                   No spatial rule triggered for the current slot combination.
                 </p>
               ) : (
-                spatialRules.map((rule) => <RuleReceiptCard key={rule.rule_id} rule={rule} />)
+                spatialRules.map((rule) => (
+                  <RuleReceiptCard
+                    key={rule.rule_id}
+                    rule={rule}
+                    selected={selectedRuleId === rule.rule_id}
+                    onSelect={onSelectRule}
+                  />
+                ))
               )}
             </div>
           </section>
@@ -336,7 +348,12 @@ export function WhyEvidenceDrawer({
 
             <div className="mt-3 space-y-2">
               {logicalElecRules.map((rule) => (
-                <RuleReceiptCard key={rule.rule_id} rule={rule} />
+                <RuleReceiptCard
+                  key={rule.rule_id}
+                  rule={rule}
+                  selected={selectedRuleId === rule.rule_id}
+                  onSelect={onSelectRule}
+                />
               ))}
             </div>
 
@@ -538,23 +555,54 @@ export function WhyEvidenceDrawer({
   );
 }
 
-export function RuleReceiptCard({ rule }: { rule: RuleEvaluation }) {
+export function RuleReceiptCard({
+  rule,
+  selected = false,
+  onSelect,
+}: {
+  rule: RuleEvaluation;
+  /** True while the orthographic proof is highlighting this rule. */
+  selected?: boolean;
+  onSelect?: (ruleId: string) => void;
+}) {
   const tone = verdictTone(rule.outcome);
   const evidence = rule.evidence;
 
   return (
     <div
+      data-why-rule={rule.rule_id}
       className={cx(
         "rounded-[2px] border border-line bg-surface-recessed p-3",
         rule.outcome === "INCOMPATIBLE" && "border-fail-border/70 bg-fail-surface/40",
         rule.outcome === "INSUFFICIENT_DATA" && "border-unknown-border/70 bg-unknown-surface/40",
+        selected && "border-accent-border bg-accent-surface/40",
       )}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-medium text-ink">{ruleTitle(rule.rule_id)}</span>
-        <Chip tone={tone} showIcon>
-          {rule.outcome.replace(/_/g, " ")}
-        </Chip>
+        <div className="flex items-center gap-1.5">
+          {onSelect ? (
+            <button
+              type="button"
+              onClick={() => onSelect(rule.rule_id)}
+              aria-pressed={selected}
+              aria-label={`Show ${ruleTitle(rule.rule_id)} in the projection`}
+              title="Select this rule in the orthographic proof"
+              className={cx(
+                "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] border transition-colors sm:min-h-[26px] sm:min-w-[26px]",
+                "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                selected
+                  ? "border-accent-border bg-accent-surface text-accent"
+                  : "border-line bg-surface-panel text-ink-faint hover:border-accent-border hover:text-ink",
+              )}
+            >
+              <Crosshair className="size-3" aria-hidden="true" />
+            </button>
+          ) : null}
+          <Chip tone={tone} showIcon>
+            {rule.outcome.replace(/_/g, " ")}
+          </Chip>
+        </div>
       </div>
 
       {evidence ? (

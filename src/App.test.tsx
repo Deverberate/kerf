@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import App from "@/App";
@@ -196,6 +196,62 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
     await screen.findByText(/^Does not fit · \d+ rules$/i);
     expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
     expect(screen.getByText(/0\/20 reversible/i)).toBeTruthy();
+  });
+});
+
+describe("M4.4e physical proof experience", () => {
+  it("answers the cold load in plain language and synchronises proof with WHY", async () => {
+    render(<App />);
+    await screen.findByText(/^Does not fit · \d+ rules$/i);
+
+    // 1. Purpose, 2. engine verdict, 3. real measurement and limit, 4. plain why, 5. action.
+    const brief = screen.getByRole("region", { name: "First run brief" });
+    expect(brief.textContent).toContain("Build a PC. Test whether the parts fit. See the evidence.");
+    expect(brief.textContent).toContain("INCOMPATIBLE");
+    expect(brief.textContent).toContain("336.0 mm");
+    expect(brief.textContent).toContain("330.0 mm limit");
+    expect(brief.textContent).toContain(
+      "The graphics card is 6.0 mm longer than the documented case limit.",
+    );
+    expect(within(brief).getByRole("button", { name: /Inspect the evidence/i })).toBeTruthy();
+
+    // The proof surface is present for the same canonical build. jsdom has no CSS
+    // layout, so the exact hero/companion composition is asserted in the component
+    // suite (`proofExperience.test.tsx`) where the layout is explicit.
+    expect(screen.getByRole("region", { name: "Orthographic physical proof" })).toBeTruthy();
+    expect(screen.getAllByRole("figure").length).toBeGreaterThan(0);
+
+    // Selecting an annotation highlights the same rule in WHY and mutates nothing.
+    fireEvent.click(screen.getByRole("button", { name: /^Side/ }));
+    const lengthAnnotation = document.querySelector<HTMLButtonElement>(
+      '[data-proof-annotation="gpu_length"]',
+    );
+    expect(lengthAnnotation).toBeTruthy();
+    fireEvent.click(lengthAnnotation!);
+
+    const whyRule = document.querySelector('[data-why-rule="gpu_length"]')!;
+    expect(whyRule.querySelector('[aria-pressed="true"]')).toBeTruthy();
+    expect(screen.getByText(/Selected: gpu_length/)).toBeTruthy();
+    expect(screen.getByText(/^Does not fit · \d+ rules$/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
+    expect(screen.getByText(/0\/20 reversible/i)).toBeTruthy();
+  });
+
+  it("clears a selection whose rule the next canonical build no longer has", async () => {
+    render(<App />);
+    await screen.findByText(/^Does not fit · \d+ rules$/i);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Side/ }));
+    fireEvent.click(document.querySelector<HTMLButtonElement>('[data-proof-annotation="gpu_length"]')!);
+    expect(screen.getByText(/Selected: gpu_length/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm removing .*4090 SUPRIM X/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Selected: gpu_length/)).toBeNull();
+    });
+    expect(document.querySelector('[data-why-rule="gpu_length"]')).toBeNull();
   });
 });
 
