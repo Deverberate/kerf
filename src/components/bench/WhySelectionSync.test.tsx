@@ -76,7 +76,7 @@ describe("M5.4c bidirectional WHY ↔ 3D Proof selection connection", () => {
       />,
     );
 
-    await screen.findByText(/^Does not fit · \d+ rules$/i);
+    await screen.findByText(/^Fits · \d+ rules$/i);
 
     // Switch into 3D Studio mode and verify lazy canvas stub mounts with no selection yet.
     fireEvent.click(screen.getByRole("button", { name: /3D Studio/i }));
@@ -175,21 +175,13 @@ describe("M5.4c bidirectional WHY ↔ 3D Proof selection connection", () => {
       within(aside).getByRole("button", { name: /^Logical \/ Elec$/i }).getAttribute("aria-pressed"),
     ).toBe("true");
 
-    // Pure selection interactions must NEVER invoke compatibility re-evaluation.
-    expect(evalSpy).toHaveBeenCalledTimes(evalsAfterBoot);
-
-    // Selecting `cooler_height` works once a cooler is installed into the Cooler bay.
-    fireEvent.click(screen.getByRole("button", { name: /05 Cooler/i }));
-    const installCoolerBtn = await screen.findByRole("button", {
-      name: /Install .*NH-L9x65/i,
-    });
-    fireEvent.click(installCoolerBtn);
-    await waitFor(() => {
-      expect(document.querySelector('[data-why-rule="cooler_height"]')).toBeTruthy();
-    });
+    // Selecting `cooler_height` works directly on the compatible starter build (NH-L9x65 pre-installed).
     fireEvent.click(screen.getByRole("button", { name: "3D Gauge Cooler Height" }));
     expect(canvasStub.getAttribute("data-selected-rule")).toBe("cooler_height");
     expect(within(whyCard("cooler_height")).getByRole("button").getAttribute("aria-pressed")).toBe("true");
+
+    // Pure selection interactions must NEVER invoke compatibility re-evaluation.
+    expect(evalSpy).toHaveBeenCalledTimes(evalsAfterBoot);
   });
 
   it("preserves selection across 2D/3D switching, drawer close/reopen, and valid GPU swaps; clears when removed", async () => {
@@ -200,7 +192,7 @@ describe("M5.4c bidirectional WHY ↔ 3D Proof selection connection", () => {
       />,
     );
 
-    await screen.findByText(/^Does not fit · \d+ rules$/i);
+    await screen.findByText(/^Fits · \d+ rules$/i);
 
     // Select `gpu_length` in 3D, switch to 2D, and back to 3D: selection must survive.
     fireEvent.click(screen.getByRole("button", { name: /3D Studio/i }));
@@ -229,20 +221,20 @@ describe("M5.4c bidirectional WHY ↔ 3D Proof selection connection", () => {
     expect(screen.getByRole("button", { name: /WHY Drawer/i }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText(/Selected: gpu_thickness/)).toBeTruthy();
 
-    // Swapping GPU keeps `gpu_thickness` valid & selected when the new GPU still evaluates it.
+    // Swapping GPU from 4070 Ti SUPER to 4090 SUPRIM X keeps `gpu_thickness` valid & selected cleanly.
     const replaceBtn = await screen.findByRole("button", {
-      name: /Replace with .*4070 Ti SUPER/i,
+      name: /Replace with .*4090 SUPRIM X/i,
     });
     fireEvent.click(replaceBtn);
-    await screen.findByText(/^Fits · \d+ rules$/i);
+    await screen.findByText(/^Does not fit · \d+ rules$/i);
     expect(screen.getByText(/Selected: gpu_thickness/)).toBeTruthy();
     expect(screen.getByTestId("stub-3d-canvas").getAttribute("data-selected-rule")).toBe(
       "gpu_thickness",
     );
 
     // Removing the GPU drops `gpu_thickness`, so stale selection clears automatically.
-    fireEvent.click(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Confirm removing .*4070 Ti SUPER/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm removing .*4090 SUPRIM X/i }));
 
     await waitFor(() => {
       expect(screen.queryByText(/Selected: gpu_thickness/)).toBeNull();

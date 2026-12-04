@@ -63,10 +63,12 @@ describe("M4.4c placement into an empty slot", () => {
   it("installs only on explicit action, then reports the engine's own verdict and history", async () => {
     const { result, engine } = await renderBuilder();
 
+    // Clear cooler slot explicitly to verify empty-slot installation on the new baseline.
+    act(() => {
+      result.current.removePart("cooler");
+    });
     expect(result.current.build.cooler).toBeNull();
-    expect(result.current.canUndo).toBe(false);
-    expect(result.current.undoLabel).toBeNull();
-    expect(result.current.lastMutation).toBeNull();
+    const depthAfterClear = result.current.undoDepth;
 
     let installed = false;
     act(() => {
@@ -75,16 +77,14 @@ describe("M4.4c placement into an empty slot", () => {
 
     expect(installed).toBe(true);
     expect(result.current.build.cooler).toBe(L9X65);
-    // The installed 4090 still leads the envelope; the cooler rule itself passes,
-    // and the verdict shown is exactly the engine's evaluation of the new build.
-    expect(result.current.buildEvaluation?.primary_rule_id).toBe("gpu_length");
+    expect(result.current.buildEvaluation?.verdict).toBe("COMPATIBLE");
     expect(
       result.current.buildEvaluation?.rules.find((rule) => rule.rule_id === "cooler_height")
         ?.outcome,
     ).toBe("COMPATIBLE");
     expect(result.current.buildEvaluation).toEqual(engine.evaluate(result.current.build));
     expect(result.current.canUndo).toBe(true);
-    expect(result.current.undoDepth).toBe(1);
+    expect(result.current.undoDepth).toBe(depthAfterClear + 1);
     expect(result.current.lastMutation).toMatchObject({
       kind: "install",
       slot: "cooler",
@@ -102,13 +102,13 @@ describe("M4.4c preview is never a mutation", () => {
       result.current.setActiveCategory("gpu");
     });
     act(() => {
-      result.current.previewCandidate(VENTUS);
+      result.current.previewCandidate(SUPRIM);
     });
 
     await waitFor(() => expect(result.current.previewEvaluation).not.toBeNull());
-    expect(result.current.build.gpu).toBe(SUPRIM);
+    expect(result.current.build.gpu).toBe(VENTUS);
     expect(result.current.isPreviewingUninstalled).toBe(true);
-    expect(result.current.inspectedEvaluation?.verdict).toBe("COMPATIBLE");
+    expect(result.current.inspectedEvaluation?.verdict).toBe("INCOMPATIBLE");
     expect(result.current.undoDepth).toBe(0);
     expect(result.current.canUndo).toBe(false);
     expect(result.current.lastMutation).toBeNull();
@@ -119,8 +119,8 @@ describe("M4.4c preview is never a mutation", () => {
 
     expect(result.current.previewEvaluation).toBeNull();
     expect(result.current.isPreviewingUninstalled).toBe(false);
-    expect(result.current.build.gpu).toBe(SUPRIM);
-    expect(result.current.buildEvaluation?.verdict).toBe("INCOMPATIBLE");
+    expect(result.current.build.gpu).toBe(VENTUS);
+    expect(result.current.buildEvaluation?.verdict).toBe("COMPATIBLE");
     expect(result.current.undoDepth).toBe(0);
     expect(result.current.lastMutation).toBeNull();
   });
@@ -131,28 +131,28 @@ describe("M4.4c swapping", () => {
     const { result } = await renderBuilder();
 
     act(() => {
-      result.current.previewCandidate(VENTUS);
+      result.current.previewCandidate(SUPRIM);
     });
     await waitFor(() => expect(result.current.previewEvaluation).not.toBeNull());
-    expect(result.current.build.gpu).toBe(SUPRIM);
+    expect(result.current.build.gpu).toBe(VENTUS);
 
     const before = snapshot(result);
 
     let replaced = false;
     act(() => {
-      replaced = result.current.installPart("gpu", VENTUS);
+      replaced = result.current.installPart("gpu", SUPRIM);
     });
 
     expect(replaced).toBe(true);
-    expect(result.current.build.gpu).toBe(VENTUS);
+    expect(result.current.build.gpu).toBe(SUPRIM);
     expect(result.current.isPreviewingUninstalled).toBe(false);
-    expect(result.current.buildEvaluation?.verdict).toBe("COMPATIBLE");
+    expect(result.current.buildEvaluation?.verdict).toBe("INCOMPATIBLE");
     expect(result.current.lastMutation).toMatchObject({
       kind: "replace",
       slot: "gpu",
       status: "applied",
     });
-    expect(result.current.undoLabel).toMatch(/^Undo Replace .*4090.* with .*4070 Ti SUPER/);
+    expect(result.current.undoLabel).toMatch(/^Undo Replace .*4070 Ti SUPER.* with .*4090/);
 
     // Slot identity: only the GPU changed; no other bay, config or duplicate.
     const after = result.current.build;
@@ -174,56 +174,55 @@ describe("M4.4c transactional failure", () => {
   it("leaves build, verdict and history untouched when an installation is rejected", async () => {
     const guard = guardedEngine(await loadEngine());
     const { result, engine } = await renderBuilder(guard.engine);
+    act(() => {
+      result.current.removePart("cooler");
+    });
     const before = snapshot(result);
     const evaluationBefore = result.current.buildEvaluation;
+    const depthBefore = result.current.undoDepth;
 
     guard.fail();
     let installed = true;
     act(() => {
-      installed = result.current.installPart("cooler", L9X65);
+      installed = result.current.installPart("cooler", "cooler-noctua-nh-u12s");
     });
 
     expect(installed).toBe(false);
     expect(result.current.build).toEqual(before);
     expect(result.current.buildEvaluation).toBe(evaluationBefore);
-    expect(result.current.undoDepth).toBe(0);
-    expect(result.current.canUndo).toBe(false);
+    expect(result.current.undoDepth).toBe(depthBefore);
     expect(result.current.mutationError?.kind).toBe("evaluate");
     expect(result.current.lastMutation).toMatchObject({ kind: "install", status: "rejected" });
 
     guard.recover();
     expect(result.current.buildEvaluation).toEqual(engine.evaluate(before));
     // A rejected attempt is not silently retried into history.
-    expect(result.current.undoDepth).toBe(0);
+    expect(result.current.undoDepth).toBe(depthBefore);
   });
 
   it("keeps the original component installed when a replacement is rejected", async () => {
     const guard = guardedEngine(await loadEngine());
     const { result } = await renderBuilder(guard.engine);
 
-    // A cooler is installed first so the rejected swap targets a BuildState the
-    // engine has not evaluated yet: the canonical evaluation cache can never
-    // stand in for the failing engine call.
+    // Swap GPU first so the rejected replacement targets an uncached BuildState.
     act(() => {
-      result.current.installPart("gpu", VENTUS);
+      result.current.installPart("gpu", SUPRIM);
     });
     act(() => {
-      result.current.installPart("cooler", L9X65);
+      result.current.installPart("cooler", "cooler-noctua-nh-u12s");
     });
-    expect(result.current.build.gpu).toBe(VENTUS);
-    expect(result.current.build.cooler).toBe(L9X65);
+    expect(result.current.build.gpu).toBe(SUPRIM);
     const depth = result.current.undoDepth;
 
     guard.fail();
     let replaced = true;
     act(() => {
-      replaced = result.current.installPart("gpu", SUPRIM);
+      replaced = result.current.installPart("gpu", VENTUS);
     });
 
     expect(replaced).toBe(false);
-    expect(result.current.build.gpu).toBe(VENTUS);
-    expect(result.current.build.cooler).toBe(L9X65);
-    expect(result.current.buildEvaluation?.verdict).toBe("COMPATIBLE");
+    expect(result.current.build.gpu).toBe(SUPRIM);
+    expect(result.current.buildEvaluation?.verdict).toBe("INCOMPATIBLE");
     expect(result.current.undoDepth).toBe(depth);
   });
 
@@ -238,8 +237,8 @@ describe("M4.4c transactional failure", () => {
 
     expect(installed).toBe(false);
     expect(result.current.build).toEqual(before);
-    expect(result.current.build.cooler).toBeNull();
-    expect(result.current.build.gpu).toBe(SUPRIM);
+    expect(result.current.build.cooler).toBe(L9X65);
+    expect(result.current.build.gpu).toBe(VENTUS);
     expect(result.current.undoDepth).toBe(0);
     expect(result.current.mutationError?.detail).toMatch(/does not match slot/);
     expect(result.current.lastMutation).toMatchObject({ status: "rejected" });
@@ -319,6 +318,9 @@ describe("M4.4c removal", () => {
 describe("M4.4c undo", () => {
   it("reverses an installation, re-running the engine before updating", async () => {
     const { result, engine } = await renderBuilder();
+    act(() => {
+      result.current.removePart("cooler");
+    });
     const baseline = snapshot(result);
     const evalSpy = vi.spyOn(engine, "evaluate");
 
@@ -336,9 +338,8 @@ describe("M4.4c undo", () => {
     expect(evalSpy).toHaveBeenCalledWith(baseline);
     expect(result.current.build).toEqual(baseline);
     expect(result.current.buildEvaluation).toEqual(engine.evaluate(baseline));
-    expect(result.current.buildEvaluation?.verdict).toBe("INCOMPATIBLE");
-    expect(result.current.undoDepth).toBe(0);
-    expect(result.current.canUndo).toBe(false);
+    expect(result.current.buildEvaluation?.verdict).toBe("COMPATIBLE");
+    expect(result.current.undoDepth).toBe(1);
     expect(result.current.lastMutation).toMatchObject({ kind: "install", status: "restored" });
     evalSpy.mockRestore();
   });
@@ -347,17 +348,17 @@ describe("M4.4c undo", () => {
     const { result, engine } = await renderBuilder();
 
     act(() => {
-      result.current.installPart("gpu", VENTUS);
+      result.current.installPart("gpu", SUPRIM);
     });
-    expect(result.current.build.gpu).toBe(VENTUS);
+    expect(result.current.build.gpu).toBe(SUPRIM);
 
     act(() => {
       result.current.undo();
     });
 
-    expect(result.current.build.gpu).toBe(SUPRIM);
+    expect(result.current.build.gpu).toBe(VENTUS);
     expect(result.current.build.psu).toBe("psu-corsair-sf750");
-    expect(result.current.buildEvaluation?.verdict).toBe("INCOMPATIBLE");
+    expect(result.current.buildEvaluation?.verdict).toBe("COMPATIBLE");
     expect(result.current.buildEvaluation).toEqual(engine.evaluate(result.current.build));
     expect(result.current.undoDepth).toBe(0);
   });
@@ -394,12 +395,12 @@ describe("M4.4c undo", () => {
     const b0 = snapshot(result);
 
     act(() => {
-      result.current.installPart("cooler", L9X65);
+      result.current.removePart("cooler");
     });
     const b1 = snapshot(result);
 
     act(() => {
-      result.current.installPart("gpu", VENTUS);
+      result.current.installPart("gpu", SUPRIM);
     });
     const b2 = snapshot(result);
 
@@ -418,19 +419,19 @@ describe("M4.4c undo", () => {
     });
     expect(result.current.build).toEqual(b2);
     expect(result.current.build.psu).toBe("psu-corsair-sf750");
-    expect(result.current.build.gpu).toBe(VENTUS);
-
-    act(() => {
-      result.current.undo();
-    });
-    expect(result.current.build).toEqual(b1);
     expect(result.current.build.gpu).toBe(SUPRIM);
 
     act(() => {
       result.current.undo();
     });
+    expect(result.current.build).toEqual(b1);
+    expect(result.current.build.gpu).toBe(VENTUS);
+
+    act(() => {
+      result.current.undo();
+    });
     expect(result.current.build).toEqual(b0);
-    expect(result.current.build.cooler).toBeNull();
+    expect(result.current.build.cooler).toBe(L9X65);
     expect(result.current.canUndo).toBe(false);
 
     let extra = true;
@@ -446,7 +447,7 @@ describe("M4.4c undo", () => {
     const { result } = await renderBuilder(guard.engine);
 
     act(() => {
-      result.current.installPart("gpu", VENTUS);
+      result.current.installPart("gpu", SUPRIM);
     });
     const current = snapshot(result);
 
@@ -458,7 +459,7 @@ describe("M4.4c undo", () => {
 
     expect(undone).toBe(false);
     expect(result.current.build).toEqual(current);
-    expect(result.current.build.gpu).toBe(VENTUS);
+    expect(result.current.build.gpu).toBe(SUPRIM);
     expect(result.current.undoDepth).toBe(1);
     expect(result.current.canUndo).toBe(true);
     expect(result.current.mutationError?.message).toMatch(/undo/i);
@@ -469,7 +470,7 @@ describe("M4.4c undo", () => {
       undone = result.current.undo();
     });
     expect(undone).toBe(true);
-    expect(result.current.build.gpu).toBe(SUPRIM);
+    expect(result.current.build.gpu).toBe(VENTUS);
     expect(result.current.undoDepth).toBe(0);
   });
 
@@ -477,21 +478,21 @@ describe("M4.4c undo", () => {
     const { result } = await renderBuilder();
 
     act(() => {
-      result.current.setPanelMode("tempered_glass");
+      result.current.setPanelMode("steel");
     });
-    expect(result.current.build.panel_mode).toBe("tempered_glass");
+    expect(result.current.build.panel_mode).toBe("steel");
     expect(result.current.lastMutation).toMatchObject({ kind: "configure", slot: null });
-    expect(result.current.undoLabel).toBe("Undo Set side panel to tempered glass");
+    expect(result.current.undoLabel).toBe("Undo Set side panel to steel");
 
     act(() => {
       result.current.undo();
     });
-    expect(result.current.build.panel_mode).toBe("steel");
+    expect(result.current.build.panel_mode).toBe("tempered_glass");
     expect(result.current.undoDepth).toBe(0);
 
     for (let index = 0; index < 30; index += 1) {
       act(() => {
-        result.current.setPanelMode(index % 2 === 0 ? "tempered_glass" : "steel");
+        result.current.setPanelMode(index % 2 === 0 ? "steel" : "tempered_glass");
       });
     }
 

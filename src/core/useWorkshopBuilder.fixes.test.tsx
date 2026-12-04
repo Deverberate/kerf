@@ -51,6 +51,17 @@ async function renderBuilder(engine?: RigFitEngine) {
   return { ...rendered, engine: resolved };
 }
 
+/** Stages the rejected SUPRIM X build explicitly so real Rust fixes are emitted. */
+async function renderRejectedBuilder(engine?: RigFitEngine) {
+  const rendered = await renderBuilder(engine);
+  act(() => {
+    rendered.result.current.installPart("gpu", SUPRIM);
+  });
+  expect(rendered.result.current.build.gpu).toBe(SUPRIM);
+  expect(rendered.result.current.buildEvaluation?.verdict).toBe("INCOMPATIBLE");
+  return rendered;
+}
+
 function snapshot(result: { current: WorkshopBuilderController }): BuildState {
   return structuredClone(result.current.build);
 }
@@ -68,10 +79,12 @@ function engineGpuFix(result: { current: WorkshopBuilderController }): Fix {
 
 describe("M4.4d preview never mutates", () => {
   it("stages the engine's proposed build while the installed build, verdict and ledger stay put", async () => {
-    const { result } = await renderBuilder();
+    const { result } = await renderRejectedBuilder();
     const fix = engineGpuFix(result);
     const before = snapshot(result);
     const evaluationBefore = result.current.buildEvaluation;
+    const depthBefore = result.current.undoDepth;
+    const mutationBefore = result.current.lastMutation;
 
     let staged = false;
     act(() => {
@@ -83,9 +96,8 @@ describe("M4.4d preview never mutates", () => {
     expect(result.current.build.gpu).toBe(SUPRIM);
     expect(result.current.buildEvaluation).toEqual(evaluationBefore);
     expect(result.current.buildEvaluation?.verdict).toBe("INCOMPATIBLE");
-    expect(result.current.undoDepth).toBe(0);
-    expect(result.current.canUndo).toBe(false);
-    expect(result.current.lastMutation).toBeNull();
+    expect(result.current.undoDepth).toBe(depthBefore);
+    expect(result.current.lastMutation).toEqual(mutationBefore);
     expect(result.current.pendingFixIsStale).toBe(false);
 
     const pending = result.current.pendingFix;
@@ -103,7 +115,7 @@ describe("M4.4d preview never mutates", () => {
   });
 
   it("keeps the installed verdict and evidence visible while a proposal is staged", async () => {
-    const { result } = await renderBuilder();
+    const { result } = await renderRejectedBuilder();
     const fix = engineGpuFix(result);
     const rulesBefore = result.current.buildEvaluation?.rules;
     const primaryBefore = result.current.buildEvaluation?.primary_rule_id;
@@ -119,9 +131,14 @@ describe("M4.4d preview never mutates", () => {
 
   it("does not preview at all when the engine refuses to evaluate the proposal", async () => {
     const guard = guardedEngine(await loadEngine());
-    const { result } = await renderBuilder(guard.engine);
+    const { result } = await renderRejectedBuilder(guard.engine);
+    // Toggle panel mode so the engine-proposed GPU fix targets a fresh uncached BuildState.
+    act(() => {
+      result.current.setPanelMode("steel");
+    });
     const fix = engineGpuFix(result);
     const before = snapshot(result);
+    const depthBefore = result.current.undoDepth;
 
     guard.fail();
     let staged = true;
@@ -132,13 +149,13 @@ describe("M4.4d preview never mutates", () => {
     expect(staged).toBe(false);
     expect(result.current.pendingFix).toBeNull();
     expect(result.current.build).toEqual(before);
-    expect(result.current.undoDepth).toBe(0);
+    expect(result.current.undoDepth).toBe(depthBefore);
     expect(result.current.fixPreviewFailure?.reason).toBe("engine");
     expect(result.current.mutationError?.kind).toBe("evaluate");
   });
 
   it("refuses a recommendation whose replaced component is no longer installed", async () => {
-    const { result } = await renderBuilder();
+    const { result } = await renderRejectedBuilder();
     const fix = engineGpuFix(result);
 
     act(() => {
@@ -159,8 +176,9 @@ describe("M4.4d preview never mutates", () => {
 
 describe("M4.4d confirmation is explicit and transactional", () => {
   it("commits exactly the previewed build, re-accepted by the engine, as one undo entry", async () => {
-    const { result, engine } = await renderBuilder();
+    const { result, engine } = await renderRejectedBuilder();
     const fix = engineGpuFix(result);
+    const depthBefore = result.current.undoDepth;
 
     act(() => {
       result.current.previewFix(fix);
@@ -181,7 +199,7 @@ describe("M4.4d confirmation is explicit and transactional", () => {
     expect(result.current.buildEvaluation?.verdict).toBe("COMPATIBLE");
     expect(result.current.pendingFix).toBeNull();
     expect(result.current.fixPreviewFailure).toBeNull();
-    expect(result.current.undoDepth).toBe(1);
+    expect(result.current.undoDepth).toBe(depthBefore + 1);
     expect(result.current.lastMutation).toMatchObject({
       kind: "fix",
       slot: "gpu",
@@ -191,10 +209,11 @@ describe("M4.4d confirmation is explicit and transactional", () => {
   });
 
   it("undo restores the exact pre-fix build, verdict and evidence", async () => {
-    const { result } = await renderBuilder();
+    const { result } = await renderRejectedBuilder();
     const fix = engineGpuFix(result);
     const baseline = snapshot(result);
     const baselineEvaluation = result.current.buildEvaluation;
+    const depthBefore = result.current.undoDepth;
 
     act(() => {
       result.current.previewFix(fix);
@@ -202,7 +221,7 @@ describe("M4.4d confirmation is explicit and transactional", () => {
     act(() => {
       result.current.confirmFix();
     });
-    expect(result.current.undoDepth).toBe(1);
+    expect(result.current.undoDepth).toBe(depthBefore + 1);
 
     let undone = false;
     act(() => {
@@ -214,15 +233,17 @@ describe("M4.4d confirmation is explicit and transactional", () => {
     expect(result.current.build.gpu).toBe(SUPRIM);
     expect(result.current.buildEvaluation).toEqual(baselineEvaluation);
     expect(result.current.buildEvaluation?.verdict).toBe("INCOMPATIBLE");
-    expect(result.current.undoDepth).toBe(0);
+    expect(result.current.undoDepth).toBe(depthBefore);
     expect(result.current.lastMutation).toMatchObject({ kind: "fix", status: "restored" });
   });
 
   it("cancelling leaves the build, its verdict, the ledger and history untouched", async () => {
-    const { result } = await renderBuilder();
+    const { result } = await renderRejectedBuilder();
     const fix = engineGpuFix(result);
     const before = snapshot(result);
     const evaluationBefore = result.current.buildEvaluation;
+    const depthBefore = result.current.undoDepth;
+    const mutationBefore = result.current.lastMutation;
 
     act(() => {
       result.current.previewFix(fix);
@@ -237,27 +258,28 @@ describe("M4.4d confirmation is explicit and transactional", () => {
     expect(result.current.build).toEqual(before);
     expect(result.current.buildEvaluation).toEqual(evaluationBefore);
     expect(result.current.buildEvaluation?.verdict).toBe("INCOMPATIBLE");
-    expect(result.current.undoDepth).toBe(0);
-    expect(result.current.lastMutation).toBeNull();
+    expect(result.current.undoDepth).toBe(depthBefore);
+    expect(result.current.lastMutation).toEqual(mutationBefore);
   });
 
   it("refuses a stale confirmation after the build changes, creating no history entry", async () => {
-    const { result } = await renderBuilder();
+    const { result } = await renderRejectedBuilder();
     const fix = engineGpuFix(result);
+    const depthBefore = result.current.undoDepth;
 
     act(() => {
       result.current.previewFix(fix);
     });
 
-    // A different mutation lands while the fix is pending.
+    // A different mutation lands while the fix is pending (remove installed cooler).
     act(() => {
-      result.current.installPart("cooler", L9X65);
+      result.current.removePart("cooler");
     });
     expect(result.current.pendingFixIsStale).toBe(true);
 
     const afterChange = snapshot(result);
     const depth = result.current.undoDepth;
-    expect(depth).toBe(1);
+    expect(depth).toBe(depthBefore + 1);
 
     let applied = true;
     act(() => {
@@ -267,17 +289,19 @@ describe("M4.4d confirmation is explicit and transactional", () => {
     expect(applied).toBe(false);
     expect(result.current.build).toEqual(afterChange);
     expect(result.current.build.gpu).toBe(SUPRIM);
-    expect(result.current.build.cooler).toBe(L9X65);
+    expect(result.current.build.cooler).toBeNull();
     expect(result.current.undoDepth).toBe(depth);
     expect(result.current.pendingFix).not.toBeNull();
     expect(result.current.fixPreviewFailure?.reason).toBe("stale");
-    expect(result.current.lastMutation).toMatchObject({ kind: "install", status: "applied" });
+    expect(result.current.lastMutation).toMatchObject({ kind: "remove", status: "applied" });
   });
 
   it("keeps the build and ledger intact when the engine rejects the confirmation", async () => {
     const guard = guardedEngine(await loadEngine());
-    const { result } = await renderBuilder(guard.engine);
+    const { result } = await renderRejectedBuilder(guard.engine);
     const fix = engineGpuFix(result);
+    const depthBefore = result.current.undoDepth;
+    const mutationBefore = result.current.lastMutation;
 
     act(() => {
       result.current.previewFix(fix);
@@ -293,8 +317,8 @@ describe("M4.4d confirmation is explicit and transactional", () => {
     expect(applied).toBe(false);
     expect(result.current.build).toEqual(before);
     expect(result.current.build.gpu).toBe(SUPRIM);
-    expect(result.current.undoDepth).toBe(0);
-    expect(result.current.lastMutation).toBeNull();
+    expect(result.current.undoDepth).toBe(depthBefore);
+    expect(result.current.lastMutation).toEqual(mutationBefore);
     expect(result.current.pendingFix).not.toBeNull();
     expect(result.current.fixPreviewFailure?.reason).toBe("engine");
     expect(result.current.mutationError?.kind).toBe("evaluate");
@@ -305,34 +329,34 @@ describe("M4.4d confirmation is explicit and transactional", () => {
     });
     expect(applied).toBe(true);
     expect(result.current.build.gpu).toBe(VENTUS);
-    expect(result.current.undoDepth).toBe(1);
+    expect(result.current.undoDepth).toBe(depthBefore + 1);
   });
 
   it("holds only one pending preview, replacing the previous proposal", async () => {
-    const { result, engine } = await renderBuilder();
+    const { result, engine } = await renderRejectedBuilder();
     const fix = engineGpuFix(result);
+    const depthBefore = result.current.undoDepth;
 
     act(() => {
       result.current.previewFix(fix);
     });
     const firstId = result.current.pendingFix?.id;
 
-    // A cooler is installed so a second recommendation has a component to replace,
-    // then an engine-shaped cooler recommendation is staged while the GPU one is pending.
-    act(() => {
-      result.current.installPart("cooler", L9X65);
-    });
+    // Install a conflicting taller cooler while the GPU fix is pending, then stage the cooler fix.
     const otherCooler = engine
       .parts()
       .find((part) => part.category === "cooler" && part.id !== L9X65)!;
+    act(() => {
+      result.current.installPart("cooler", otherCooler.id);
+    });
     const secondFix: Fix = {
       rule_id: "cooler_height",
       slot: "cooler",
-      from_part_id: L9X65,
-      to_part_id: otherCooler.id,
-      to_model: `${otherCooler.brand} ${otherCooler.model}`,
+      from_part_id: otherCooler.id,
+      to_part_id: L9X65,
+      to_model: "Noctua NH-L9x65",
       price_delta_inr: null,
-      resulting_verdict: "COMPATIBLE",
+      resulting_verdict: "INCOMPATIBLE",
       message: "test fixture: second engine-shaped recommendation",
     };
 
@@ -340,12 +364,12 @@ describe("M4.4d confirmation is explicit and transactional", () => {
       result.current.previewFix(secondFix);
     });
 
-    expect(result.current.pendingFix?.toPartId).toBe(otherCooler.id);
+    expect(result.current.pendingFix?.toPartId).toBe(L9X65);
     expect(result.current.pendingFix?.id).not.toBe(firstId);
     expect(result.current.pendingFixIsStale).toBe(false);
     // Only the cooler installation is reversible; staging a preview never is.
-    expect(result.current.undoDepth).toBe(1);
+    expect(result.current.undoDepth).toBe(depthBefore + 1);
     expect(result.current.build.gpu).toBe(SUPRIM);
-    expect(result.current.pendingFix?.proposedBuild.cooler).toBe(otherCooler.id);
+    expect(result.current.pendingFix?.proposedBuild.cooler).toBe(L9X65);
   });
 });

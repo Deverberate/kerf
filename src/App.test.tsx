@@ -73,24 +73,24 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
     render(<App />);
     await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
 
-    // Wait for initial batch evaluation (4090 installed -> Does not fit).
+    // Wait for initial batch evaluation (Ventus 4070 Ti SUPER + NH-L9x65 -> Fits).
     const replaceBtn = await screen.findByRole("button", {
-      name: /Replace with .*4070 Ti SUPER/i,
+      name: /Replace with .*4090 SUPRIM X/i,
     });
 
-    // Click Preview on 4070 Ti SUPER -> opens preview in WHY Drawer without replacing 4090!
+    // Click Preview on 4090 SUPRIM X -> opens preview in WHY Drawer without replacing 4070 Ti SUPER!
     fireEvent.click(
       screen.getByRole("button", {
-        name: /Preview .*4070 Ti SUPER/i,
+        name: /Preview .*4090 SUPRIM X/i,
       }),
     );
     expect(screen.getByText(/Previewing swap \(build unchanged\)/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
-
-    // Explicitly install/replace with 4070 Ti SUPER -> updates verdict to Fits!
-    fireEvent.click(replaceBtn);
-    await screen.findByText(/^Fits · \d+ rules$/i);
     expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
+
+    // Explicitly install/replace with 4090 SUPRIM X -> updates verdict to Does not fit!
+    fireEvent.click(replaceBtn);
+    await screen.findByText(/^Does not fit · \d+ rules$/i);
+    expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
 
     // Keyboard arrow navigation inside carousel slides does not mutate installed GPU.
     const installedSlide = screen
@@ -98,44 +98,40 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
       .find((el) => el.getAttribute("aria-current") === "true")!;
     expect(installedSlide).toBeTruthy();
     fireEvent.keyDown(installedSlide.parentElement!, { key: "ArrowLeft" });
-    expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
 
     // Filter candidate input in Tray.
     const filterInput = screen.getByRole("textbox", { name: /Filter GPU candidates/i });
-    fireEvent.change(filterInput, { target: { value: "4090" } });
+    fireEvent.change(filterInput, { target: { value: "Ventus" } });
     const filteredSlides = screen.getAllByRole("article");
     expect(filteredSlides).toHaveLength(1);
-    expect(filteredSlides[0]?.textContent).toMatch(/4090 SUPRIM X/i);
+    expect(filteredSlides[0]?.textContent).toMatch(/4070 Ti SUPER/i);
 
-    // Switch to Cooler empty bay -> install & remove cooler.
+    // Switch to Cooler bay (NH-L9x65 installed by default) -> remove with confirmation & reinstall.
     fireEvent.click(screen.getByRole("button", { name: /05 Cooler/i }));
-    const installCooler = await screen.findByRole("button", {
-      name: /Install Noctua NH-L9x65/i,
-    });
-    fireEvent.click(installCooler);
     const removeCooler = await screen.findByRole("button", {
       name: /Remove Noctua NH-L9x65/i,
     });
-    // M4.4c: removal is confirmed by a second activation that names the component.
     fireEvent.click(removeCooler);
     fireEvent.click(
       screen.getByRole("button", { name: /Confirm removing Noctua NH-L9x65/i }),
     );
-    await screen.findByRole("button", { name: /Install Noctua NH-L9x65/i });
+    const installCooler = await screen.findByRole("button", {
+      name: /Install Noctua NH-L9x65/i,
+    });
+    fireEvent.click(installCooler);
+    await screen.findByRole("button", { name: /Remove Noctua NH-L9x65/i });
   });
 
   it("updates BuildState config (Glass, Vertical Mount, Riser, BIOS Gen3) and surfaces honest INSUFFICIENT_DATA & NOT_MODELLED", async () => {
     render(<App />);
     await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
-    const replaceBtn = await screen.findByRole("button", {
-      name: /Replace with .*4070 Ti SUPER/i,
-    });
-
-    // Replace 4090 with 4070 Ti SUPER first so base horizontal build passes.
-    fireEvent.click(replaceBtn);
     await screen.findByText(/^Fits · \d+ rules$/i);
 
-    // Switch to Tempered Glass -> cooler ceiling 153 mm reflected.
+    // Hero starter starts on Tempered Glass -> cooler ceiling 153 mm reflected, and toggles cleanly to Steel (155 mm) and back.
+    expect(screen.getByText(/COOLER LIMIT: 153 MM/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Steel$/i }));
+    expect(screen.getByText(/COOLER LIMIT: 155 MM/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^Glass$/i }));
     expect(screen.getByText(/COOLER LIMIT: 153 MM/i)).toBeTruthy();
 
@@ -167,9 +163,14 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
   it("M4.4d stages an engine fix as a preview and applies it only on explicit confirmation", async () => {
     render(<App />);
     await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
-    await screen.findByText(/^Does not fit · \d+ rules$/i);
+    await screen.findByText(/^Fits · \d+ rules$/i);
 
-    // Nothing is installed by the recommendation itself: the 4090 is still in place.
+    // Explicitly install the incompatible 4090 SUPRIM X so the engine produces fix recommendations.
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Replace with .*4090 SUPRIM X/i }),
+    );
+    await screen.findByText(/^Does not fit · \d+ rules$/i);
+    expect(screen.getByText(/1\/20 reversible/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
 
     const fixButtons = screen.getAllByRole("button", { name: /Preview fix/i });
@@ -178,8 +179,8 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
 
     const banner = await screen.findByRole("region", { name: /Pending engine fix preview/i });
     expect(banner.textContent).toMatch(/not installed/i);
-    // A staged preview is not a mutation: no undo entry, no installed change.
-    expect(screen.getByText(/0\/20 reversible/i)).toBeTruthy();
+    // A staged preview is not a mutation: undo count remains 1/20, 4090 still installed.
+    expect(screen.getByText(/1\/20 reversible/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
     expect(screen.getByText(/^Does not fit · \d+ rules$/i)).toBeTruthy();
 
@@ -187,7 +188,7 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
 
     await screen.findByText(/^Fits · \d+ rules$/i);
     expect(screen.queryByRole("region", { name: /Pending engine fix preview/i })).toBeNull();
-    expect(screen.getByText(/1\/20 reversible/i)).toBeTruthy();
+    expect(screen.getByText(/2\/20 reversible/i)).toBeTruthy();
     expect(screen.getAllByText(/Apply engine fix:/i).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
 
@@ -195,24 +196,20 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
     fireEvent.click(screen.getByRole("button", { name: /Undo Apply engine fix/i }));
     await screen.findByText(/^Does not fit · \d+ rules$/i);
     expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
-    expect(screen.getByText(/0\/20 reversible/i)).toBeTruthy();
+    expect(screen.getByText(/1\/20 reversible/i)).toBeTruthy();
   });
 });
 
 describe("M4.4e physical proof experience", () => {
   it("answers the cold load in plain language and synchronises proof with WHY", async () => {
     render(<App />);
-    await screen.findByText(/^Does not fit · \d+ rules$/i);
+    await screen.findByText(/^Fits · \d+ rules$/i);
 
-    // 1. Purpose, 2. engine verdict, 3. real measurement and limit, 4. plain why, 5. action.
+    // 1. Purpose, 2. engine verdict, 3. plain verdict headline, 4. action.
     const brief = screen.getByRole("region", { name: "First run brief" });
     expect(brief.textContent).toContain("Build a PC. Test whether the parts fit. See the evidence.");
-    expect(brief.textContent).toContain("INCOMPATIBLE");
-    expect(brief.textContent).toContain("336.0 mm");
-    expect(brief.textContent).toContain("330.0 mm limit");
-    expect(brief.textContent).toContain(
-      "The graphics card is 6.0 mm longer than the documented case limit.",
-    );
+    expect(brief.textContent).toContain("COMPATIBLE");
+    expect(brief.textContent).toContain("Every constraint RigFit checked passes on published data.");
     expect(within(brief).getByRole("button", { name: /Inspect the evidence/i })).toBeTruthy();
 
     // The proof surface is present for the same canonical build. jsdom has no CSS
@@ -232,21 +229,21 @@ describe("M4.4e physical proof experience", () => {
     const whyRule = document.querySelector('[data-why-rule="gpu_length"]')!;
     expect(whyRule.querySelector('[aria-pressed="true"]')).toBeTruthy();
     expect(screen.getByText(/Selected: gpu_length/)).toBeTruthy();
-    expect(screen.getByText(/^Does not fit · \d+ rules$/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i })).toBeTruthy();
+    expect(screen.getByText(/^Fits · \d+ rules$/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
     expect(screen.getByText(/0\/20 reversible/i)).toBeTruthy();
   });
 
   it("clears a selection whose rule the next canonical build no longer has", async () => {
     render(<App />);
-    await screen.findByText(/^Does not fit · \d+ rules$/i);
+    await screen.findByText(/^Fits · \d+ rules$/i);
 
     fireEvent.click(screen.getByRole("button", { name: /^Side/ }));
     fireEvent.click(document.querySelector<HTMLButtonElement>('[data-proof-annotation="gpu_length"]')!);
     expect(screen.getByText(/Selected: gpu_length/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: /Remove .*4090 SUPRIM X/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Confirm removing .*4090 SUPRIM X/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm removing .*4070 Ti SUPER/i }));
 
     await waitFor(() => {
       expect(screen.queryByText(/Selected: gpu_length/)).toBeNull();

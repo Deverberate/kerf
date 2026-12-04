@@ -21,7 +21,10 @@ let pending: PendingFixPreview;
 
 beforeAll(async () => {
   engine = await loadEngine();
-  const base: BuildState = createInitialWorkshopBuildState();
+  const base: BuildState = {
+    ...createInitialWorkshopBuildState(),
+    gpu: "gpu-msi-rtx-4090-suprim-x",
+  };
   const baseEvaluation = engine.evaluate(base);
   const fix = baseEvaluation.fixes.find((candidate) => candidate.slot === "gpu");
   if (!fix) throw new Error("the engine produced no GPU fix for the baseline build");

@@ -51,14 +51,14 @@ describe("M4.4c canonical evaluation cache", () => {
       { ...base, case: null },
       { ...base, motherboard: null },
       { ...base, cpu: null },
-      { ...base, cooler: L9X65 },
+      { ...base, cooler: null },
       { ...base, memory: null },
-      { ...base, gpu: "gpu-msi-rtx-4070-ti-super-ventus-3x" },
+      { ...base, gpu: "gpu-msi-rtx-4090-suprim-x" },
       { ...base, psu: null },
       { ...base, gpu_orientation: "vertical" },
-      { ...base, panel_mode: "tempered_glass" },
+      { ...base, panel_mode: "steel" },
       { ...base, uses_riser: true },
-      { ...base, uses_riser: false },
+      { ...base, uses_riser: null },
       { ...base, bios_pcie_link_speed: "gen3" },
     ];
 
@@ -101,7 +101,7 @@ describe("M4.4c canonical evaluation cache", () => {
 
     // New configuration -> one evaluation, and the engine's own result.
     act(() => {
-      result.current.setPanelMode("tempered_glass");
+      result.current.setPanelMode("steel");
     });
     expect(counts.evaluate).toBe(2);
     expect(evaluations.at(-1)).toEqual(reference(result.current.build));
@@ -109,7 +109,7 @@ describe("M4.4c canonical evaluation cache", () => {
 
     // Returning to an already-evaluated state reuses it: no extra engine call.
     act(() => {
-      result.current.setPanelMode("steel");
+      result.current.setPanelMode("tempered_glass");
     });
     expect(counts.evaluate).toBe(2);
     check();
@@ -133,16 +133,17 @@ describe("M4.4c canonical evaluation cache", () => {
     check();
 
     act(() => {
-      result.current.installPart("cooler", L9X65);
-    });
-    expect(counts.evaluate).toBe(6);
-    check();
-
-    // Removing the cooler restores the exact pre-installation state -> cache hit.
-    act(() => {
       result.current.removePart("cooler");
     });
     expect(result.current.build.cooler).toBeNull();
+    expect(counts.evaluate).toBe(6);
+    check();
+
+    // Re-installing the cooler restores the exact pre-removal state -> cache hit.
+    act(() => {
+      result.current.installPart("cooler", L9X65);
+    });
+    expect(result.current.build.cooler).toBe(L9X65);
     expect(counts.evaluate).toBe(6);
     check();
 

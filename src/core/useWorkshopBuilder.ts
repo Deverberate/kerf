@@ -97,22 +97,21 @@ interface MutationSpec {
 }
 
 /**
- * Authoritative initial workshop BuildState using verified catalog IDs.
- * Cooler bay intentionally begins empty (`null`) so users can test empty-slot
- * installation cleanly alongside populated slots.
+ * Authoritative initial workshop BuildState using verified catalog IDs
+ * for the compatible NR200P tempered-glass hero scenario.
  */
 export function createInitialWorkshopBuildState(): BuildState {
   return {
     case: "case-cm-nr200p",
     motherboard: "mb-asus-rog-strix-b650e-i",
     cpu: "cpu-amd-ryzen-5-7600",
-    cooler: null,
+    cooler: "cooler-noctua-nh-l9x65",
     memory: "mem-gskill-trident-z5-32gb",
-    gpu: "gpu-msi-rtx-4090-suprim-x",
+    gpu: "gpu-msi-rtx-4070-ti-super-ventus-3x",
     psu: "psu-corsair-sf750",
     gpu_orientation: "horizontal",
-    panel_mode: "steel",
-    uses_riser: null,
+    panel_mode: "tempered_glass",
+    uses_riser: false,
     bios_pcie_link_speed: "unknown",
   };
 }
@@ -232,7 +231,7 @@ export function useWorkshopBuilder(engine: RigFitEngine | null): WorkshopBuilder
   const [activeCategory, setActiveCategoryState] = useState<Category>("gpu");
   const [searchQuery, setSearchQuery] = useState("");
   const [focusedCandidateId, setFocusedCandidateId] = useState<string | null>(
-    "gpu-msi-rtx-4090-suprim-x",
+    () => createInitialWorkshopBuildState().gpu ?? null,
   );
   const [previewCandidateId, setPreviewCandidateId] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<EngineFailure | null>(null);

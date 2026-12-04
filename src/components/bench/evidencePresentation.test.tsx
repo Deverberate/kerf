@@ -162,7 +162,10 @@ describe("per-rule outcome integration on a real engine evaluation", () => {
 
   beforeAll(async () => {
     const engine: RigFitEngine = await loadEngine();
-    baseEvaluation = engine.evaluate(createInitialWorkshopBuildState());
+    baseEvaluation = engine.evaluate({
+      ...createInitialWorkshopBuildState(),
+      gpu: "gpu-msi-rtx-4090-suprim-x",
+    });
   });
 
   function withCompatiblePsuHeadroom(evaluation: BuildEvaluation): BuildEvaluation {
