@@ -14,7 +14,7 @@ import { Chip, VERDICT_PRESENTATION, ruleTitle } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { formatDelta, formatQuantity, hostOf } from "@/lib/format";
 
-import type { CaseProofModel } from "./caseProof";
+import type { CaseProofModel, NonSpatialReason, SpatialRuleProof } from "./caseProof";
 import { StudioErrorBoundary } from "./StudioErrorBoundary";
 import type { StudioFoundationCanvasProps } from "./StudioFoundationCanvas";
 import { detectWebGLSupport, type WebGLCapability } from "./webglSupport";
@@ -36,6 +36,36 @@ interface WorkshopStudioShellProps {
   webglCheck?: () => WebGLCapability;
   /** Optional test hook overriding the lazy canvas component. */
   StudioCanvasComponent?: ComponentType<StudioFoundationCanvasProps>;
+}
+
+const NON_SPATIAL_REASON_TEXT: Record<NonSpatialReason, string> = {
+  unsupported_datum: "rule has no calibrated 3D bay datum",
+  missing_evidence: "engine reported no quantitative dimension",
+  insufficient_data: "insufficient or unknown dimensional data",
+  disputed_evidence: "disputed catalog evidence",
+  non_mm_unit: "measured in non-millimetre units",
+  no_demonstration: "no spatial demonstration available",
+  stale_component_mismatch: "component mismatch suppressed geometry",
+};
+
+function hasRendered3DGeometry(
+  finding: SpatialRuleProof,
+  proof: CaseProofModel,
+): boolean {
+  if (
+    finding.ruleId === "gpu_length" ||
+    finding.ruleId === "gpu_height" ||
+    finding.ruleId === "gpu_thickness"
+  ) {
+    return proof.gpuAssembly !== null;
+  }
+  if (finding.ruleId === "cooler_height") {
+    return finding.axis === "y";
+  }
+  if (finding.ruleId === "psu_length") {
+    return finding.axis === "z";
+  }
+  return false;
 }
 
 /**
@@ -90,6 +120,18 @@ export function WorkshopStudioShell({
   const evaluatedGpu =
     proof?.partIds.gpuId && partsById ? (partsById.get(proof.partIds.gpuId) ?? null) : null;
   const verdictMeta = proof?.verdict ? VERDICT_PRESENTATION[proof.verdict] : null;
+  const selectedSpatial =
+    proof && selectedRuleId
+      ? (proof.spatialFindings.find((f) => f.ruleId === selectedRuleId) ?? null)
+      : null;
+  const selectedTextual =
+    proof && selectedRuleId
+      ? (proof.textualFindings.find((f) => f.ruleId === selectedRuleId) ?? null)
+      : null;
+  const selectedHas3D = Boolean(
+    proof && selectedSpatial && hasRendered3DGeometry(selectedSpatial, proof),
+  );
+  const selectedOutcome = selectedSpatial?.outcome ?? selectedTextual?.outcome ?? null;
   const primarySpatial = proof?.spatialFindings[0] ?? null;
   const provenanceHosts = Array.from(
     new Set(
@@ -216,6 +258,40 @@ export function WorkshopStudioShell({
                     </p>
                   ) : null}
 
+                  {selectedRuleId ? (
+                    <div
+                      role="status"
+                      aria-label="Selected finding status"
+                      className={cx(
+                        "flex flex-wrap items-center justify-between gap-2 rounded-[2px] border px-2.5 py-1.5",
+                        selectedOutcome === "INCOMPATIBLE"
+                          ? "border-fail-border/70 bg-fail-surface/40 text-ink"
+                          : selectedOutcome === "INSUFFICIENT_DATA"
+                            ? "border-unknown-border/70 bg-unknown-surface/40 text-ink"
+                            : "border-accent-border bg-accent-surface/50 text-ink",
+                      )}
+                    >
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="uppercase tracking-[0.1em] text-accent">Selected</span>
+                        <span className="font-semibold text-ink">{ruleTitle(selectedRuleId)}</span>
+                        {selectedOutcome ? (
+                          <Chip tone={VERDICT_PRESENTATION[selectedOutcome].tone}>
+                            {VERDICT_PRESENTATION[selectedOutcome].code}
+                          </Chip>
+                        ) : null}
+                      </div>
+                      <span className="text-ink-dim">
+                        {selectedSpatial && selectedHas3D
+                          ? `Highlighted in 3D proof (${selectedSpatial.axis.toUpperCase()} axis · ${selectedSpatial.datum}) and WHY drawer.`
+                          : `Available in WHY drawer; no supported 3D proof geometry (${
+                              selectedTextual
+                                ? NON_SPATIAL_REASON_TEXT[selectedTextual.reasonNonSpatial]
+                                : "GPU assembly omitted"
+                            }).`}
+                      </span>
+                    </div>
+                  ) : null}
+
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="uppercase tracking-[0.1em] text-ink-dim">
                       Spatial ({proof.spatialFindings.length}):
@@ -223,22 +299,33 @@ export function WorkshopStudioShell({
                     {proof.spatialFindings.length === 0 ? (
                       <span>None plotted</span>
                     ) : (
-                      proof.spatialFindings.map((finding) => (
-                        <span
-                          key={finding.ruleId}
-                          className={cx(
-                            "num-tech rounded-[2px] border px-1.5 py-0.5",
-                            finding.exceeds
-                              ? "border-fail-border bg-fail-surface text-fail"
-                              : "border-line bg-surface-recessed text-ink-dim",
-                            selectedRuleId === finding.ruleId && "ring-1 ring-accent",
-                          )}
-                        >
-                          {ruleTitle(finding.ruleId)} ({finding.axis.toUpperCase()}):{" "}
-                          {formatQuantity("mm", finding.actualMm)}/{formatQuantity("mm", finding.limitMm)}{" "}
-                          ({formatDelta("mm", finding.deltaMm)})
-                        </span>
-                      ))
+                      proof.spatialFindings.map((finding) => {
+                        const isSelected = selectedRuleId === finding.ruleId;
+                        return (
+                          <button
+                            key={finding.ruleId}
+                            type="button"
+                            onClick={() => onSelectRule?.(finding.ruleId)}
+                            aria-pressed={isSelected}
+                            aria-label={`Select spatial finding ${ruleTitle(finding.ruleId)}`}
+                            disabled={!onSelectRule}
+                            className={cx(
+                              "num-tech rounded-[2px] border px-1.5 py-0.5 text-left transition-colors",
+                              "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                              finding.exceeds
+                                ? "border-fail-border bg-fail-surface text-fail"
+                                : "border-line bg-surface-recessed text-ink-dim",
+                              onSelectRule && "cursor-pointer hover:border-accent-border",
+                              isSelected && "ring-1 ring-accent",
+                            )}
+                          >
+                            {ruleTitle(finding.ruleId)} ({finding.axis.toUpperCase()}):{" "}
+                            {formatQuantity("mm", finding.actualMm)}/
+                            {formatQuantity("mm", finding.limitMm)}{" "}
+                            ({formatDelta("mm", finding.deltaMm)})
+                          </button>
+                        );
+                      })
                     )}
                   </div>
 
@@ -246,24 +333,41 @@ export function WorkshopStudioShell({
                     <span className="uppercase tracking-[0.1em] text-ink-dim">
                       Textual-only ({proof.textualFindings.length}):
                     </span>
-                    {proof.textualFindings.map((finding) => (
-                      <span
-                        key={finding.ruleId}
-                        className={cx(
-                          "rounded-[2px] border px-1.5 py-0.5",
-                          finding.outcome === "INCOMPATIBLE"
-                            ? "border-fail-border bg-fail-surface text-fail"
-                            : finding.outcome === "INSUFFICIENT_DATA"
-                              ? "border-unknown-border bg-unknown-surface text-unknown"
-                              : "border-line bg-surface-recessed text-ink-faint",
-                        )}
-                      >
-                        {ruleTitle(finding.ruleId)}
-                        {finding.evidence
-                          ? `: ${formatQuantity(finding.evidence.unit, finding.evidence.actual)}/${formatQuantity(finding.evidence.unit, finding.evidence.limit)}`
-                          : ""}
-                      </span>
-                    ))}
+                    {proof.textualFindings.map((finding) => {
+                      const isSelected = selectedRuleId === finding.ruleId;
+                      return (
+                        <button
+                          key={finding.ruleId}
+                          type="button"
+                          onClick={() => onSelectRule?.(finding.ruleId)}
+                          aria-pressed={isSelected}
+                          aria-label={`Select textual finding ${ruleTitle(finding.ruleId)}`}
+                          disabled={!onSelectRule}
+                          className={cx(
+                            "rounded-[2px] border px-1.5 py-0.5 text-left transition-colors",
+                            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                            finding.outcome === "INCOMPATIBLE"
+                              ? "border-fail-border bg-fail-surface"
+                              : finding.outcome === "INSUFFICIENT_DATA"
+                                ? "border-unknown-border bg-unknown-surface"
+                                : "border-line bg-surface-recessed",
+                            isSelected
+                              ? "ring-1 ring-accent text-ink"
+                              : finding.outcome === "INCOMPATIBLE"
+                                ? "text-fail"
+                                : finding.outcome === "INSUFFICIENT_DATA"
+                                  ? "text-unknown"
+                                  : "text-ink-faint",
+                            onSelectRule && "cursor-pointer hover:border-accent-border",
+                          )}
+                        >
+                          {ruleTitle(finding.ruleId)}
+                          {finding.evidence
+                            ? `: ${formatQuantity(finding.evidence.unit, finding.evidence.actual)}/${formatQuantity(finding.evidence.unit, finding.evidence.limit)}`
+                            : ""}
+                        </button>
+                      );
+                    })}
                   </div>
                 </>
               ) : (

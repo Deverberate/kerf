@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Crosshair, ExternalLink, ShieldAlert, Wrench, X } from "lucide-react";
 
 import type { BuildEvaluation } from "@/core/generated/BuildEvaluation";
@@ -69,7 +70,7 @@ const OUTCOME_ORDER: Record<Verdict, number> = {
   COMPATIBLE: 3,
 };
 
-const SPATIAL_RULE_IDS = new Set([
+export const SPATIAL_RULE_IDS = new Set([
   "gpu_length",
   "gpu_height",
   "gpu_thickness",
@@ -114,6 +115,61 @@ export function WhyEvidenceDrawer({
   selectedRuleId = null,
   onSelectRule,
 }: WhyEvidenceDrawerProps) {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const prevSelectedRuleIdRef = useRef<string | null>(null);
+  const prevOpenRef = useRef<boolean>(open);
+  const prevActiveSectionRef = useRef<WhySectionId>(activeSection);
+
+  useEffect(() => {
+    const prevSelected = prevSelectedRuleIdRef.current;
+    const prevOpen = prevOpenRef.current;
+    const prevSection = prevActiveSectionRef.current;
+
+    prevSelectedRuleIdRef.current = selectedRuleId;
+    prevOpenRef.current = open;
+    prevActiveSectionRef.current = activeSection;
+
+    if (!selectedRuleId) return;
+
+    const expectedSection: WhySectionId = SPATIAL_RULE_IDS.has(selectedRuleId)
+      ? "spatial"
+      : "logical";
+    const selectionChanged = prevSelected !== selectedRuleId;
+    const drawerJustOpened = !prevOpen && open;
+    const switchedToMatchingSection =
+      prevSection !== activeSection &&
+      (activeSection === expectedSection ||
+        (expectedSection === "logical" && activeSection === "electrical"));
+
+    if (!selectionChanged && !drawerJustOpened && !switchedToMatchingSection) {
+      return;
+    }
+
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const escapedId =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(selectedRuleId)
+        : selectedRuleId.replace(/"/g, '\\"');
+    const card = container.querySelector<HTMLElement>(`[data-why-rule="${escapedId}"]`);
+    if (!card) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const cardRect = card.getBoundingClientRect();
+    const hasLayout = containerRect.height > 0 && cardRect.height > 0;
+    const alreadyVisible =
+      hasLayout &&
+      cardRect.top >= containerRect.top &&
+      cardRect.bottom <= containerRect.bottom;
+
+    if (alreadyVisible) return;
+
+    if (typeof card.scrollIntoView === "function") {
+      card.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [selectedRuleId, open, activeSection, evaluation]);
+
   const casePart = build.case ? (partsById.get(build.case) ?? null) : null;
   const envelope = readCaseEnvelopeContext(
     casePart,
@@ -226,7 +282,10 @@ export function WhyEvidenceDrawer({
         </div>
 
         {/* Scrollable Evidence Receipt Stack */}
-        <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain">
+        <div
+          ref={scrollContainerRef}
+          className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain"
+        >
           {/* 01 VERDICT */}
           <section
             aria-labelledby="why-verdict-heading"
@@ -586,8 +645,8 @@ export function RuleReceiptCard({
               type="button"
               onClick={() => onSelect(rule.rule_id)}
               aria-pressed={selected}
-              aria-label={`Show ${ruleTitle(rule.rule_id)} in the projection`}
-              title="Select this rule in the orthographic proof"
+              aria-label={`Select ${ruleTitle(rule.rule_id)} finding`}
+              title="Select this finding in WHY and the active proof viewport"
               className={cx(
                 "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] border transition-colors sm:min-h-[26px] sm:min-w-[26px]",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",

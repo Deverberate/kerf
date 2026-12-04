@@ -331,5 +331,81 @@ describe("M5.1 Rendering Foundation", () => {
       expect(screen.getByText(/WebGL unavailable/i)).toBeTruthy();
       expect(screen.getByRole("region", { name: "Orthographic physical proof" })).toBeTruthy();
     });
+
+    it("supports interactive spatial and textual HUD pills with non-spatial selection disclosure", async () => {
+      const engine = await loadEngine();
+      const partsById = new Map(engine.parts().map((p) => [p.id, structuredClone(p)]));
+      const build: BuildState = {
+        case: "case-cm-nr200p",
+        motherboard: "mb-asus-rog-strix-b650e-i",
+        cpu: "cpu-amd-ryzen-5-7600",
+        cooler: "cooler-noctua-nh-l9x65",
+        memory: "mem-gskill-trident-z5-32gb",
+        gpu: "gpu-msi-rtx-4090-suprim-x",
+        psu: "psu-corsair-sf750",
+        gpu_orientation: "horizontal",
+        panel_mode: "tempered_glass",
+        uses_riser: false,
+        bios_pcie_link_speed: "unknown",
+      };
+      const evaluation = engine.evaluate(build);
+      const proof = buildCaseProof({
+        casePart: partsById.get(build.case!)!,
+        gpuPart: partsById.get(build.gpu!)!,
+        coolerPart: partsById.get(build.cooler!)!,
+        psuPart: partsById.get(build.psu!)!,
+        evaluation,
+      });
+
+      const onSelectRule = vi.fn();
+      const { rerender } = render(
+        <WorkshopStudioShell
+          proof={proof}
+          partsById={partsById}
+          selectedRuleId="gpu_length"
+          onSelectRule={onSelectRule}
+          webglCheck={() => ({ supported: true, contextVersion: "webgl2", reason: null })}
+          StudioCanvasComponent={() => <div data-testid="canvas-stub" />}
+          onSwitchTo2D={() => {}}
+          renderFallbackProof={() => <div>2D Proof</div>}
+        />,
+      );
+
+      const spatialBtn = screen.getByRole("button", {
+        name: "Select spatial finding GPU length",
+      });
+      const textualBtn = screen.getByRole("button", {
+        name: "Select textual finding Manufacturer PSU requirement",
+      });
+
+      expect(spatialBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(textualBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(screen.getByRole("status", { name: "Selected finding status" }).textContent).toMatch(
+        /Highlighted in 3D proof \(Z axis/i,
+      );
+
+      fireEvent.click(textualBtn);
+      expect(onSelectRule).toHaveBeenCalledWith("mfg_psu_requirement");
+
+      rerender(
+        <WorkshopStudioShell
+          proof={proof}
+          partsById={partsById}
+          selectedRuleId="mfg_psu_requirement"
+          onSelectRule={onSelectRule}
+          webglCheck={() => ({ supported: true, contextVersion: "webgl2", reason: null })}
+          StudioCanvasComponent={() => <div data-testid="canvas-stub" />}
+          onSwitchTo2D={() => {}}
+          renderFallbackProof={() => <div>2D Proof</div>}
+        />,
+      );
+
+      expect(spatialBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(textualBtn.getAttribute("aria-pressed")).toBe("true");
+      const status = screen.getByRole("status", { name: "Selected finding status" });
+      expect(status.textContent).toContain("Manufacturer PSU requirement");
+      expect(status.textContent).toContain("INCOMPATIBLE");
+      expect(status.textContent).toMatch(/Available in WHY drawer; no supported 3D proof geometry/i);
+    });
   });
 });

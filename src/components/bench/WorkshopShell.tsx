@@ -13,7 +13,7 @@ import { ComponentTray } from "./ComponentTray";
 import { FirstRunBrief } from "./FirstRunBrief";
 import { FixPreviewBanner } from "./FixPreview";
 import { MutationLedger } from "./MutationLedger";
-import { WhyEvidenceDrawer } from "./WhyEvidenceDrawer";
+import { SPATIAL_RULE_IDS, WhyEvidenceDrawer } from "./WhyEvidenceDrawer";
 import {
   SHOT_PRESETS,
   SLOT_METADATA,
@@ -105,13 +105,12 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
   }, []);
 
   /**
-   * Selecting a rule anywhere (projection annotation or WHY row) sets the same
-   * state; the engine evaluation itself is never touched.
+   * Selecting a rule anywhere (3D studio proof, 2D projection, or WHY row) sets
+   * the canonical selection and activates the matching WHY drawer section.
    */
   const handleSelectRule = useCallback((ruleId: string) => {
     setSelectedRuleId(ruleId);
-    const slot = SLOT_METADATA.find((entry) => entry.ruleIds.includes(ruleId));
-    setWhySection(slot?.targetWhySection ?? "spatial");
+    setWhySection(SPATIAL_RULE_IDS.has(ruleId) ? "spatial" : "logical");
     setDrawerOpen(true);
   }, []);
 

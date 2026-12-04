@@ -315,4 +315,84 @@ describe("M5.4a ProofScene geometry & invariants", () => {
 
     consoleErrorSpy.mockRestore();
   });
+
+  it("maps GPU X/Y/Z rules and 1D cooler/PSU gauges cleanly without fabricating geometry for textual-only selection", () => {
+    const proof = buildCaseProof({
+      ...partsFor(SUPRIM_SWAP),
+      evaluation: engine.evaluate(SUPRIM_SWAP),
+    });
+    const onSelectRule = vi.fn();
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { container, rerender } = render(
+      <ProofScene proof={proof} selectedRuleId={null} onSelectRule={onSelectRule} />,
+    );
+
+    const thicknessPlane = container.querySelector('mesh[name="limit-plane-gpu_thickness"]')!;
+    const heightPlane = container.querySelector('mesh[name="limit-plane-gpu_height"]')!;
+    const lengthPlane = container.querySelector('mesh[name="limit-plane-gpu_length"]')!;
+    const thicknessBreach = container.querySelector('group[name="limit-breach-gpu_thickness"] mesh')!;
+    const coolerGauge = container.querySelector('group[name="datum-gauge-cooler_height"]')!;
+    const psuGauge = container.querySelector('group[name="datum-gauge-psu_length"]')!;
+
+    expect(thicknessPlane).toBeTruthy();
+    expect(heightPlane).toBeTruthy();
+    expect(lengthPlane).toBeTruthy();
+    expect(thicknessBreach).toBeTruthy();
+    expect(coolerGauge).toBeTruthy();
+    expect(psuGauge).toBeTruthy();
+
+    fireEvent.click(thicknessBreach);
+    fireEvent.click(heightPlane);
+    fireEvent.click(lengthPlane);
+    fireEvent.click(coolerGauge);
+    fireEvent.click(psuGauge);
+
+    expect(onSelectRule.mock.calls.map((c) => c[0])).toEqual([
+      "gpu_thickness",
+      "gpu_height",
+      "gpu_length",
+      "cooler_height",
+      "psu_length",
+    ]);
+
+    // Selecting GPU Y height highlights only gpu_height limit plane opacity (0.24 vs 0.14 / 0.05).
+    rerender(<ProofScene proof={proof} selectedRuleId="gpu_height" onSelectRule={onSelectRule} />);
+    expect(
+      container
+        .querySelector('mesh[name="limit-plane-gpu_height"] meshBasicMaterial')!
+        .getAttribute("opacity"),
+    ).toBe("0.24");
+    expect(
+      container
+        .querySelector('mesh[name="limit-plane-gpu_length"] meshBasicMaterial')!
+        .getAttribute("opacity"),
+    ).toBe("0.14");
+
+    // Selecting cooler_height highlights cooler gauge rail/tick in #edf1f5.
+    rerender(<ProofScene proof={proof} selectedRuleId="cooler_height" onSelectRule={onSelectRule} />);
+    const coolerMaterials = Array.from(coolerGauge.querySelectorAll("lineBasicMaterial")).map((el) =>
+      el.getAttribute("color"),
+    );
+    expect(coolerMaterials).toContain("#edf1f5");
+
+    // Selecting a textual-only rule (mfg_psu_requirement) leaves all spatial planes/gauges unhighlighted and adds zero meshes.
+    const countBeforeTextual = container.querySelectorAll("mesh, group").length;
+    rerender(
+      <ProofScene proof={proof} selectedRuleId="mfg_psu_requirement" onSelectRule={onSelectRule} />,
+    );
+    expect(container.querySelectorAll("mesh, group").length).toBe(countBeforeTextual);
+    expect(
+      container
+        .querySelector('mesh[name="limit-plane-gpu_height"] meshBasicMaterial')!
+        .getAttribute("opacity"),
+    ).toBe("0.05");
+    expect(
+      Array.from(coolerGauge.querySelectorAll("lineBasicMaterial")).map((el) =>
+        el.getAttribute("color"),
+      ),
+    ).not.toContain("#edf1f5");
+
+    consoleErrorSpy.mockRestore();
+  });
 });
