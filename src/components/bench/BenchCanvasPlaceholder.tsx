@@ -1,4 +1,5 @@
-import { Camera, Crosshair, Layers, RotateCcw } from "lucide-react";
+import { useState } from "react";
+import { Box, Camera, Crosshair, Layers, RotateCcw } from "lucide-react";
 
 import type { BiosPcieLinkSpeed } from "@/core/generated/BiosPcieLinkSpeed";
 import type { BuildEvaluation } from "@/core/generated/BuildEvaluation";
@@ -19,6 +20,7 @@ import {
 } from "./benchSpecimens";
 import { ProofProjections } from "./ProofProjections";
 import type { OrthographicViewId } from "./orthographicProof";
+import { WorkshopStudioShell } from "./studio/WorkshopStudioShell";
 
 interface BenchCanvasPlaceholderProps {
   build: BuildState;
@@ -71,6 +73,7 @@ export function BenchCanvasPlaceholder({
   selectedRuleId,
   onSelectRule,
 }: BenchCanvasPlaceholderProps) {
+  const [viewportMode, setViewportMode] = useState<"2d" | "3d">("2d");
   const casePart = build.case ? (partsById.get(build.case) ?? null) : null;
 
   const panelMode: PanelMode = build.panel_mode ?? "steel";
@@ -108,6 +111,41 @@ export function BenchCanvasPlaceholder({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              className="inline-flex items-center rounded-[2px] border border-line bg-surface-recessed p-0.5"
+              role="group"
+              aria-label="Bench viewport mode"
+            >
+              <button
+                type="button"
+                onClick={() => setViewportMode("2d")}
+                aria-pressed={viewportMode === "2d"}
+                className={cx(
+                  "inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors xl:min-h-[30px]",
+                  viewportMode === "2d"
+                    ? "bg-surface-elevated text-ink"
+                    : "text-ink-faint hover:text-ink-dim",
+                )}
+              >
+                <Layers className="size-3 text-accent" aria-hidden="true" />
+                <span>2D Proof</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewportMode("3d")}
+                aria-pressed={viewportMode === "3d"}
+                className={cx(
+                  "inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors xl:min-h-[30px]",
+                  viewportMode === "3d"
+                    ? "bg-surface-elevated text-ink"
+                    : "text-ink-faint hover:text-ink-dim",
+                )}
+              >
+                <Box className="size-3 text-accent" aria-hidden="true" />
+                <span>3D Studio</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={onResetBench}
@@ -316,15 +354,32 @@ export function BenchCanvasPlaceholder({
         </div>
 
         <div className="min-w-0 overflow-hidden rounded-[2px] border border-line bg-surface-panel/90 p-2 sm:p-3">
-          <ProofProjections
-            build={build}
-            evaluation={evaluation}
-            partsById={partsById}
-            activeView={proofView}
-            onSelectView={onSelectProofView}
-            selectedRuleId={selectedRuleId}
-            onSelectRule={onSelectRule}
-          />
+          {viewportMode === "3d" ? (
+            <WorkshopStudioShell
+              onSwitchTo2D={() => setViewportMode("2d")}
+              renderFallbackProof={() => (
+                <ProofProjections
+                  build={build}
+                  evaluation={evaluation}
+                  partsById={partsById}
+                  activeView={proofView}
+                  onSelectView={onSelectProofView}
+                  selectedRuleId={selectedRuleId}
+                  onSelectRule={onSelectRule}
+                />
+              )}
+            />
+          ) : (
+            <ProofProjections
+              build={build}
+              evaluation={evaluation}
+              partsById={partsById}
+              activeView={proofView}
+              onSelectView={onSelectProofView}
+              selectedRuleId={selectedRuleId}
+              onSelectRule={onSelectRule}
+            />
+          )}
         </div>
 
         {/* Interactive Anchor Pins */}
