@@ -2,6 +2,11 @@ import { lazy } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import App from "@/App";
+import { loadEngine } from "@/core/engine";
+import type { BuildState } from "@/core/generated/BuildState";
+
+import { buildCaseProof } from "./caseProof";
 import { detectWebGLSupport } from "./webglSupport";
 import { WorkshopStudioShell } from "./WorkshopStudioShell";
 import type { StudioFoundationCanvasProps } from "./StudioFoundationCanvas";
@@ -207,6 +212,124 @@ describe("M5.1 Rendering Foundation", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /Retry 3D/i }));
       expect(screen.getByRole("button", { name: /Simulate Lost Context/i })).toBeTruthy();
+    });
+  });
+
+  describe("M5.4b workshop proof integration", () => {
+    it("displays evaluated components, provenance, spatial vs textual separation, and forwards proof props cleanly", async () => {
+      const engine = await loadEngine();
+      const partsById = new Map(engine.parts().map((p) => [p.id, structuredClone(p)]));
+      const build: BuildState = {
+        case: "case-cm-nr200p",
+        motherboard: "mb-asus-rog-strix-b650e-i",
+        cpu: "cpu-amd-ryzen-5-7600",
+        cooler: "cooler-noctua-nh-l9x65",
+        memory: "mem-gskill-trident-z5-32gb",
+        gpu: "gpu-msi-rtx-4090-suprim-x",
+        psu: "psu-corsair-sf750",
+        gpu_orientation: "horizontal",
+        panel_mode: "tempered_glass",
+        uses_riser: false,
+        bios_pcie_link_speed: "unknown",
+      };
+      const evaluation = engine.evaluate(build);
+      const proof = buildCaseProof({
+        casePart: partsById.get(build.case!)!,
+        gpuPart: partsById.get(build.gpu!)!,
+        coolerPart: partsById.get(build.cooler!)!,
+        psuPart: partsById.get(build.psu!)!,
+        evaluation,
+      });
+
+      const receivedProps = vi.fn();
+      const onSelectRule = vi.fn();
+      const StubCanvas = (props: StudioFoundationCanvasProps) => {
+        receivedProps(props);
+        return (
+          <button type="button" onClick={() => props.onSelectRule?.("gpu_length")}>
+            Stub 3D Mesh
+          </button>
+        );
+      };
+
+      render(
+        <WorkshopStudioShell
+          proof={proof}
+          partsById={partsById}
+          selectedRuleId="gpu_thickness"
+          onSelectRule={onSelectRule}
+          webglCheck={() => ({ supported: true, contextVersion: "webgl2", reason: null })}
+          StudioCanvasComponent={StubCanvas}
+          onSwitchTo2D={() => {}}
+          renderFallbackProof={() => <div>2D Proof</div>}
+        />,
+      );
+
+      expect(screen.getByText(/MasterBox NR200P · GeForce RTX 4090 SUPRIM X 24G/)).toBeTruthy();
+      expect(screen.getByText(/Manufacturer specs \(not OEM CAD\)/)).toBeTruthy();
+      expect(screen.getByText(/coolermaster\.com/i)).toBeTruthy();
+      expect(screen.getByText(/msi\.com/i)).toBeTruthy();
+      expect(screen.getByText(/Breach volumes show measured clearance excess/)).toBeTruthy();
+
+      const disclosures = screen.getByLabelText("3D studio proof disclosures");
+      expect(disclosures.textContent).toContain("Spatial (5):");
+      expect(disclosures.textContent).toContain("GPU length (Z): 336.0 mm/330.0 mm (+6.0 mm)");
+      expect(disclosures.textContent).toContain("GPU thickness (X): 78.0 mm/60.0 mm (+18.0 mm)");
+      expect(disclosures.textContent).toContain("GPU height (Y): 142.0 mm/156.0 mm (−14.0 mm)");
+      expect(disclosures.textContent).toContain("Textual-only (8):");
+      expect(disclosures.textContent).toContain("Manufacturer PSU requirement: 750 W/850 W");
+
+      expect(receivedProps).toHaveBeenCalledWith(
+        expect.objectContaining({
+          proof,
+          selectedRuleId: "gpu_thickness",
+        }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Stub 3D Mesh" }));
+      expect(onSelectRule).toHaveBeenCalledWith("gpu_length");
+    });
+
+    it("shows omission notice when GPU geometry is suppressed (disputed/missing) and keeps App 2D fallback interactive", async () => {
+      const engine = await loadEngine();
+      const partsById = new Map(engine.parts().map((p) => [p.id, structuredClone(p)]));
+      const disputedEval = structuredClone(
+        engine.evaluate({
+          case: "case-cm-nr200p",
+          gpu: "gpu-msi-rtx-4090-suprim-x",
+          cooler: "cooler-noctua-nh-l9x65",
+          psu: "psu-corsair-sf750",
+        }),
+      );
+      disputedEval.rules.find((r) => r.rule_id === "gpu_length")!.evidence!.disputed = true;
+
+      const omittedProof = buildCaseProof({
+        casePart: partsById.get("case-cm-nr200p")!,
+        gpuPart: partsById.get("gpu-msi-rtx-4090-suprim-x")!,
+        coolerPart: partsById.get("cooler-noctua-nh-l9x65")!,
+        psuPart: partsById.get("psu-corsair-sf750")!,
+        evaluation: disputedEval,
+      });
+
+      render(
+        <WorkshopStudioShell
+          proof={omittedProof}
+          partsById={partsById}
+          webglCheck={() => ({ supported: true, contextVersion: "webgl2", reason: null })}
+          StudioCanvasComponent={() => <div data-testid="omitted-canvas" />}
+          onSwitchTo2D={() => {}}
+          renderFallbackProof={() => <div>2D Proof</div>}
+        />,
+      );
+
+      expect(screen.getByText(/3D GPU envelope omitted:/i)).toBeTruthy();
+
+      // App integration check: switching to 3D Studio in jsdom (no WebGL) preserves functional 2D proof.
+      render(<App />);
+      await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
+      fireEvent.click(screen.getByRole("button", { name: /3D Studio/i }));
+      expect(screen.getByText(/WebGL unavailable/i)).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Orthographic physical proof" })).toBeTruthy();
     });
   });
 });

@@ -4,10 +4,17 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
+import type { CaseProofModel } from "./caseProof";
+import { ProofScene } from "./ProofScene";
+
 export interface StudioFoundationCanvasProps {
   onContextLost: () => void;
   onContextRestored: () => void;
   onReady?: () => void;
+  /** Optional M5.4 engine-backed proof model; omitted in bare studio mode. */
+  proof?: CaseProofModel | null;
+  selectedRuleId?: string | null;
+  onSelectRule?: (ruleId: string) => void;
 }
 
 /**
@@ -47,7 +54,7 @@ function StudioEnvironment({ onReady }: { onReady?: () => void }) {
     const controls = new OrbitControls(camera, gl.domElement);
     controls.enableDamping = false;
     controls.enablePan = true;
-    controls.minDistance = 1.1;
+    controls.minDistance = 0.45;
     controls.maxDistance = 6.5;
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.minPolarAngle = 0.18;
@@ -176,6 +183,9 @@ export default function StudioFoundationCanvas({
   onContextLost,
   onContextRestored,
   onReady,
+  proof = null,
+  selectedRuleId = null,
+  onSelectRule,
 }: StudioFoundationCanvasProps) {
   const cleanupRef = useRef<(() => void) | null>(null);
 
@@ -191,7 +201,12 @@ export default function StudioFoundationCanvas({
       frameloop="demand"
       dpr={[1, 1.5]}
       shadows={false}
-      camera={{ position: [2.1, 1.45, 2.25], fov: 36, near: 0.05, far: 30 }}
+      camera={{
+        position: proof?.gpuAssembly ? [0.58, 0.40, 0.64] : [2.1, 1.45, 2.25],
+        fov: 36,
+        near: 0.02,
+        far: 30,
+      }}
       gl={{
         antialias: true,
         alpha: false,
@@ -223,6 +238,13 @@ export default function StudioFoundationCanvas({
       }}
     >
       <StudioEnvironment onReady={onReady} />
+      {proof ? (
+        <ProofScene
+          proof={proof}
+          selectedRuleId={selectedRuleId}
+          onSelectRule={onSelectRule}
+        />
+      ) : null}
     </Canvas>
   );
 }

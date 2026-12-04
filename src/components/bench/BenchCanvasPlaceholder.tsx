@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Box, Camera, Crosshair, Layers, RotateCcw } from "lucide-react";
 
 import type { BiosPcieLinkSpeed } from "@/core/generated/BiosPcieLinkSpeed";
@@ -20,6 +20,7 @@ import {
 } from "./benchSpecimens";
 import { ProofProjections } from "./ProofProjections";
 import type { OrthographicViewId } from "./orthographicProof";
+import { buildCaseProof } from "./studio/caseProof";
 import { WorkshopStudioShell } from "./studio/WorkshopStudioShell";
 
 interface BenchCanvasPlaceholderProps {
@@ -75,6 +76,21 @@ export function BenchCanvasPlaceholder({
 }: BenchCanvasPlaceholderProps) {
   const [viewportMode, setViewportMode] = useState<"2d" | "3d">("2d");
   const casePart = build.case ? (partsById.get(build.case) ?? null) : null;
+  const gpuPart = build.gpu ? (partsById.get(build.gpu) ?? null) : null;
+  const coolerPart = build.cooler ? (partsById.get(build.cooler) ?? null) : null;
+  const psuPart = build.psu ? (partsById.get(build.psu) ?? null) : null;
+
+  const caseProof = useMemo(
+    () =>
+      buildCaseProof({
+        casePart,
+        gpuPart,
+        coolerPart,
+        psuPart,
+        evaluation,
+      }),
+    [casePart, gpuPart, coolerPart, psuPart, evaluation],
+  );
 
   const panelMode: PanelMode = build.panel_mode ?? "steel";
   const gpuOrientation: GpuOrientation = build.gpu_orientation ?? "horizontal";
@@ -356,6 +372,10 @@ export function BenchCanvasPlaceholder({
         <div className="min-w-0 overflow-hidden rounded-[2px] border border-line bg-surface-panel/90 p-2 sm:p-3">
           {viewportMode === "3d" ? (
             <WorkshopStudioShell
+              proof={caseProof}
+              partsById={partsById}
+              selectedRuleId={selectedRuleId}
+              onSelectRule={onSelectRule}
               onSwitchTo2D={() => setViewportMode("2d")}
               renderFallbackProof={() => (
                 <ProofProjections

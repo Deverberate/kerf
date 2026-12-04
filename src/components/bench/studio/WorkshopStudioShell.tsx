@@ -9,6 +9,12 @@ import {
 } from "react";
 import { AlertTriangle, Box, Layers, RotateCcw } from "lucide-react";
 
+import type { Component } from "@/core/generated/Component";
+import { Chip, VERDICT_PRESENTATION, ruleTitle } from "@/components/ui";
+import { cx } from "@/lib/cx";
+import { formatDelta, formatQuantity, hostOf } from "@/lib/format";
+
+import type { CaseProofModel } from "./caseProof";
 import { StudioErrorBoundary } from "./StudioErrorBoundary";
 import type { StudioFoundationCanvasProps } from "./StudioFoundationCanvas";
 import { detectWebGLSupport, type WebGLCapability } from "./webglSupport";
@@ -16,6 +22,12 @@ import { detectWebGLSupport, type WebGLCapability } from "./webglSupport";
 const LazyStudioFoundationCanvas = lazy(() => import("./StudioFoundationCanvas"));
 
 interface WorkshopStudioShellProps {
+  /** Authoritative engine-backed proof model (optional during bare stage mode). */
+  proof?: CaseProofModel | null;
+  /** Catalog map used strictly for displaying part names in the studio HUD. */
+  partsById?: Map<string, Component>;
+  selectedRuleId?: string | null;
+  onSelectRule?: (ruleId: string) => void;
   /** Renders the live interactive 2D orthographic proof as functional fallback. */
   renderFallbackProof: () => ReactNode;
   /** Returns the bench mode explicitly to 2D Orthographic Proof. */
@@ -35,6 +47,10 @@ interface WorkshopStudioShellProps {
  * orthographic fallback at every failure state.
  */
 export function WorkshopStudioShell({
+  proof = null,
+  partsById,
+  selectedRuleId = null,
+  onSelectRule,
   renderFallbackProof,
   onSwitchTo2D,
   webglCheck = detectWebGLSupport,
@@ -68,6 +84,25 @@ export function WorkshopStudioShell({
   const handleCanvasReady = useCallback(() => {
     setCanvasReady(true);
   }, []);
+
+  const evaluatedCase =
+    proof?.partIds.caseId && partsById ? (partsById.get(proof.partIds.caseId) ?? null) : null;
+  const evaluatedGpu =
+    proof?.partIds.gpuId && partsById ? (partsById.get(proof.partIds.gpuId) ?? null) : null;
+  const verdictMeta = proof?.verdict ? VERDICT_PRESENTATION[proof.verdict] : null;
+  const primarySpatial = proof?.spatialFindings[0] ?? null;
+  const provenanceHosts = Array.from(
+    new Set(
+      [
+        primarySpatial?.caseProvenance?.source_url
+          ? hostOf(primarySpatial.caseProvenance.source_url)
+          : null,
+        primarySpatial?.partProvenance?.source_url
+          ? hostOf(primarySpatial.partProvenance.source_url)
+          : null,
+      ].filter((h): h is string => Boolean(h)),
+    ),
+  );
 
   // Pre-flight gate: avoid importing/initializing Three.js when WebGL is absent.
   if (!capability.supported) {
@@ -114,27 +149,43 @@ export function WorkshopStudioShell({
           renderFallbackProof()
         ) : (
           <div className="relative overflow-hidden rounded-[2px] border border-line bg-carbon-950">
-            {/* Minimal M5.1 Studio HUD overlay */}
+            {/* M5.4b Proof-Driven Studio HUD */}
             <div className="pointer-events-none relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-panel/90 px-3 py-2 font-mono text-[10px]">
-              <div className="flex items-center gap-2 text-ink-dim">
-                <Box className="size-3.5 text-accent" aria-hidden="true" />
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-ink-dim">
+                <Box className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
                 <span className="uppercase tracking-[0.12em] text-ink">
-                  3D Studio · Foundation
+                  3D Studio · Engine Proof
                 </span>
                 <span className="rounded-[2px] border border-line bg-surface-recessed px-1.5 py-0.5 text-[9px] uppercase tracking-[0.1em] text-ink-faint">
                   {capability.contextVersion ?? "webgl"}
                 </span>
+                {evaluatedCase || evaluatedGpu ? (
+                  <span className="truncate text-ink-dim">
+                    {evaluatedCase ? evaluatedCase.model : "No case"} ·{" "}
+                    {evaluatedGpu ? evaluatedGpu.model : "No GPU"}
+                  </span>
+                ) : null}
               </div>
-              <span className="text-[10px] text-ink-faint">
-                {canvasReady
-                  ? "On-Demand Render · Drag to Orbit · Scroll to Zoom"
-                  : "Initializing WebGL Studio…"}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {verdictMeta ? (
+                  <Chip tone={verdictMeta.tone} showIcon>
+                    {verdictMeta.label}
+                  </Chip>
+                ) : null}
+                <span className="text-[10px] text-ink-faint">
+                  {canvasReady
+                    ? "On-Demand Render · Drag to Orbit · Scroll to Zoom"
+                    : "Initializing WebGL Studio…"}
+                </span>
+              </div>
             </div>
 
             <div className="relative h-[320px] w-full sm:h-[380px] lg:h-[420px]">
               <Suspense fallback={<StudioLoadingState />}>
                 <StudioCanvasComponent
+                  proof={proof}
+                  selectedRuleId={selectedRuleId}
+                  onSelectRule={onSelectRule}
                   onContextLost={handleContextLost}
                   onContextRestored={handleContextRestored}
                   onReady={handleCanvasReady}
@@ -142,9 +193,85 @@ export function WorkshopStudioShell({
               </Suspense>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-panel/90 px-3 py-1.5 font-mono text-[10px] text-ink-faint">
-              <span>Stage Datum: chassis_world [0, 0, 0] mm · Empty Bench Foundation (M5.1)</span>
-              <span>Physical hardware meshes arrive in M5.3; 2D Proof holds full precision.</span>
+            {/* M5.4b Spatial vs Textual Disclosure Footer (read-only status) */}
+            <div
+              aria-label="3D studio proof disclosures"
+              className="flex flex-col gap-2 border-t border-line bg-surface-panel/90 px-3 py-2 font-mono text-[10px] text-ink-faint"
+            >
+              {proof ? (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-ink-dim">
+                      Datum: Local GPU bay [0, 0, 0] · Manufacturer specs (not OEM CAD)
+                      {provenanceHosts.length > 0 ? ` · Sources: ${provenanceHosts.join(", ")}` : ""}
+                    </span>
+                    <span>
+                      Breach volumes show measured clearance excess, not confirmed chassis collision.
+                    </span>
+                  </div>
+
+                  {!proof.gpuAssembly ? (
+                    <p className="rounded-[2px] border border-dashed border-line-strong bg-surface-recessed px-2.5 py-1.5 text-ink-dim">
+                      3D GPU envelope omitted: incomplete, disputed, stale, or unavailable axis evidence (no dimensions invented).
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="uppercase tracking-[0.1em] text-ink-dim">
+                      Spatial ({proof.spatialFindings.length}):
+                    </span>
+                    {proof.spatialFindings.length === 0 ? (
+                      <span>None plotted</span>
+                    ) : (
+                      proof.spatialFindings.map((finding) => (
+                        <span
+                          key={finding.ruleId}
+                          className={cx(
+                            "num-tech rounded-[2px] border px-1.5 py-0.5",
+                            finding.exceeds
+                              ? "border-fail-border bg-fail-surface text-fail"
+                              : "border-line bg-surface-recessed text-ink-dim",
+                            selectedRuleId === finding.ruleId && "ring-1 ring-accent",
+                          )}
+                        >
+                          {ruleTitle(finding.ruleId)} ({finding.axis.toUpperCase()}):{" "}
+                          {formatQuantity("mm", finding.actualMm)}/{formatQuantity("mm", finding.limitMm)}{" "}
+                          ({formatDelta("mm", finding.deltaMm)})
+                        </span>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="uppercase tracking-[0.1em] text-ink-dim">
+                      Textual-only ({proof.textualFindings.length}):
+                    </span>
+                    {proof.textualFindings.map((finding) => (
+                      <span
+                        key={finding.ruleId}
+                        className={cx(
+                          "rounded-[2px] border px-1.5 py-0.5",
+                          finding.outcome === "INCOMPATIBLE"
+                            ? "border-fail-border bg-fail-surface text-fail"
+                            : finding.outcome === "INSUFFICIENT_DATA"
+                              ? "border-unknown-border bg-unknown-surface text-unknown"
+                              : "border-line bg-surface-recessed text-ink-faint",
+                        )}
+                      >
+                        {ruleTitle(finding.ruleId)}
+                        {finding.evidence
+                          ? `: ${formatQuantity(finding.evidence.unit, finding.evidence.actual)}/${formatQuantity(finding.evidence.unit, finding.evidence.limit)}`
+                          : ""}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Stage Datum: chassis_world [0, 0, 0] mm · Empty Bench Foundation (M5.1)</span>
+                  <span>2D Proof remains authoritative and interactively synchronized.</span>
+                </div>
+              )}
             </div>
           </div>
         )}
