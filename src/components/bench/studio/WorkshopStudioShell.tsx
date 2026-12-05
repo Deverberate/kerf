@@ -3,6 +3,7 @@ import {
   lazy,
   useCallback,
   useMemo,
+  useRef,
   useState,
   type ComponentType,
   type ReactNode,
@@ -23,7 +24,11 @@ import type {
   StudioFoundationCanvasProps,
   StudioPresentationMode,
 } from "./StudioFoundationCanvas";
-import { detectWebGLSupport, type WebGLCapability } from "./webglSupport";
+import {
+  detectWebGLSupport,
+  invalidateWebGLSupportCache,
+  type WebGLCapability,
+} from "./webglSupport";
 
 const LazyStudioFoundationCanvas = lazy(() => import("./StudioFoundationCanvas"));
 
@@ -108,6 +113,7 @@ export function WorkshopStudioShell({
   const [contextLost, setContextLost] = useState(false);
   const [canvasReady, setCanvasReady] = useState(false);
   const [presentationMode, setPresentationMode] = useState<StudioPresentationMode>("cutaway");
+  const contextLostRef = useRef(false);
 
   const hasNr200pExterior = proof?.partIds.caseId === "case-cm-nr200p";
   const showExteriorShell = hasNr200pExterior && presentationMode !== "proof_only";
@@ -118,19 +124,39 @@ export function WorkshopStudioShell({
   }, [webglCheck, attemptKey]);
 
   const handleRetry = useCallback(() => {
+    invalidateWebGLSupportCache();
+    contextLostRef.current = false;
     setContextLost(false);
     setCanvasReady(false);
     setAttemptKey((prev) => prev + 1);
   }, []);
 
+  const handleBoundaryError = useCallback(() => {
+    invalidateWebGLSupportCache();
+    contextLostRef.current = false;
+    setContextLost(false);
+    setCanvasReady(false);
+  }, []);
+
   const handleContextLost = useCallback(() => {
+    if (contextLostRef.current) {
+      return;
+    }
+    contextLostRef.current = true;
+    invalidateWebGLSupportCache();
     setContextLost(true);
     setCanvasReady(false);
   }, []);
 
   const handleContextRestored = useCallback(() => {
+    if (!contextLostRef.current) {
+      return;
+    }
+    contextLostRef.current = false;
     setContextLost(false);
-    setCanvasReady(true);
+    setCanvasReady(false);
+    // Cleanly remount the 3D scene so PMREM/CanvasTexture/renderer targets rebuild on the restored context.
+    setAttemptKey((prev) => prev + 1);
   }, []);
 
   const handleCanvasReady = useCallback(() => {
@@ -205,14 +231,22 @@ export function WorkshopStudioShell({
 
       <StudioErrorBoundary
         key={attemptKey}
+        onError={handleBoundaryError}
         onRetry={handleRetry}
         onFallbackTo2D={onSwitchTo2D}
         fallbackContent={renderFallbackProof()}
       >
-        {contextLost ? (
-          renderFallbackProof()
-        ) : (
-          <div className="relative overflow-hidden rounded-[2px] border border-line bg-carbon-950">
+        {contextLost ? renderFallbackProof() : null}
+
+        {/* Keep the lost canvas subtree mounted (hidden) so webglcontextrestored can fire when the browser recovers the context; explicit Retry 3D increments attemptKey to remount cleanly. */}
+        <div
+          hidden={contextLost}
+          aria-hidden={contextLost}
+          className={cx(
+            "relative overflow-hidden rounded-[2px] border border-line bg-carbon-950",
+            contextLost && "hidden",
+          )}
+        >
             {/* M5.4b + M5.6b Proof-Driven Studio HUD */}
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-panel/90 px-3 py-2 font-mono text-[10px]">
               <div className="flex min-w-0 flex-wrap items-center gap-2 text-ink-dim">
@@ -277,7 +311,11 @@ export function WorkshopStudioShell({
               </div>
             </div>
 
-            <div className="relative h-[320px] w-full sm:h-[380px] lg:h-[420px]">
+            <div
+              role="region"
+              aria-label="Interactive 3D case clearance viewport"
+              className="relative h-[320px] w-full sm:h-[380px] lg:h-[420px]"
+            >
               <Suspense fallback={<StudioLoadingState />}>
                 <StudioCanvasComponent
                   proof={proof}
@@ -448,7 +486,6 @@ export function WorkshopStudioShell({
               )}
             </div>
           </div>
-        )}
       </StudioErrorBoundary>
     </section>
   );

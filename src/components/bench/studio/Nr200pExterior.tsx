@@ -353,7 +353,6 @@ export function Nr200pExterior({
     materials.steelPanelShellMat.opacity = clampedOpacity;
     materials.oppositePanelMat.opacity = clampedOppositeOpacity;
     materials.oppositePanelMat.depthWrite = clampedOppositeOpacity >= 0.99;
-    materials.oppositePanelMat.needsUpdate = true;
     materials.byRole.frit.opacity = 0.8 * clampedOpacity;
     invalidate();
   }, [

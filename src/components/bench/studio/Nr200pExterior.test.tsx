@@ -195,4 +195,74 @@ describe("M5.6a Nr200pExterior component invariants", () => {
     geoDisposeSpy.mockRestore();
     consoleErrorSpy.mockRestore();
   });
+
+  it("creates and disposes perforated CanvasTexture, updates oppositePanelOpacity without version churn, and cleans up across repeated mount/unmount cycles", () => {
+    const fillRect = vi.fn();
+    const beginPath = vi.fn();
+    const arc = vi.fn();
+    const fill = vi.fn();
+    const mock2DContext = {
+      fillStyle: "",
+      fillRect,
+      beginPath,
+      arc,
+      fill,
+    } as unknown as CanvasRenderingContext2D;
+
+    const getContextSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation((contextId: string) => (contextId === "2d" ? mock2DContext : null));
+    const texDisposeSpy = vi.spyOn(THREE.CanvasTexture.prototype, "dispose");
+    const matDisposeSpy = vi.spyOn(THREE.Material.prototype, "dispose");
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const standaloneTex = createPerforatedSteelTexture();
+      expect(standaloneTex).toBeInstanceOf(THREE.CanvasTexture);
+      expect(standaloneTex!.wrapS).toBe(THREE.RepeatWrapping);
+      expect(standaloneTex!.wrapT).toBe(THREE.RepeatWrapping);
+      expect(standaloneTex!.colorSpace).toBe(THREE.SRGBColorSpace);
+      expect(standaloneTex!.repeat.x).toBe(8);
+      expect(standaloneTex!.repeat.y).toBe(5);
+      expect(arc).toHaveBeenCalled();
+      standaloneTex!.dispose();
+      const disposalsAfterStandalone = texDisposeSpy.mock.calls.length;
+
+      // Repeated mount/unmount cleanly creates and disposes owned CanvasTextures and materials.
+      for (let cycle = 0; cycle < 3; cycle++) {
+        const { container, rerender, unmount } = render(
+          <Nr200pExterior panelMode="steel" oppositePanelOpacity={0.16} />,
+        );
+        const oppMesh = container.querySelector('mesh[name="opposite-side-panel"]');
+        expect(oppMesh).toBeTruthy();
+
+        const reactPropsKey = Object.keys(oppMesh!).find((k) => k.startsWith("__reactProps$"));
+        const oppMat = reactPropsKey
+          ? ((oppMesh as unknown as Record<string, { material?: THREE.MeshStandardMaterial }>)[
+              reactPropsKey
+            ]?.material)
+          : undefined;
+        expect(oppMat).toBeDefined();
+        const initialVersion = oppMat!.version;
+        expect(oppMat!.opacity).toBeCloseTo(0.16, 4);
+        expect(oppMat!.depthWrite).toBe(false);
+
+        rerender(<Nr200pExterior panelMode="steel" oppositePanelOpacity={1} />);
+        expect(oppMat!.opacity).toBe(1);
+        expect(oppMat!.depthWrite).toBe(true);
+        // Phase 2B hygiene: updating opacity/depthWrite at constant transparent=true avoids redundant needsUpdate version bumps.
+        expect(oppMat!.version).toBe(initialVersion);
+
+        const matsBeforeUnmount = matDisposeSpy.mock.calls.length;
+        unmount();
+        expect(texDisposeSpy.mock.calls.length).toBe(disposalsAfterStandalone + cycle + 1);
+        expect(matDisposeSpy.mock.calls.length).toBeGreaterThan(matsBeforeUnmount);
+      }
+    } finally {
+      getContextSpy.mockRestore();
+      texDisposeSpy.mockRestore();
+      matDisposeSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
+    }
+  });
 });

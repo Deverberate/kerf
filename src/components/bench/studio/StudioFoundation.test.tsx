@@ -1,4 +1,4 @@
-import { lazy, type ReactNode } from "react";
+import { lazy, useEffect, type ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
@@ -10,30 +10,67 @@ const r3fMockState = vi.hoisted(() => ({
   controlsUpdate: vi.fn(),
   frameCallbacks: [] as Array<(state: unknown, delta: number) => void>,
   listeners: new Map<string, Set<() => void>>(),
+  lastCanvasDomElement: null as HTMLCanvasElement | null,
+  stableScene: null as THREE.Scene | null,
+  stableGl: null as Record<string, unknown> | null,
 }));
+
+function getStableR3fGl(): Record<string, unknown> {
+  if (!r3fMockState.stableGl) {
+    r3fMockState.stableGl = {
+      domElement: document.createElement("canvas"),
+      capabilities: { isWebGL2: true, maxTextureSize: 4096 },
+      extensions: { has: () => false, get: () => null },
+      compile: vi.fn(),
+      getRenderTarget: vi.fn(() => null),
+      setRenderTarget: vi.fn(),
+      setState: vi.fn(),
+      getDrawingBufferSize: vi.fn(() => new THREE.Vector2(800, 420)),
+      getPixelRatio: vi.fn(() => 1),
+      state: { buffers: { depth: { setMask: vi.fn() } } },
+    };
+  }
+  return r3fMockState.stableGl;
+}
 
 vi.mock("@react-three/fiber", async () => {
   const actual = await vi.importActual<typeof import("@react-three/fiber")>("@react-three/fiber");
   return {
     ...actual,
-    Canvas: ({ children }: { children?: ReactNode }) => (
-      <div data-testid="mock-r3f-canvas">{children}</div>
-    ),
+    Canvas: ({
+      children,
+      onCreated,
+    }: {
+      children?: ReactNode;
+      onCreated?: (state: { gl: THREE.WebGLRenderer; invalidate: () => void }) => void;
+    }) => {
+      useEffect(() => {
+        const glMock = getStableR3fGl();
+        r3fMockState.lastCanvasDomElement = glMock.domElement as HTMLCanvasElement;
+        onCreated?.({
+          gl: {
+            domElement: glMock.domElement,
+            toneMapping: THREE.NoToneMapping,
+            toneMappingExposure: 1,
+          } as unknown as THREE.WebGLRenderer,
+          invalidate: r3fMockState.invalidate,
+        });
+        return () => {
+          r3fMockState.stableGl = null;
+          r3fMockState.stableScene = null;
+        };
+        // Run once per Canvas mount to mimic R3F onCreated lifecycle.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, []);
+      return <div data-testid="mock-r3f-canvas">{children}</div>;
+    },
     useThree: (selector?: (state: unknown) => unknown) => {
+      if (!r3fMockState.stableScene) {
+        r3fMockState.stableScene = new THREE.Scene();
+      }
       const state = {
-        gl: {
-          domElement: document.createElement("canvas"),
-          capabilities: { isWebGL2: true, maxTextureSize: 4096 },
-          extensions: { has: () => false, get: () => null },
-          compile: vi.fn(),
-          getRenderTarget: vi.fn(() => null),
-          setRenderTarget: vi.fn(),
-          setState: vi.fn(),
-          getDrawingBufferSize: vi.fn(() => new THREE.Vector2(800, 420)),
-          getPixelRatio: vi.fn(() => 1),
-          state: { buffers: { depth: { setMask: vi.fn() } } },
-        },
-        scene: new THREE.Scene(),
+        gl: getStableR3fGl(),
+        scene: r3fMockState.stableScene,
         camera: r3fMockState.camera,
         invalidate: r3fMockState.invalidate,
         raycaster: { params: { Line: { threshold: 1 } } },
@@ -80,11 +117,13 @@ import { loadEngine } from "@/core/engine";
 import type { BuildState } from "@/core/generated/BuildState";
 
 import { buildCaseProof } from "./caseProof";
+import { BenchCanvasPlaceholder } from "../BenchCanvasPlaceholder";
+import { NOOP_RAYCAST } from "./Nr200pExterior";
 import {
   NR200P_EXTERIOR_DISCLOSURE,
   NR200P_ILLUSTRATIVE_DIMENSIONS,
 } from "./nr200pGeometry";
-import { detectWebGLSupport } from "./webglSupport";
+import { detectWebGLSupport, invalidateWebGLSupportCache } from "./webglSupport";
 import { WorkshopStudioShell } from "./WorkshopStudioShell";
 import StudioFoundationCanvas, {
   CAMERA_SHOT_PRESETS,
@@ -707,11 +746,14 @@ describe("M5.1 Rendering Foundation", () => {
 
       const origMatchMedia = window.matchMedia;
       let reducedMatches = false;
+      const mediaListeners = new Set<(e: MediaQueryListEvent) => void>();
       window.matchMedia = vi.fn().mockImplementation((query: string) => ({
         matches: reducedMatches,
         media: query,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
+        addEventListener: (_: string, fn: (e: MediaQueryListEvent) => void) =>
+          mediaListeners.add(fn),
+        removeEventListener: (_: string, fn: (e: MediaQueryListEvent) => void) =>
+          mediaListeners.delete(fn),
       })) as unknown as typeof window.matchMedia;
 
       const engine = await loadEngine();
@@ -879,6 +921,11 @@ describe("M5.1 Rendering Foundation", () => {
 
       // Reduced motion -> immediate snap on shot change with no per-frame interpolation needed.
       reducedMatches = true;
+      act(() => {
+        for (const fn of mediaListeners) {
+          fn({ matches: true } as MediaQueryListEvent);
+        }
+      });
       rerender(
         <StudioFoundationCanvas
           proof={nrProof}
@@ -901,6 +948,499 @@ describe("M5.1 Rendering Foundation", () => {
 
       unmount();
       window.matchMedia = origMatchMedia;
+      pmremSpy.mockRestore();
+      pmremCompileSpy.mockRestore();
+      pmremDisposeSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
+    });
+  });
+
+  describe("M5.7 regression hardening", () => {
+    it("caches supported WebGL probe briefly within TTL, clears on invalidation/forceFresh, and avoids poisoning fallback", () => {
+      invalidateWebGLSupportCache();
+      const loseContext = vi.fn();
+      let mode: "webgl2" | "none" = "webgl2";
+
+      const getContextSpy = vi
+        .spyOn(HTMLCanvasElement.prototype, "getContext")
+        .mockImplementation((id: string) => {
+          if (mode === "webgl2" && id === "webgl2") {
+            return { getExtension: vi.fn(() => ({ loseContext })) } as unknown as RenderingContext;
+          }
+          return null;
+        });
+
+      try {
+        const first = detectWebGLSupport();
+        const second = detectWebGLSupport();
+        expect(first).toEqual({ supported: true, contextVersion: "webgl2", reason: null });
+        expect(second).toEqual(first);
+        expect(getContextSpy).toHaveBeenCalledTimes(1);
+        expect(loseContext).toHaveBeenCalledTimes(1);
+
+        // forceFresh bypasses the cached probe immediately.
+        detectWebGLSupport(undefined, { forceFresh: true });
+        expect(getContextSpy).toHaveBeenCalledTimes(2);
+
+        // After invalidation + unsupported driver failure, retry does not stay poisoned when driver recovers.
+        invalidateWebGLSupportCache();
+        mode = "none";
+        const failed = detectWebGLSupport();
+        expect(failed.supported).toBe(false);
+
+        mode = "webgl2";
+        const recovered = detectWebGLSupport();
+        expect(recovered.supported).toBe(true);
+      } finally {
+        invalidateWebGLSupportCache();
+        getContextSpy.mockRestore();
+      }
+    });
+
+    it("keeps lost canvas reachable for webglcontextrestored, blocks duplicate loss, remounts cleanly, and removes listeners on unmount", async () => {
+      invalidateWebGLSupportCache();
+      const pmremSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "fromScene")
+        .mockReturnValue({ texture: new THREE.Texture(), dispose: vi.fn() } as unknown as THREE.WebGLRenderTarget);
+      const pmremCompileSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "compileEquirectangularShader")
+        .mockImplementation(() => {});
+      const pmremDisposeSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "dispose")
+        .mockImplementation(() => {});
+      const addSpy = vi.spyOn(HTMLCanvasElement.prototype, "addEventListener");
+      const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const engine = await loadEngine();
+      const partsById = new Map(engine.parts().map((p) => [p.id, structuredClone(p)]));
+      const nrBuild: BuildState = {
+        case: "case-cm-nr200p",
+        motherboard: "mb-asus-rog-strix-b650e-i",
+        cpu: "cpu-amd-ryzen-5-7600",
+        cooler: "cooler-noctua-nh-l9x65",
+        memory: "mem-gskill-trident-z5-32gb",
+        gpu: "gpu-msi-rtx-4070-ti-super-ventus-3x",
+        psu: "psu-corsair-sf750",
+        gpu_orientation: "horizontal",
+        panel_mode: "tempered_glass",
+        uses_riser: false,
+      };
+      const nrProof = buildCaseProof({
+        casePart: partsById.get("case-cm-nr200p")!,
+        gpuPart: partsById.get(nrBuild.gpu!)!,
+        coolerPart: partsById.get(nrBuild.cooler!)!,
+        psuPart: partsById.get(nrBuild.psu!)!,
+        evaluation: engine.evaluate(nrBuild),
+      });
+
+      r3fMockState.camera = new THREE.PerspectiveCamera();
+      r3fMockState.controlsTarget = new THREE.Vector3();
+      r3fMockState.listeners.clear();
+
+      const { unmount } = render(
+        <WorkshopStudioShell
+          proof={nrProof}
+          partsById={partsById}
+          webglCheck={() => ({ supported: true, contextVersion: "webgl2", reason: null })}
+          StudioCanvasComponent={StudioFoundationCanvas}
+          onSwitchTo2D={() => {}}
+          renderFallbackProof={() => (
+            <div role="region" aria-label="Orthographic physical proof">
+              2D Proof Active
+            </div>
+          )}
+        />,
+      );
+
+      const firstCanvas = r3fMockState.lastCanvasDomElement!;
+      const removeFirstSpy = vi.spyOn(firstCanvas, "removeEventListener");
+      expect(firstCanvas).toBeInstanceOf(HTMLCanvasElement);
+      expect(
+        addSpy.mock.calls.filter(
+          (c) => c[0] === "webglcontextlost" || c[0] === "webglcontextrestored",
+        ),
+      ).toHaveLength(2);
+
+      // Dispatch webglcontextlost -> preventDefault() is called and usable 2D fallback renders while canvas wrapper remains hidden (mounted).
+      const lostEvent = new Event("webglcontextlost", { cancelable: true });
+      act(() => {
+        firstCanvas.dispatchEvent(lostEvent);
+      });
+      expect(lostEvent.defaultPrevented).toBe(true);
+      expect(screen.getByText(/WebGL context lost/i)).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Orthographic physical proof" })).toBeTruthy();
+      expect(screen.queryByRole("region", { name: "Interactive 3D case clearance viewport" })).toBeNull();
+
+      // Duplicate contextlost event does not trigger duplicate handling or extra listeners.
+      const duplicateLostEvent = new Event("webglcontextlost", { cancelable: true });
+      act(() => {
+        firstCanvas.dispatchEvent(duplicateLostEvent);
+      });
+      expect(duplicateLostEvent.defaultPrevented).toBe(true);
+
+      // Dispatching webglcontextrestored on the kept-alive canvas triggers clean remount and listener transfer.
+      act(() => {
+        firstCanvas.dispatchEvent(new Event("webglcontextrestored"));
+      });
+      expect(screen.queryByText(/WebGL context lost/i)).toBeNull();
+      expect(screen.getAllByRole("region", { name: "Interactive 3D case clearance viewport" })).toHaveLength(1);
+
+      const secondCanvas = r3fMockState.lastCanvasDomElement!;
+      const removeSecondSpy = vi.spyOn(secondCanvas, "removeEventListener");
+      expect(secondCanvas).not.toBe(firstCanvas);
+      expect(
+        removeFirstSpy.mock.calls.filter(
+          ([type]) => type === "webglcontextlost" || type === "webglcontextrestored",
+        ),
+      ).toHaveLength(2);
+
+      // Unmounting cleans up listeners from the restored canvas with zero stale handlers.
+      unmount();
+      expect(
+        removeSecondSpy.mock.calls.filter(
+          ([type]) => type === "webglcontextlost" || type === "webglcontextrestored",
+        ),
+      ).toHaveLength(2);
+
+      addSpy.mockRestore();
+      removeFirstSpy.mockRestore();
+      removeSecondSpy.mockRestore();
+      pmremSpy.mockRestore();
+      pmremCompileSpy.mockRestore();
+      pmremDisposeSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
+    });
+
+    it("frames late-arriving proof without overriding manual orbit, interrupts transitions on OrbitControls start, and toggles plinth cleanly", async () => {
+      const pmremSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "fromScene")
+        .mockReturnValue({ texture: new THREE.Texture(), dispose: vi.fn() } as unknown as THREE.WebGLRenderTarget);
+      const pmremCompileSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "compileEquirectangularShader")
+        .mockImplementation(() => {});
+      const pmremDisposeSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "dispose")
+        .mockImplementation(() => {});
+      const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const origMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })) as unknown as typeof window.matchMedia;
+
+      const engine = await loadEngine();
+      const partsById = new Map(engine.parts().map((p) => [p.id, structuredClone(p)]));
+      const nrBuild: BuildState = {
+        case: "case-cm-nr200p",
+        motherboard: "mb-asus-rog-strix-b650e-i",
+        cpu: "cpu-amd-ryzen-5-7600",
+        cooler: "cooler-noctua-nh-l9x65",
+        memory: "mem-gskill-trident-z5-32gb",
+        gpu: "gpu-msi-rtx-4070-ti-super-ventus-3x",
+        psu: "psu-corsair-sf750",
+        gpu_orientation: "horizontal",
+        panel_mode: "tempered_glass",
+        uses_riser: false,
+      };
+      const nrProof = buildCaseProof({
+        casePart: partsById.get("case-cm-nr200p")!,
+        gpuPart: partsById.get(nrBuild.gpu!)!,
+        coolerPart: partsById.get(nrBuild.cooler!)!,
+        psuPart: partsById.get(nrBuild.psu!)!,
+        evaluation: engine.evaluate(nrBuild),
+      });
+
+      // Case A: Bare canvas (proof=null) -> late proof arrives before any user orbit -> camera transitions to overview preset.
+      r3fMockState.camera = new THREE.PerspectiveCamera();
+      r3fMockState.controlsTarget = new THREE.Vector3();
+      r3fMockState.frameCallbacks = [];
+      r3fMockState.listeners.clear();
+
+      const viewA = render(
+        <StudioFoundationCanvas
+          proof={null}
+          activeShot="overview"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      expect(r3fMockState.camera.position.x).toBeCloseTo(1.65, 4);
+
+      viewA.rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          activeShot="overview"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      const frameA = r3fMockState.frameCallbacks[r3fMockState.frameCallbacks.length - 1]!;
+      for (let i = 0; i < 10; i++) frameA({}, 0.05);
+      expect(r3fMockState.camera.position.x).toBeCloseTo(CAMERA_SHOT_PRESETS.overview.position[0], 4);
+      expect(r3fMockState.camera.position.z).toBeCloseTo(CAMERA_SHOT_PRESETS.overview.position[2], 4);
+
+      // Phase 2B datum plinth toggles `visible` cleanly without unmounting and suppresses raycasts.
+      const readMeshProps = (el: Element) => {
+        const key = Object.keys(el).find((k) => k.startsWith("__reactProps$"));
+        return key
+          ? ((el as unknown as Record<string, { visible?: boolean; raycast?: unknown }>)[key])
+          : undefined;
+      };
+      const plinthCutaway = viewA.container.querySelector('mesh[name="studio-datum-plinth"]')!;
+      expect(plinthCutaway).toBeTruthy();
+      expect(readMeshProps(plinthCutaway)?.visible).toBe(false);
+      expect(readMeshProps(plinthCutaway)?.raycast).toBe(NOOP_RAYCAST);
+
+      viewA.rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          activeShot="overview"
+          presentationMode="proof_only"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      expect(readMeshProps(viewA.container.querySelector('mesh[name="studio-datum-plinth"]')!)?.visible).toBe(true);
+      viewA.unmount();
+
+      // Case B: User moves camera while proof=null -> late proof preserves manual camera -> explicit shot selection transitions + OrbitControls start interrupts mid-flight.
+      r3fMockState.camera = new THREE.PerspectiveCamera();
+      r3fMockState.controlsTarget = new THREE.Vector3();
+      r3fMockState.frameCallbacks = [];
+      r3fMockState.listeners.clear();
+
+      const viewB = render(
+        <StudioFoundationCanvas
+          proof={null}
+          activeShot="overview"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      const startListeners = Array.from(r3fMockState.listeners.get("start") ?? []);
+      expect(startListeners).toHaveLength(1);
+      startListeners.forEach((fn) => fn());
+      r3fMockState.camera.position.set(0.88, 0.52, 0.96);
+
+      viewB.rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          activeShot="overview"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      const frameB = r3fMockState.frameCallbacks[r3fMockState.frameCallbacks.length - 1]!;
+      for (let i = 0; i < 10; i++) frameB({}, 0.05);
+      expect(r3fMockState.camera.position.x).toBeCloseTo(0.88, 4);
+      expect(r3fMockState.camera.position.z).toBeCloseTo(0.96, 4);
+
+      // Deliberate shot selection starts transition toward gpu_bay, then OrbitControls start interrupts mid-flight.
+      viewB.rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          activeShot="gpu_bay"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      frameB({}, 0.05);
+      frameB({}, 0.05);
+      const midLerpX = r3fMockState.camera.position.x;
+      expect(midLerpX).toBeLessThan(0.88);
+      expect(midLerpX).toBeGreaterThan(CAMERA_SHOT_PRESETS.gpu_bay.position[0]);
+
+      startListeners.forEach((fn) => fn());
+      r3fMockState.invalidate.mockClear();
+      for (let i = 0; i < 6; i++) frameB({}, 0.05);
+      expect(r3fMockState.camera.position.x).toBeCloseTo(midLerpX, 5);
+      expect(r3fMockState.invalidate).not.toHaveBeenCalled();
+
+      viewB.unmount();
+      // OrbitControls listeners cleanly removed on unmount (zero stale listeners).
+      expect(r3fMockState.listeners.get("start")?.size ?? 0).toBe(0);
+      expect(r3fMockState.listeners.get("change")?.size ?? 0).toBe(0);
+
+      window.matchMedia = origMatchMedia;
+      pmremSpy.mockRestore();
+      pmremCompileSpy.mockRestore();
+      pmremDisposeSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
+    });
+
+    it("exposes accessible 44px error-boundary controls, Switch to 2D recovery, and clean Retry 3D without duplicate regions", () => {
+      let shouldThrow = true;
+      const FlakyCanvas = (props: StudioFoundationCanvasProps) => {
+        if (shouldThrow) {
+          throw new Error("Simulated GPU init failure");
+        }
+        return <div data-testid="recovered-region-stub" data-shot={props.activeShot} />;
+      };
+      const onSwitchTo2D = vi.fn();
+      const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      render(
+        <WorkshopStudioShell
+          webglCheck={() => ({ supported: true, contextVersion: "webgl2", reason: null })}
+          StudioCanvasComponent={FlakyCanvas}
+          onSwitchTo2D={onSwitchTo2D}
+          renderFallbackProof={() => <div>Fallback 2D</div>}
+        />,
+      );
+
+      const retryBtn = screen.getByRole("button", { name: "Retry 3D studio initialization" });
+      const fallbackBtn = screen.getByRole("button", { name: "Switch to 2D Proof" });
+      expect(retryBtn.className).toContain("min-h-[44px]");
+      expect(retryBtn.className).toContain("focus-visible:outline-2");
+      expect(fallbackBtn.className).toContain("min-h-[44px]");
+      expect(fallbackBtn.className).toContain("focus-visible:outline-2");
+
+      fireEvent.click(fallbackBtn);
+      expect(onSwitchTo2D).toHaveBeenCalledTimes(1);
+
+      shouldThrow = false;
+      fireEvent.click(retryBtn);
+      expect(screen.getByTestId("recovered-region-stub")).toBeTruthy();
+      expect(
+        screen.getAllByRole("region", { name: "Interactive 3D case clearance viewport" }),
+      ).toHaveLength(1);
+
+      consoleErrorSpy.mockRestore();
+    });
+
+    it("supports BenchCanvasPlaceholder 2D -> 3D -> 2D round-trips, NR200P mode/case gating, SUPRIM X -> VENTUS restoration, and rule selection", async () => {
+      const pmremSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "fromScene")
+        .mockReturnValue({ texture: new THREE.Texture(), dispose: vi.fn() } as unknown as THREE.WebGLRenderTarget);
+      const pmremCompileSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "compileEquirectangularShader")
+        .mockImplementation(() => {});
+      const pmremDisposeSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "dispose")
+        .mockImplementation(() => {});
+      const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const getContextSpy = vi
+        .spyOn(HTMLCanvasElement.prototype, "getContext")
+        .mockImplementation((id: string) =>
+          id === "webgl2"
+            ? ({ getExtension: vi.fn(() => ({ loseContext: vi.fn() })) } as unknown as RenderingContext)
+            : null,
+        );
+
+      invalidateWebGLSupportCache();
+      r3fMockState.camera = new THREE.PerspectiveCamera();
+      r3fMockState.controlsTarget = new THREE.Vector3();
+
+      const engine = await loadEngine();
+      const partsById = new Map(engine.parts().map((p) => [p.id, structuredClone(p)]));
+
+      const nrBuild: BuildState = {
+        case: "case-cm-nr200p",
+        motherboard: "mb-asus-rog-strix-b650e-i",
+        cpu: "cpu-amd-ryzen-5-7600",
+        cooler: "cooler-noctua-nh-l9x65",
+        memory: "mem-gskill-trident-z5-32gb",
+        gpu: "gpu-msi-rtx-4070-ti-super-ventus-3x",
+        psu: "psu-corsair-sf750",
+        gpu_orientation: "horizontal",
+        panel_mode: "tempered_glass",
+        uses_riser: false,
+      };
+      const suprimBuild: BuildState = { ...nrBuild, gpu: "gpu-msi-rtx-4090-suprim-x" };
+      const q58Build: BuildState = { ...nrBuild, case: "case-lian-li-q58", uses_riser: true };
+
+      const onSelectRule = vi.fn();
+      const baseProps = {
+        partsById,
+        activeShot: "overview" as const,
+        onSelectShot: vi.fn(),
+        onPanelModeChange: vi.fn(),
+        onGpuOrientationChange: vi.fn(),
+        onUsesRiserChange: vi.fn(),
+        onBiosPcieLinkSpeedChange: vi.fn(),
+        onResetBench: vi.fn(),
+        onInspectAnchor: vi.fn(),
+        proofView: "front" as const,
+        onSelectProofView: vi.fn(),
+        selectedRuleId: null,
+        onSelectRule,
+      };
+
+      const { container, rerender } = render(
+        <BenchCanvasPlaceholder
+          {...baseProps}
+          build={nrBuild}
+          evaluation={engine.evaluate(nrBuild)}
+        />,
+      );
+
+      // Initial 2D experience renders SVG orthographic proof without mounting 3D canvas region.
+      expect(screen.queryByRole("region", { name: "Interactive 3D case clearance viewport" })).toBeNull();
+      expect(screen.getByRole("region", { name: /Orthographic physical proof/i })).toBeTruthy();
+
+      // Switch to 3D Studio -> lazy StudioFoundationCanvas resolves inside Suspense and mounts NR200P Cutaway shell cleanly.
+      fireEvent.click(screen.getByRole("button", { name: /3D Studio/i }));
+      await screen.findByRole("region", { name: "Interactive 3D case clearance viewport" });
+      await waitFor(() => {
+        expect(container.querySelector('group[name="nr200p-exterior-visual-shell"]')).toBeTruthy();
+      });
+
+      // Mode switches: Assembled & Proof Only vs Cutaway.
+      fireEvent.click(screen.getByRole("button", { name: "Assembled" }));
+      expect(screen.getByText(/Assembled view is visual presentation only/i)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Proof Only" }));
+      expect(container.querySelector('group[name="nr200p-exterior-visual-shell"]')).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Cutaway" }));
+      expect(container.querySelector('group[name="nr200p-exterior-visual-shell"]')).toBeTruthy();
+
+      // Swap to SUPRIM X -> breach slabs render cleanly and forward clicks to onSelectRule; restore VENTUS -> zero breaches.
+      rerender(
+        <BenchCanvasPlaceholder
+          {...baseProps}
+          build={suprimBuild}
+          evaluation={engine.evaluate(suprimBuild)}
+        />,
+      );
+      const lengthBreach = container.querySelector('group[name="limit-breach-gpu_length"] mesh')!;
+      expect(lengthBreach).toBeTruthy();
+      fireEvent.click(lengthBreach);
+      expect(onSelectRule).toHaveBeenCalledWith("gpu_length");
+
+      rerender(
+        <BenchCanvasPlaceholder
+          {...baseProps}
+          build={nrBuild}
+          evaluation={engine.evaluate(nrBuild)}
+        />,
+      );
+      expect(container.querySelector('group[name="limit-breach-gpu_length"]')).toBeNull();
+
+      // Non-NR200P case (Q58) hides presentation mode group & exterior shell.
+      rerender(
+        <BenchCanvasPlaceholder
+          {...baseProps}
+          build={q58Build}
+          evaluation={engine.evaluate(q58Build)}
+        />,
+      );
+      expect(screen.queryByRole("group", { name: "3D exterior presentation mode" })).toBeNull();
+      expect(container.querySelector('group[name="nr200p-exterior-visual-shell"]')).toBeNull();
+
+      // Returning to 2D Proof removes 3D viewport and restores interactive 2D proof cleanly.
+      fireEvent.click(screen.getByRole("button", { name: /2D Proof/i }));
+      expect(screen.queryByRole("region", { name: "Interactive 3D case clearance viewport" })).toBeNull();
+      expect(screen.getByRole("region", { name: /Orthographic physical proof/i })).toBeTruthy();
+
+      invalidateWebGLSupportCache();
+      getContextSpy.mockRestore();
       pmremSpy.mockRestore();
       pmremCompileSpy.mockRestore();
       pmremDisposeSpy.mockRestore();

@@ -9,7 +9,7 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 
 import type { CameraShotId } from "../benchSpecimens";
 import type { CaseProofModel, Vec3 } from "./caseProof";
-import { Nr200pExterior } from "./Nr200pExterior";
+import { NOOP_RAYCAST, Nr200pExterior } from "./Nr200pExterior";
 import { ProofScene } from "./ProofScene";
 
 export type StudioPresentationMode = "cutaway" | "assembled" | "proof_only";
@@ -176,6 +176,8 @@ function StudioEnvironment({
   const controlsRef = useRef<OrbitControls | null>(null);
   const reducedMotion = useReducedMotion();
   const prevShotKeyRef = useRef(`${activeShot}:${shotRevision}`);
+  const prevHasCloseSubjectRef = useRef(hasCloseSubject);
+  const userHasMovedCameraRef = useRef(false);
   const transitionRef = useRef<CameraTransitionState | null>(null);
   const stageFloorY = exteriorRendered ? NR200P_EXTERIOR_STAGE_POSITION[1] : 0;
 
@@ -220,6 +222,7 @@ function StudioEnvironment({
       invalidate();
     };
     const handleStart = () => {
+      userHasMovedCameraRef.current = true;
       if (transitionRef.current) {
         transitionRef.current.active = false;
       }
@@ -239,13 +242,23 @@ function StudioEnvironment({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera, gl, invalidate]);
 
-  // Move camera smoothly (or immediately under reduced motion) whenever `activeShot` or `shotRevision` changes.
+  // Move camera smoothly (or immediately under reduced motion) whenever `activeShot` or `shotRevision` changes,
+  // or when late-arriving `proof` populates the scene before the user has manually moved the camera.
   useEffect(() => {
     const shotKey = `${activeShot}:${shotRevision}`;
-    if (prevShotKeyRef.current === shotKey) {
+    const shotChanged = prevShotKeyRef.current !== shotKey;
+    const lateSubjectArrived = !prevHasCloseSubjectRef.current && hasCloseSubject;
+
+    prevShotKeyRef.current = shotKey;
+    prevHasCloseSubjectRef.current = hasCloseSubject;
+
+    if (!shotChanged && (!lateSubjectArrived || userHasMovedCameraRef.current)) {
       return;
     }
-    prevShotKeyRef.current = shotKey;
+
+    if (shotChanged) {
+      userHasMovedCameraRef.current = false;
+    }
 
     const controls = controlsRef.current;
     if (!controls) {
@@ -272,7 +285,7 @@ function StudioEnvironment({
       endTarget: new THREE.Vector3(...preset.target),
     };
     invalidate();
-  }, [activeShot, shotRevision, reducedMotion, camera, invalidate]);
+  }, [activeShot, shotRevision, hasCloseSubject, reducedMotion, camera, invalidate]);
 
   // Advance demand-driven camera interpolation until settled, then become completely idle.
   useFrame((_, delta) => {
@@ -381,18 +394,26 @@ function StudioEnvironment({
       <directionalLight position={[-2.6, 2.8, -3.4]} intensity={0.85} color="#9eb8d6" />
 
       {/* Studio floor plane grounded cleanly below active feet / proof stage */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, stageFloorY, 0]} receiveShadow={false}>
+      <mesh
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, stageFloorY, 0]}
+        receiveShadow={false}
+        raycast={NOOP_RAYCAST}
+      >
         <planeGeometry args={[14, 14]} />
         <meshStandardMaterial color="#0f1114" roughness={0.92} metalness={0.08} />
       </mesh>
 
       {/* Recessed datum stage plinth shown when rendering bare ProofScene without exterior shell */}
-      {!exteriorRendered ? (
-        <mesh position={[0, 0.0025, 0]}>
-          <boxGeometry args={[0.48, 0.005, 0.48]} />
-          <meshStandardMaterial color="#14181d" roughness={0.78} metalness={0.22} />
-        </mesh>
-      ) : null}
+      <mesh
+        name="studio-datum-plinth"
+        position={[0, 0.0025, 0]}
+        visible={!exteriorRendered}
+        raycast={NOOP_RAYCAST}
+      >
+        <boxGeometry args={[0.48, 0.005, 0.48]} />
+        <meshStandardMaterial color="#14181d" roughness={0.78} metalness={0.22} />
+      </mesh>
 
       {/* Technical reference grid & chassis_world [0, 0, 0] crosshairs */}
       <primitive object={gridHelper} />
@@ -422,9 +443,13 @@ export default function StudioFoundationCanvas({
   onSelectRule,
 }: StudioFoundationCanvasProps) {
   const cleanupRef = useRef<(() => void) | null>(null);
+  const isLostRef = useRef(false);
+  const callbacksRef = useRef({ onContextLost, onContextRestored });
+  callbacksRef.current = { onContextLost, onContextRestored };
 
   useEffect(() => {
     return () => {
+      isLostRef.current = false;
       cleanupRef.current?.();
       cleanupRef.current = null;
     };
@@ -451,19 +476,27 @@ export default function StudioFoundationCanvas({
         powerPreference: "high-performance",
         preserveDrawingBuffer: false,
       }}
-      onCreated={({ gl, invalidate }) => {
+      onCreated={({ gl }) => {
         cleanupRef.current?.();
+        isLostRef.current = false;
         gl.toneMapping = THREE.ACESFilmicToneMapping;
         gl.toneMappingExposure = 1.05;
 
         const domElement = gl.domElement;
         const handleContextLost = (event: Event) => {
           event.preventDefault();
-          onContextLost();
+          if (isLostRef.current) {
+            return;
+          }
+          isLostRef.current = true;
+          callbacksRef.current.onContextLost();
         };
         const handleContextRestored = () => {
-          onContextRestored();
-          invalidate();
+          if (!isLostRef.current) {
+            return;
+          }
+          isLostRef.current = false;
+          callbacksRef.current.onContextRestored();
         };
 
         domElement.addEventListener("webglcontextlost", handleContextLost, false);

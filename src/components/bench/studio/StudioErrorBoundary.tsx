@@ -64,7 +64,8 @@ export class StudioErrorBoundary extends Component<
             <button
               type="button"
               onClick={this.handleRetry}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-line bg-surface-recessed px-3 font-mono text-[10px] uppercase tracking-[0.1em] text-ink transition-colors hover:border-line-strong"
+              aria-label="Retry 3D studio initialization"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-line bg-surface-recessed px-3 font-mono text-[10px] uppercase tracking-[0.1em] text-ink transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:min-h-[34px]"
             >
               <RotateCcw className="size-3" aria-hidden="true" />
               <span>Retry 3D</span>
@@ -72,7 +73,8 @@ export class StudioErrorBoundary extends Component<
             <button
               type="button"
               onClick={this.props.onFallbackTo2D}
-              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-accent-border bg-accent-surface px-3 font-mono text-[10px] uppercase tracking-[0.1em] text-ink transition-colors hover:border-accent"
+              aria-label="Switch to 2D Proof"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-accent-border bg-accent-surface px-3 font-mono text-[10px] uppercase tracking-[0.1em] text-ink transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:min-h-[34px]"
             >
               <Layers className="size-3 text-accent" aria-hidden="true" />
               <span>Switch to 2D Proof</span>
