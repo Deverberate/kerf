@@ -10,13 +10,19 @@ import {
 import { AlertTriangle, Box, Layers, RotateCcw } from "lucide-react";
 
 import type { Component } from "@/core/generated/Component";
+import type { PanelMode } from "@/core/generated/PanelMode";
 import { Chip, VERDICT_PRESENTATION, ruleTitle } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { formatDelta, formatQuantity, hostOf } from "@/lib/format";
 
+import type { CameraShotId } from "../benchSpecimens";
 import type { CaseProofModel, NonSpatialReason, SpatialRuleProof } from "./caseProof";
+import { NR200P_EXTERIOR_DISCLOSURE } from "./nr200pGeometry";
 import { StudioErrorBoundary } from "./StudioErrorBoundary";
-import type { StudioFoundationCanvasProps } from "./StudioFoundationCanvas";
+import type {
+  StudioFoundationCanvasProps,
+  StudioPresentationMode,
+} from "./StudioFoundationCanvas";
 import { detectWebGLSupport, type WebGLCapability } from "./webglSupport";
 
 const LazyStudioFoundationCanvas = lazy(() => import("./StudioFoundationCanvas"));
@@ -26,6 +32,9 @@ interface WorkshopStudioShellProps {
   proof?: CaseProofModel | null;
   /** Catalog map used strictly for displaying part names in the studio HUD. */
   partsById?: Map<string, Component>;
+  panelMode?: PanelMode;
+  activeShot?: CameraShotId;
+  shotRevision?: number;
   selectedRuleId?: string | null;
   onSelectRule?: (ruleId: string) => void;
   /** Renders the live interactive 2D orthographic proof as functional fallback. */
@@ -37,6 +46,12 @@ interface WorkshopStudioShellProps {
   /** Optional test hook overriding the lazy canvas component. */
   StudioCanvasComponent?: ComponentType<StudioFoundationCanvasProps>;
 }
+
+const PRESENTATION_MODES: readonly { id: StudioPresentationMode; label: string }[] = [
+  { id: "cutaway", label: "Cutaway" },
+  { id: "assembled", label: "Assembled" },
+  { id: "proof_only", label: "Proof Only" },
+];
 
 const NON_SPATIAL_REASON_TEXT: Record<NonSpatialReason, string> = {
   unsupported_datum: "rule has no calibrated 3D bay datum",
@@ -79,6 +94,9 @@ function hasRendered3DGeometry(
 export function WorkshopStudioShell({
   proof = null,
   partsById,
+  panelMode = "tempered_glass",
+  activeShot = "overview",
+  shotRevision = 0,
   selectedRuleId = null,
   onSelectRule,
   renderFallbackProof,
@@ -89,6 +107,10 @@ export function WorkshopStudioShell({
   const [attemptKey, setAttemptKey] = useState(0);
   const [contextLost, setContextLost] = useState(false);
   const [canvasReady, setCanvasReady] = useState(false);
+  const [presentationMode, setPresentationMode] = useState<StudioPresentationMode>("cutaway");
+
+  const hasNr200pExterior = proof?.partIds.caseId === "case-cm-nr200p";
+  const showExteriorShell = hasNr200pExterior && presentationMode !== "proof_only";
 
   const capability = useMemo(() => {
     void attemptKey;
@@ -191,8 +213,8 @@ export function WorkshopStudioShell({
           renderFallbackProof()
         ) : (
           <div className="relative overflow-hidden rounded-[2px] border border-line bg-carbon-950">
-            {/* M5.4b Proof-Driven Studio HUD */}
-            <div className="pointer-events-none relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-panel/90 px-3 py-2 font-mono text-[10px]">
+            {/* M5.4b + M5.6b Proof-Driven Studio HUD */}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-panel/90 px-3 py-2 font-mono text-[10px]">
               <div className="flex min-w-0 flex-wrap items-center gap-2 text-ink-dim">
                 <Box className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
                 <span className="uppercase tracking-[0.12em] text-ink">
@@ -209,15 +231,48 @@ export function WorkshopStudioShell({
                 ) : null}
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {hasNr200pExterior ? (
+                  <div
+                    role="group"
+                    aria-label="3D exterior presentation mode"
+                    className="inline-flex flex-wrap items-center rounded-[2px] border border-line bg-surface-recessed p-0.5"
+                  >
+                    {PRESENTATION_MODES.map((mode) => {
+                      const active = presentationMode === mode.id;
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => setPresentationMode(mode.id)}
+                          aria-pressed={active}
+                          className={cx(
+                            "min-h-[44px] rounded-[2px] px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors xl:min-h-[26px] xl:px-2",
+                            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                            active
+                              ? "bg-surface-elevated text-accent"
+                              : "text-ink-faint hover:text-ink-dim",
+                          )}
+                        >
+                          {mode.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 {verdictMeta ? (
                   <Chip tone={verdictMeta.tone} showIcon>
                     {verdictMeta.label}
                   </Chip>
                 ) : null}
                 <span className="text-[10px] text-ink-faint">
-                  {canvasReady
-                    ? "On-Demand Render · Drag to Orbit · Scroll to Zoom"
-                    : "Initializing WebGL Studio…"}
+                  {canvasReady ? (
+                    <>
+                      On-Demand Render · Drag to Orbit
+                      <span className="hidden sm:inline"> · Scroll to Zoom</span>
+                    </>
+                  ) : (
+                    "Initializing WebGL Studio…"
+                  )}
                 </span>
               </div>
             </div>
@@ -226,6 +281,10 @@ export function WorkshopStudioShell({
               <Suspense fallback={<StudioLoadingState />}>
                 <StudioCanvasComponent
                   proof={proof}
+                  panelMode={panelMode}
+                  activeShot={activeShot}
+                  shotRevision={shotRevision}
+                  presentationMode={presentationMode}
                   selectedRuleId={selectedRuleId}
                   onSelectRule={onSelectRule}
                   onContextLost={handleContextLost}
@@ -235,7 +294,7 @@ export function WorkshopStudioShell({
               </Suspense>
             </div>
 
-            {/* M5.4b Spatial vs Textual Disclosure Footer (read-only status) */}
+            {/* M5.4b + M5.6b Spatial vs Textual & Illustrative Exterior Disclosures */}
             <div
               aria-label="3D studio proof disclosures"
               className="flex flex-col gap-2 border-t border-line bg-surface-panel/90 px-3 py-2 font-mono text-[10px] text-ink-faint"
@@ -251,6 +310,17 @@ export function WorkshopStudioShell({
                       Breach volumes show measured clearance excess, not confirmed chassis collision.
                     </span>
                   </div>
+
+                  {showExteriorShell ? (
+                    <p className="rounded-[2px] border border-line bg-surface-recessed px-2.5 py-1.5 text-ink-dim">
+                      {NR200P_EXTERIOR_DISCLOSURE.summary}{" "}
+                      {presentationMode === "assembled"
+                        ? "Assembled view is visual presentation only — not a compatibility or physical-fit verdict."
+                        : panelMode === "steel"
+                          ? "Cutaway removes the opaque steel panel so internal proof geometry remains unobstructed."
+                          : "Cutaway renders the smoked glass panel over internal proof geometry."}
+                    </p>
+                  ) : null}
 
                   {!proof.gpuAssembly ? (
                     <p className="rounded-[2px] border border-dashed border-line-strong bg-surface-recessed px-2.5 py-1.5 text-ink-dim">
@@ -310,7 +380,7 @@ export function WorkshopStudioShell({
                             aria-label={`Select spatial finding ${ruleTitle(finding.ruleId)}`}
                             disabled={!onSelectRule}
                             className={cx(
-                              "num-tech rounded-[2px] border px-1.5 py-0.5 text-left transition-colors",
+                              "num-tech inline-flex min-h-[44px] items-center rounded-[2px] border px-2.5 py-1.5 text-left transition-colors xl:min-h-0 xl:px-1.5 xl:py-0.5",
                               "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                               finding.exceeds
                                 ? "border-fail-border bg-fail-surface text-fail"
@@ -344,7 +414,7 @@ export function WorkshopStudioShell({
                           aria-label={`Select textual finding ${ruleTitle(finding.ruleId)}`}
                           disabled={!onSelectRule}
                           className={cx(
-                            "rounded-[2px] border px-1.5 py-0.5 text-left transition-colors",
+                            "inline-flex min-h-[44px] items-center rounded-[2px] border px-2.5 py-1.5 text-left transition-colors xl:min-h-0 xl:px-1.5 xl:py-0.5",
                             "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                             finding.outcome === "INCOMPATIBLE"
                               ? "border-fail-border bg-fail-surface"
@@ -430,7 +500,7 @@ function FallbackNoticeBanner({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-line bg-surface-recessed px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink transition-colors hover:border-line-strong"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-line bg-surface-recessed px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink transition-colors hover:border-line-strong xl:min-h-[32px]"
         >
           <RotateCcw className="size-3" aria-hidden="true" />
           <span>Retry 3D</span>
@@ -438,7 +508,7 @@ function FallbackNoticeBanner({
         <button
           type="button"
           onClick={onSwitchTo2D}
-          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[2px] border border-accent-border bg-accent-surface px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink transition-colors hover:border-accent"
+          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-accent-border bg-accent-surface px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink transition-colors hover:border-accent xl:min-h-[32px]"
         >
           <Layers className="size-3 text-accent" aria-hidden="true" />
           <span>Use 2D Proof</span>

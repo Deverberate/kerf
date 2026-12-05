@@ -75,6 +75,7 @@ export function BenchCanvasPlaceholder({
   onSelectRule,
 }: BenchCanvasPlaceholderProps) {
   const [viewportMode, setViewportMode] = useState<"2d" | "3d">("2d");
+  const [shotRevision, setShotRevision] = useState(0);
   const casePart = build.case ? (partsById.get(build.case) ?? null) : null;
   const gpuPart = build.gpu ? (partsById.get(build.gpu) ?? null) : null;
   const coolerPart = build.cooler ? (partsById.get(build.cooler) ?? null) : null;
@@ -164,7 +165,10 @@ export function BenchCanvasPlaceholder({
 
             <button
               type="button"
-              onClick={onResetBench}
+              onClick={() => {
+                setShotRevision((prev) => prev + 1);
+                onResetBench();
+              }}
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border border-line bg-surface-recessed px-2.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-dim transition-colors hover:border-line-strong hover:text-ink xl:min-h-[34px]"
               aria-label="Reset camera shot and build state"
             >
@@ -191,7 +195,10 @@ export function BenchCanvasPlaceholder({
                 <button
                   key={shot.id}
                   type="button"
-                  onClick={() => onSelectShot(shot.id)}
+                  onClick={() => {
+                    setShotRevision((prev) => prev + 1);
+                    onSelectShot(shot.id);
+                  }}
                   aria-pressed={selected}
                   className={cx(
                     "min-h-[44px] rounded-[2px] border px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors xl:min-h-[32px]",
@@ -302,7 +309,7 @@ export function BenchCanvasPlaceholder({
                   onClick={() => onUsesRiserChange(option.value)}
                   aria-pressed={active}
                   className={cx(
-                    "min-h-[36px] rounded-[2px] border px-2 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors xl:min-h-[28px]",
+                    "min-h-[44px] min-w-[44px] rounded-[2px] border px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors xl:min-h-[28px] xl:min-w-0 xl:px-2",
                     active
                       ? "border-accent-border bg-accent-surface text-accent"
                       : "border-line bg-surface-recessed text-ink-dim hover:text-ink",
@@ -331,7 +338,7 @@ export function BenchCanvasPlaceholder({
                   onClick={() => onBiosPcieLinkSpeedChange(option.value)}
                   aria-pressed={active}
                   className={cx(
-                    "min-h-[36px] rounded-[2px] border px-2 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors xl:min-h-[28px]",
+                    "min-h-[44px] min-w-[44px] rounded-[2px] border px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors xl:min-h-[28px] xl:min-w-0 xl:px-2",
                     active
                       ? "border-accent-border bg-accent-surface text-accent"
                       : "border-line bg-surface-recessed text-ink-dim hover:text-ink",
@@ -369,11 +376,14 @@ export function BenchCanvasPlaceholder({
           </div>
         </div>
 
-        <div className="min-w-0 overflow-hidden rounded-[2px] border border-line bg-surface-panel/90 p-2 sm:p-3">
+        <div className="min-w-0 overflow-hidden rounded-[2px] border border-line bg-surface-panel/90 p-1.5 sm:p-3">
           {viewportMode === "3d" ? (
             <WorkshopStudioShell
               proof={caseProof}
               partsById={partsById}
+              panelMode={panelMode}
+              activeShot={activeShot}
+              shotRevision={shotRevision}
               selectedRuleId={selectedRuleId}
               onSelectRule={onSelectRule}
               onSwitchTo2D={() => setViewportMode("2d")}

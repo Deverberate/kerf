@@ -1,15 +1,98 @@
-import { lazy } from "react";
+import { lazy, type ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
+
+const r3fMockState = vi.hoisted(() => ({
+  invalidate: vi.fn(),
+  camera: null as unknown as THREE.PerspectiveCamera,
+  controlsTarget: null as unknown as THREE.Vector3,
+  controlsUpdate: vi.fn(),
+  frameCallbacks: [] as Array<(state: unknown, delta: number) => void>,
+  listeners: new Map<string, Set<() => void>>(),
+}));
+
+vi.mock("@react-three/fiber", async () => {
+  const actual = await vi.importActual<typeof import("@react-three/fiber")>("@react-three/fiber");
+  return {
+    ...actual,
+    Canvas: ({ children }: { children?: ReactNode }) => (
+      <div data-testid="mock-r3f-canvas">{children}</div>
+    ),
+    useThree: (selector?: (state: unknown) => unknown) => {
+      const state = {
+        gl: {
+          domElement: document.createElement("canvas"),
+          capabilities: { isWebGL2: true, maxTextureSize: 4096 },
+          extensions: { has: () => false, get: () => null },
+          compile: vi.fn(),
+          getRenderTarget: vi.fn(() => null),
+          setRenderTarget: vi.fn(),
+          setState: vi.fn(),
+          getDrawingBufferSize: vi.fn(() => new THREE.Vector2(800, 420)),
+          getPixelRatio: vi.fn(() => 1),
+          state: { buffers: { depth: { setMask: vi.fn() } } },
+        },
+        scene: new THREE.Scene(),
+        camera: r3fMockState.camera,
+        invalidate: r3fMockState.invalidate,
+        raycaster: { params: { Line: { threshold: 1 } } },
+      };
+      return selector ? selector(state) : state;
+    },
+    useFrame: (cb: (state: unknown, delta: number) => void) => {
+      r3fMockState.frameCallbacks.push(cb);
+    },
+  };
+});
+
+vi.mock("three/examples/jsm/controls/OrbitControls.js", () => ({
+  OrbitControls: class {
+    enableDamping = false;
+    enablePan = true;
+    minDistance = 0.4;
+    maxDistance = 6.5;
+    maxPolarAngle = Math.PI;
+    minPolarAngle = 0;
+    target = r3fMockState.controlsTarget;
+    update = r3fMockState.controlsUpdate;
+    addEventListener(event: string, fn: () => void) {
+      if (!r3fMockState.listeners.has(event)) {
+        r3fMockState.listeners.set(event, new Set());
+      }
+      r3fMockState.listeners.get(event)!.add(fn);
+    }
+    removeEventListener(event: string, fn: () => void) {
+      r3fMockState.listeners.get(event)?.delete(fn);
+    }
+    dispose() {}
+  },
+}));
+
+vi.mock("three/examples/jsm/environments/RoomEnvironment.js", () => ({
+  RoomEnvironment: class {
+    dispose() {}
+  },
+}));
 
 import App from "@/App";
 import { loadEngine } from "@/core/engine";
 import type { BuildState } from "@/core/generated/BuildState";
 
 import { buildCaseProof } from "./caseProof";
+import {
+  NR200P_EXTERIOR_DISCLOSURE,
+  NR200P_ILLUSTRATIVE_DIMENSIONS,
+} from "./nr200pGeometry";
 import { detectWebGLSupport } from "./webglSupport";
 import { WorkshopStudioShell } from "./WorkshopStudioShell";
-import type { StudioFoundationCanvasProps } from "./StudioFoundationCanvas";
+import StudioFoundationCanvas, {
+  CAMERA_SHOT_PRESETS,
+  NR200P_EXTERIOR_STAGE_POSITION,
+  resolveExteriorRenderState,
+  stepCameraTransition,
+  type StudioFoundationCanvasProps,
+} from "./StudioFoundationCanvas";
 
 describe("M5.1 Rendering Foundation", () => {
   describe("detectWebGLSupport", () => {
@@ -406,6 +489,422 @@ describe("M5.1 Rendering Foundation", () => {
       expect(status.textContent).toContain("Manufacturer PSU requirement");
       expect(status.textContent).toContain("INCOMPATIBLE");
       expect(status.textContent).toMatch(/Available in WHY drawer; no supported 3D proof geometry/i);
+    });
+  });
+
+  describe("M5.6b NR200P exterior integration", () => {
+    it("resolves exterior presentation strictly for NR200P and settles camera transition helpers deterministically", async () => {
+      const engine = await loadEngine();
+      const partsById = new Map(engine.parts().map((p) => [p.id, structuredClone(p)]));
+
+      const nrBuild: BuildState = {
+        case: "case-cm-nr200p",
+        motherboard: "mb-asus-rog-strix-b650e-i",
+        cpu: "cpu-amd-ryzen-5-7600",
+        cooler: "cooler-noctua-nh-l9x65",
+        memory: "mem-gskill-trident-z5-32gb",
+        gpu: "gpu-msi-rtx-4070-ti-super-ventus-3x",
+        psu: "psu-corsair-sf750",
+        gpu_orientation: "horizontal",
+        panel_mode: "tempered_glass",
+        uses_riser: false,
+      };
+      const nrProof = buildCaseProof({
+        casePart: partsById.get("case-cm-nr200p")!,
+        gpuPart: partsById.get(nrBuild.gpu!)!,
+        coolerPart: partsById.get(nrBuild.cooler!)!,
+        psuPart: partsById.get(nrBuild.psu!)!,
+        evaluation: engine.evaluate(nrBuild),
+      });
+
+      const q58Build: BuildState = { ...nrBuild, case: "case-lian-li-q58", uses_riser: true };
+      const q58Proof = buildCaseProof({
+        casePart: partsById.get("case-lian-li-q58")!,
+        gpuPart: partsById.get(q58Build.gpu!)!,
+        coolerPart: partsById.get(q58Build.cooler!)!,
+        psuPart: partsById.get(q58Build.psu!)!,
+        evaluation: engine.evaluate(q58Build),
+      });
+
+      const emptyCaseProof = buildCaseProof({
+        casePart: null,
+        gpuPart: partsById.get(nrBuild.gpu!)!,
+        coolerPart: partsById.get(nrBuild.cooler!)!,
+        psuPart: partsById.get(nrBuild.psu!)!,
+        evaluation: engine.evaluate({ ...nrBuild, case: null }),
+      });
+
+      // Only NR200P renders exterior; Cutaway shows TG window, hides opaque steel primary panel, and ghosts opposite panel for Cooler & RAM visibility.
+      expect(resolveExteriorRenderState(nrProof, "tempered_glass", "cutaway")).toEqual({
+        shouldRender: true,
+        panelMode: "tempered_glass",
+        showPrimarySidePanel: true,
+        primaryPanelOpacity: 1,
+        oppositePanelOpacity: 0.16,
+      });
+      expect(resolveExteriorRenderState(nrProof, "steel", "cutaway")).toEqual({
+        shouldRender: true,
+        panelMode: "steel",
+        showPrimarySidePanel: false,
+        primaryPanelOpacity: 0,
+        oppositePanelOpacity: 0.16,
+      });
+      expect(resolveExteriorRenderState(nrProof, "steel", "assembled")).toEqual({
+        shouldRender: true,
+        panelMode: "steel",
+        showPrimarySidePanel: true,
+        primaryPanelOpacity: 1,
+        oppositePanelOpacity: 1,
+      });
+      // Visual stage seats lower interior frame rail top flush at PLINTH_TOP_Y_M (0.005 m) without touching ProofScene.
+      expect(
+        NR200P_EXTERIOR_STAGE_POSITION[1] +
+          NR200P_ILLUSTRATIVE_DIMENSIONS.footHeightM +
+          NR200P_ILLUSTRATIVE_DIMENSIONS.frameBeamThicknessM,
+      ).toBeCloseTo(0.005, 6);
+      expect(resolveExteriorRenderState(nrProof, "tempered_glass", "proof_only").shouldRender).toBe(false);
+      expect(resolveExteriorRenderState(q58Proof, "tempered_glass", "cutaway").shouldRender).toBe(false);
+      expect(resolveExteriorRenderState(emptyCaseProof, "tempered_glass", "cutaway").shouldRender).toBe(false);
+
+      // Shot presets and stepCameraTransition math
+      expect(Object.keys(CAMERA_SHOT_PRESETS)).toEqual([
+        "overview",
+        "gpu_bay",
+        "cooler_bay",
+        "psu_bay",
+      ]);
+      const mid = stepCameraTransition(0.14, 0.04, 0.36);
+      expect(mid.done).toBe(false);
+      expect(mid.easedT).toBeCloseTo(0.5, 5);
+      // Verify single-step delta clamping (0.50 s delta capped to 0.05 s step)
+      const clamped = stepCameraTransition(0, 0.50, 0.36);
+      expect(clamped.nextElapsed).toBeCloseTo(0.05, 5);
+      expect(clamped.done).toBe(false);
+      const end = stepCameraTransition(0.32, 0.05, 0.36);
+      expect(end.done).toBe(true);
+      expect(end.easedT).toBe(1);
+    });
+
+    it("manages Cutaway/Assembled/Proof Only modes in WorkshopStudioShell without changing proof, verdict, or selected rule", async () => {
+      const engine = await loadEngine();
+      const partsById = new Map(engine.parts().map((p) => [p.id, structuredClone(p)]));
+      const build: BuildState = {
+        case: "case-cm-nr200p",
+        motherboard: "mb-asus-rog-strix-b650e-i",
+        cpu: "cpu-amd-ryzen-5-7600",
+        cooler: "cooler-noctua-nh-l9x65",
+        memory: "mem-gskill-trident-z5-32gb",
+        gpu: "gpu-msi-rtx-4090-suprim-x",
+        psu: "psu-corsair-sf750",
+        gpu_orientation: "horizontal",
+        panel_mode: "steel",
+        uses_riser: false,
+      };
+      const evaluation = engine.evaluate(build);
+      const nrProof = buildCaseProof({
+        casePart: partsById.get(build.case!)!,
+        gpuPart: partsById.get(build.gpu!)!,
+        coolerPart: partsById.get(build.cooler!)!,
+        psuPart: partsById.get(build.psu!)!,
+        evaluation,
+      });
+
+      const received = vi.fn();
+      const StubCanvas = (props: StudioFoundationCanvasProps) => {
+        received(props);
+        return <div data-testid="m56b-stub" />;
+      };
+
+      const { rerender } = render(
+        <WorkshopStudioShell
+          proof={nrProof}
+          partsById={partsById}
+          panelMode="steel"
+          activeShot="gpu_bay"
+          selectedRuleId="gpu_length"
+          onSelectRule={vi.fn()}
+          webglCheck={() => ({ supported: true, contextVersion: "webgl2", reason: null })}
+          StudioCanvasComponent={StubCanvas}
+          onSwitchTo2D={() => {}}
+          renderFallbackProof={() => <div>2D Proof</div>}
+        />,
+      );
+
+      // Cutaway is default; disclosure clarifies non-OEM CAD silhouette.
+      const cutawayBtn = screen.getByRole("button", { name: "Cutaway" });
+      const assembledBtn = screen.getByRole("button", { name: "Assembled" });
+      const proofOnlyBtn = screen.getByRole("button", { name: "Proof Only" });
+      expect(cutawayBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByText(/not OEM CAD or manufacturer-verified exterior tolerances/i)).toBeTruthy();
+      expect(received).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          panelMode: "steel",
+          activeShot: "gpu_bay",
+          presentationMode: "cutaway",
+          selectedRuleId: "gpu_length",
+        }),
+      );
+
+      // Switching modes leaves verdict, measurements, and selectedRuleId unchanged.
+      const snapshotText = () => ({
+        status: screen.getByRole("status", { name: "Selected finding status" }).textContent,
+        lenBtn: screen.getByRole("button", { name: "Select spatial finding GPU length" }).textContent,
+      });
+      const beforeSwitch = snapshotText();
+
+      fireEvent.click(assembledBtn);
+      expect(assembledBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByText(/Assembled view is visual presentation only/i)).toBeTruthy();
+      expect(received).toHaveBeenLastCalledWith(
+        expect.objectContaining({ presentationMode: "assembled", panelMode: "steel" }),
+      );
+      expect(snapshotText()).toEqual(beforeSwitch);
+
+      fireEvent.click(proofOnlyBtn);
+      expect(proofOnlyBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(screen.queryByText(NR200P_EXTERIOR_DISCLOSURE.summary)).toBeNull();
+      expect(received).toHaveBeenLastCalledWith(
+        expect.objectContaining({ presentationMode: "proof_only" }),
+      );
+      expect(snapshotText()).toEqual(beforeSwitch);
+
+      // Non-NR200P case omits NR200P exterior mode buttons and disclosure.
+      const q58Proof = buildCaseProof({
+        casePart: partsById.get("case-lian-li-q58")!,
+        gpuPart: partsById.get(build.gpu!)!,
+        coolerPart: partsById.get(build.cooler!)!,
+        psuPart: partsById.get(build.psu!)!,
+        evaluation: engine.evaluate({ ...build, case: "case-lian-li-q58", uses_riser: true }),
+      });
+      rerender(
+        <WorkshopStudioShell
+          proof={q58Proof}
+          partsById={partsById}
+          panelMode="tempered_glass"
+          activeShot="overview"
+          selectedRuleId="gpu_length"
+          onSelectRule={vi.fn()}
+          webglCheck={() => ({ supported: true, contextVersion: "webgl2", reason: null })}
+          StudioCanvasComponent={StubCanvas}
+          onSwitchTo2D={() => {}}
+          renderFallbackProof={() => <div>2D Proof</div>}
+        />,
+      );
+      expect(screen.queryByRole("group", { name: "3D exterior presentation mode" })).toBeNull();
+    });
+
+    it("renders Nr200pExterior in StudioFoundationCanvas for NR200P only, switches panel variants, and transitions camera shots cleanly", async () => {
+      const pmremSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "fromScene")
+        .mockReturnValue({ texture: new THREE.Texture(), dispose: vi.fn() } as unknown as THREE.WebGLRenderTarget);
+      const pmremCompileSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "compileEquirectangularShader")
+        .mockImplementation(() => {});
+      const pmremDisposeSpy = vi
+        .spyOn(THREE.PMREMGenerator.prototype, "dispose")
+        .mockImplementation(() => {});
+      const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      const origMatchMedia = window.matchMedia;
+      let reducedMatches = false;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: reducedMatches,
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })) as unknown as typeof window.matchMedia;
+
+      const engine = await loadEngine();
+      const partsById = new Map(engine.parts().map((p) => [p.id, structuredClone(p)]));
+      const baseBuild: BuildState = {
+        case: "case-cm-nr200p",
+        motherboard: "mb-asus-rog-strix-b650e-i",
+        cpu: "cpu-amd-ryzen-5-7600",
+        cooler: "cooler-noctua-nh-l9x65",
+        memory: "mem-gskill-trident-z5-32gb",
+        gpu: "gpu-msi-rtx-4070-ti-super-ventus-3x",
+        psu: "psu-corsair-sf750",
+        gpu_orientation: "horizontal",
+        panel_mode: "tempered_glass",
+        uses_riser: false,
+      };
+      const nrProof = buildCaseProof({
+        casePart: partsById.get("case-cm-nr200p")!,
+        gpuPart: partsById.get(baseBuild.gpu!)!,
+        coolerPart: partsById.get(baseBuild.cooler!)!,
+        psuPart: partsById.get(baseBuild.psu!)!,
+        evaluation: engine.evaluate(baseBuild),
+      });
+
+      r3fMockState.camera = new THREE.PerspectiveCamera();
+      r3fMockState.controlsTarget = new THREE.Vector3();
+      r3fMockState.invalidate.mockClear();
+      r3fMockState.frameCallbacks = [];
+
+      const { container, rerender, unmount } = render(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          panelMode="tempered_glass"
+          activeShot="overview"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+
+      // NR200P Cutaway + TG mounts exterior shell + glass panel alongside proof stage.
+      expect(container.querySelector('group[name="nr200p-exterior-visual-shell"]')).toBeTruthy();
+      expect(container.querySelector('group[name="nr200p-primary-panel-tempered_glass"]')).toBeTruthy();
+      expect(container.querySelector('group[name="engine-proof-stage"]')).toBeTruthy();
+
+      // Switch to Assembled + Steel -> steel panel mounts.
+      rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          panelMode="steel"
+          activeShot="overview"
+          presentationMode="assembled"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      expect(container.querySelector('group[name="nr200p-primary-panel-steel"]')).toBeTruthy();
+
+      // Switch to Proof Only -> exterior removed completely, proof stage untouched.
+      rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          panelMode="steel"
+          activeShot="overview"
+          presentationMode="proof_only"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      expect(container.querySelector('group[name="nr200p-exterior-visual-shell"]')).toBeNull();
+      expect(container.querySelector('group[name="engine-proof-stage"]')).toBeTruthy();
+
+      // Non-NR200P and missing case -> exterior does not render even in Cutaway mode.
+      const q58Proof = buildCaseProof({
+        casePart: partsById.get("case-lian-li-q58")!,
+        gpuPart: partsById.get(baseBuild.gpu!)!,
+        coolerPart: partsById.get(baseBuild.cooler!)!,
+        psuPart: partsById.get(baseBuild.psu!)!,
+        evaluation: engine.evaluate({ ...baseBuild, case: "case-lian-li-q58", uses_riser: true }),
+      });
+      rerender(
+        <StudioFoundationCanvas
+          proof={q58Proof}
+          panelMode="tempered_glass"
+          activeShot="overview"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      expect(container.querySelector('group[name="nr200p-exterior-visual-shell"]')).toBeNull();
+
+      const missingCaseProof = buildCaseProof({
+        casePart: null,
+        gpuPart: partsById.get(baseBuild.gpu!)!,
+        coolerPart: partsById.get(baseBuild.cooler!)!,
+        psuPart: partsById.get(baseBuild.psu!)!,
+        evaluation: engine.evaluate({ ...baseBuild, case: null }),
+      });
+      rerender(
+        <StudioFoundationCanvas
+          proof={missingCaseProof}
+          panelMode="tempered_glass"
+          activeShot="overview"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      expect(container.querySelector('group[name="nr200p-exterior-visual-shell"]')).toBeNull();
+
+      // Smooth camera transition + rapid shot change -> latest shot wins and stops invalidating when settled.
+      rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          panelMode="tempered_glass"
+          activeShot="gpu_bay"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          panelMode="tempered_glass"
+          activeShot="psu_bay"
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      const latestFrame = r3fMockState.frameCallbacks[r3fMockState.frameCallbacks.length - 1]!;
+      // Advance >= 0.40s across frames to settle transition
+      for (let i = 0; i < 10; i++) {
+        latestFrame({}, 0.05);
+      }
+      expect(r3fMockState.camera.position.x).toBeCloseTo(CAMERA_SHOT_PRESETS.psu_bay.position[0], 4);
+      expect(r3fMockState.camera.position.y).toBeCloseTo(CAMERA_SHOT_PRESETS.psu_bay.position[1], 4);
+      expect(r3fMockState.camera.position.z).toBeCloseTo(CAMERA_SHOT_PRESETS.psu_bay.position[2], 4);
+      expect(r3fMockState.controlsTarget.x).toBeCloseTo(CAMERA_SHOT_PRESETS.psu_bay.target[0], 4);
+
+      // Manual orbit drift followed by reselecting the active shot (bumped shotRevision) restores preset framing.
+      r3fMockState.camera.position.set(0.95, 0.55, 0.95);
+      rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          panelMode="tempered_glass"
+          activeShot="psu_bay"
+          shotRevision={1}
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      for (let i = 0; i < 10; i++) {
+        latestFrame({}, 0.05);
+      }
+      expect(r3fMockState.camera.position.x).toBeCloseTo(CAMERA_SHOT_PRESETS.psu_bay.position[0], 4);
+      expect(r3fMockState.camera.position.z).toBeCloseTo(CAMERA_SHOT_PRESETS.psu_bay.position[2], 4);
+
+      const invalidatesAfterSettle = r3fMockState.invalidate.mock.calls.length;
+      latestFrame({}, 0.05);
+      expect(r3fMockState.invalidate.mock.calls.length).toBe(invalidatesAfterSettle);
+
+      // Reduced motion -> immediate snap on shot change with no per-frame interpolation needed.
+      reducedMatches = true;
+      rerender(
+        <StudioFoundationCanvas
+          proof={nrProof}
+          panelMode="tempered_glass"
+          activeShot="cooler_bay"
+          shotRevision={1}
+          presentationMode="cutaway"
+          onContextLost={vi.fn()}
+          onContextRestored={vi.fn()}
+        />,
+      );
+      expect(r3fMockState.camera.position.x).toBeCloseTo(
+        CAMERA_SHOT_PRESETS.cooler_bay.position[0],
+        4,
+      );
+      expect(r3fMockState.controlsTarget.x).toBeCloseTo(
+        CAMERA_SHOT_PRESETS.cooler_bay.target[0],
+        4,
+      );
+
+      unmount();
+      window.matchMedia = origMatchMedia;
+      pmremSpy.mockRestore();
+      pmremCompileSpy.mockRestore();
+      pmremDisposeSpy.mockRestore();
+      consoleErrorSpy.mockRestore();
     });
   });
 });
