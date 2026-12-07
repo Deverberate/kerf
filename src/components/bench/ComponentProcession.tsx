@@ -178,6 +178,9 @@ export function ComponentProcession({
     () => () => {
       if (frameRef.current !== null) {
         window.cancelAnimationFrame(frameRef.current);
+        // Reset the handle so the scroll coalescer still runs after a
+        // StrictMode remount (a stale id would block every future scroll read).
+        frameRef.current = null;
       }
     },
     [],

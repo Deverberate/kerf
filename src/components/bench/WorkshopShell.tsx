@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
-import { PanelRightOpen, RotateCcw } from "lucide-react";
+import { Layers, PanelRightOpen, Play, RotateCcw, Sparkles } from "lucide-react";
 
 import type { EngineFailure } from "@/core/engine";
 import type { Category } from "@/core/generated/Category";
 import type { EngineState } from "@/core/useEngine";
 import { useWorkshopBuilder } from "@/core/useWorkshopBuilder";
 import { cx } from "@/lib/cx";
+import type { StudioTheme } from "@/lib/useStudioTheme";
 import { isEditableUndoTarget } from "@/lib/undoTarget";
 
 import { BenchCanvasPlaceholder } from "./BenchCanvasPlaceholder";
 import { ComponentTray } from "./ComponentTray";
+import { EditorialSelectStage } from "./EditorialSelectStage";
 import { FirstRunBrief } from "./FirstRunBrief";
 import { FixPreviewBanner } from "./FixPreview";
 import { MutationLedger } from "./MutationLedger";
@@ -22,10 +24,12 @@ import {
   type WhySectionId,
 } from "./benchSpecimens";
 import type { OrthographicViewId } from "./orthographicProof";
+import { detectWebGLSupport } from "./studio/webglSupport";
 
 interface WorkshopShellProps {
   engineState: EngineState;
   onRetryEngine: () => void;
+  studioTheme?: StudioTheme;
 }
 
 /**
@@ -35,10 +39,16 @@ interface WorkshopShellProps {
  * Tray backed by WASM `evaluateCandidates`), and D (Anchored WHY Evidence Drawer)
  * using the canonical Rust `BuildState` model.
  */
-export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps) {
+export function WorkshopShell({
+  engineState,
+  onRetryEngine,
+  studioTheme = "light",
+}: WorkshopShellProps) {
   const readyEngine = engineState.status === "ready" ? engineState.engine : null;
   const builder = useWorkshopBuilder(readyEngine);
 
+  const [stageView, setStageView] = useState<"bench" | "select">("select");
+  const [assemblyStep, setAssemblyStep] = useState<number | null>(null);
   const [activeShot, setActiveShot] = useState<CameraShotId>("overview");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [whySection, setWhySection] = useState<WhySectionId>("spatial");
@@ -161,29 +171,112 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [canUndo, undo]);
 
+  const ASSEMBLY_STEPS: readonly { shot: CameraShotId; title: string; detail: string }[] = [
+    { shot: "overview", title: "01 · Chassis Envelope", detail: "Inspecting case geometry and panel mode" },
+    { shot: "cooler_bay", title: "02 · Cooler & RAM", detail: "Verifying CPU cooler ceiling and DIMM clearance" },
+    { shot: "psu_bay", title: "03 · Power Supply Bay", detail: "Checking PSU depth, form factor, and wattage floor" },
+    { shot: "gpu_bay", title: "04 · Graphics Card Bay", detail: "Validating length, height, and thickness envelope" },
+  ];
+
+  // Interactive one-by-one assembly camera tour.
+  useEffect(() => {
+    if (assemblyStep === null) return undefined;
+    const step = ASSEMBLY_STEPS[assemblyStep];
+    if (!step) {
+      setAssemblyStep(null);
+      return undefined;
+    }
+    handleSelectShot(step.shot);
+  }, [assemblyStep, handleSelectShot]);
+
+  const handleEnterAssembly = useCallback(
+    (mode: "preplaced" | "step_by_step") => {
+      setStageView("bench");
+      if (mode === "step_by_step") {
+        setAssemblyStep(0);
+      } else {
+        setAssemblyStep(null);
+        handleSelectShot("gpu_bay");
+      }
+    },
+    [handleSelectShot],
+  );
+
   return (
     <div className="flex min-w-0 flex-1 flex-col">
-      {/* Studio Sub-bar: Canonical Build Context + Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-panel px-3 py-2 sm:px-4">
+      {/* Editorial Title Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface-panel px-4 py-3.5 sm:px-6">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-ink">
-            Bench: {caseDisplayName}
+          <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+            {caseDisplayName}
           </h1>
-          <span className="label-drafting text-ink-faint">
+          <span className="font-mono text-[10px] tracking-[0.08em] text-ink-faint">
             Canonical BuildState · Rust WASM v{readyEngine ? readyEngine.engineProtocolVersion : "—"}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Workshop experience view"
+            className="inline-flex items-center rounded-full border border-line bg-surface-recessed p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setAssemblyStep(null);
+                setStageView("select");
+              }}
+              aria-pressed={stageView === "select"}
+              className={cx(
+                "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors xl:min-h-[30px]",
+                stageView === "select"
+                  ? "bg-surface-panel text-ink"
+                  : "text-ink-faint hover:text-ink-dim",
+              )}
+            >
+              <Sparkles className="size-3 text-accent" aria-hidden="true" />
+              <span>Character Select</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setStageView("bench")}
+              aria-pressed={stageView === "bench"}
+              className={cx(
+                "inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors xl:min-h-[30px]",
+                stageView === "bench"
+                  ? "bg-surface-panel text-ink"
+                  : "text-ink-faint hover:text-ink-dim",
+              )}
+            >
+              <Layers className="size-3 text-accent" aria-hidden="true" />
+              <span>Proof Bench</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleEnterAssembly("step_by_step")}
+            className={cx(
+              "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium transition-colors xl:min-h-[30px]",
+              assemblyStep !== null
+                ? "border-accent-border bg-accent-surface text-accent"
+                : "border-line bg-surface-recessed text-ink hover:border-line-strong",
+            )}
+          >
+            <Play className="size-3" aria-hidden="true" />
+            <span>{assemblyStep !== null ? "Placing…" : "Place One by One"}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setDrawerOpen((prev) => !prev)}
             aria-expanded={drawerOpen}
             className={cx(
-              "inline-flex min-h-[44px] items-center gap-1.5 rounded-[2px] border px-2.5 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors xl:hidden",
+              "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 text-[11px] font-medium transition-colors xl:hidden",
               drawerOpen
                 ? "border-accent-border bg-accent-surface text-accent"
-                : "border-line bg-surface-elevated text-ink hover:border-line-strong",
+                : "border-line bg-surface-recessed text-ink hover:border-line-strong",
             )}
           >
             <PanelRightOpen className="size-3.5" aria-hidden="true" />
@@ -204,29 +297,32 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
         />
       ) : null}
 
-      <MutationLedger
-        lastMutation={builder.lastMutation}
-        canUndo={builder.canUndo}
-        undoLabel={builder.undoLabel}
-        undoDepth={builder.undoDepth}
-        historyLimit={builder.historyLimit}
-        engineReady={Boolean(readyEngine)}
-        onUndo={builder.undo}
-      />
+      {builder.canUndo || builder.lastMutation ? (
+        <MutationLedger
+          lastMutation={builder.lastMutation}
+          canUndo={builder.canUndo}
+          undoLabel={builder.undoLabel}
+          undoDepth={builder.undoDepth}
+          historyLimit={builder.historyLimit}
+          engineReady={Boolean(readyEngine)}
+          onUndo={builder.undo}
+        />
+      ) : null}
 
-      {/* M4.4e: beginner-readable answer first; the technical proof stays below. */}
-      <FirstRunBrief
-        evaluation={builder.buildEvaluation}
-        engineReady={Boolean(readyEngine)}
-        onInspect={(ruleId) => {
-          if (ruleId) {
-            handleSelectRule(ruleId);
-          } else {
-            setWhySection("verdict");
-            setDrawerOpen(true);
-          }
-        }}
-      />
+      {stageView === "bench" ? (
+        <FirstRunBrief
+          evaluation={builder.buildEvaluation}
+          engineReady={Boolean(readyEngine)}
+          onInspect={(ruleId) => {
+            if (ruleId) {
+              handleSelectRule(ruleId);
+            } else {
+              setWhySection("verdict");
+              setDrawerOpen(true);
+            }
+          }}
+        />
+      ) : null}
 
       {/* M4.4d: one persistent bench-level fix preview, shared with the WHY drawer. */}
       <FixPreviewBanner
@@ -242,53 +338,107 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
         }}
       />
 
-      {/* Tri-Surface Persistent Bench Layout */}
-      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col gap-3 p-2.5 sm:p-3.5">
-          <BenchCanvasPlaceholder
-            build={builder.build}
-            evaluation={builder.buildEvaluation}
-            partsById={builder.partsById}
-            activeShot={activeShot}
-            onSelectShot={handleSelectShot}
-            onPanelModeChange={(mode) => {
-              builder.setPanelMode(mode);
-            }}
-            onGpuOrientationChange={(orientation) => {
-              builder.setGpuOrientation(orientation);
-            }}
-            onUsesRiserChange={(usesRiser) => {
-              builder.setUsesRiser(usesRiser);
-            }}
-            onBiosPcieLinkSpeedChange={(speed) => {
-              builder.setBiosPcieLinkSpeed(speed);
-            }}
-            onResetBench={handleResetBench}
-            onInspectAnchor={handleInspectAnchor}
-            proofView={proofView}
-            onSelectProofView={setProofView}
-            selectedRuleId={selectedRuleId}
-            onSelectRule={handleSelectRule}
-          />
+      {/* Interactive Step-by-Step Assembly HUD (active during Place One by One) */}
+      {stageView === "bench" && assemblyStep !== null ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-accent-border/40 bg-accent-surface/50 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <span className="font-mono text-[11px] font-semibold text-accent">
+              {ASSEMBLY_STEPS[assemblyStep]?.title}
+            </span>
+            <span className="text-xs text-ink-dim">
+              {ASSEMBLY_STEPS[assemblyStep]?.detail}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={assemblyStep <= 0}
+              onClick={() => setAssemblyStep((prev) => (prev != null && prev > 0 ? prev - 1 : 0))}
+              className="rounded-full border border-line bg-surface-panel px-3 py-1 text-[11px] font-medium text-ink disabled:opacity-35"
+            >
+              Prev
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setAssemblyStep((prev) =>
+                  prev == null || prev >= ASSEMBLY_STEPS.length - 1 ? null : prev + 1,
+                )
+              }
+              className="rounded-full bg-ink px-3.5 py-1 text-[11px] font-medium text-surface-panel"
+            >
+              {assemblyStep >= ASSEMBLY_STEPS.length - 1 ? "Done" : "Next Part →"}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
-          <ComponentTray
-            build={builder.build}
-            evaluation={builder.buildEvaluation}
-            partsById={builder.partsById}
-            activeCategory={builder.activeCategory}
-            onSelectCategory={handleSelectCategory}
-            candidates={builder.filteredCandidates}
-            searchQuery={builder.searchQuery}
-            onSearchQueryChange={builder.setSearchQuery}
-            focusedCandidateId={builder.focusedCandidateId}
-            onFocusCandidate={builder.setFocusedCandidateId}
-            previewCandidateId={builder.previewCandidateId}
-            onPreviewCandidate={handlePreviewCandidate}
-            onInstallPart={builder.installPart}
-            onRemovePart={builder.removePart}
-            mutationsEnabled={Boolean(readyEngine)}
-            onJumpToSection={handleJumpToSection}
-          />
+      {/* Tri-Surface 75/25 Editorial Bench Layout */}
+      <div className="flex min-h-0 flex-1 flex-col xl:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-5 p-3 sm:p-5 lg:p-6">
+          {stageView === "select" ? (
+            <EditorialSelectStage
+              build={builder.build}
+              evaluation={builder.buildEvaluation}
+              activeCategory={builder.activeCategory}
+              onSelectCategory={handleSelectCategory}
+              candidates={builder.candidatesForSlot}
+              focusedCandidateId={builder.focusedCandidateId}
+              onFocusCandidate={builder.setFocusedCandidateId}
+              onInstallPart={builder.installPart}
+              onEnterAssembly={handleEnterAssembly}
+              mutationsEnabled={Boolean(readyEngine)}
+            />
+          ) : (
+            <BenchCanvasPlaceholder
+              build={builder.build}
+              evaluation={builder.buildEvaluation}
+              partsById={builder.partsById}
+              activeShot={activeShot}
+              onSelectShot={handleSelectShot}
+              onPanelModeChange={(mode) => {
+                builder.setPanelMode(mode);
+              }}
+              onGpuOrientationChange={(orientation) => {
+                builder.setGpuOrientation(orientation);
+              }}
+              onUsesRiserChange={(usesRiser) => {
+                builder.setUsesRiser(usesRiser);
+              }}
+              onBiosPcieLinkSpeedChange={(speed) => {
+                builder.setBiosPcieLinkSpeed(speed);
+              }}
+              onResetBench={handleResetBench}
+              onInspectAnchor={handleInspectAnchor}
+              proofView={proofView}
+              onSelectProofView={setProofView}
+              selectedRuleId={selectedRuleId}
+              onSelectRule={handleSelectRule}
+              studioTheme={studioTheme}
+              initialViewportMode={detectWebGLSupport().supported ? "3d" : "2d"}
+            />
+          )}
+
+          {stageView === "bench" ? (
+            <ComponentTray
+              build={builder.build}
+              evaluation={builder.buildEvaluation}
+              partsById={builder.partsById}
+              activeCategory={builder.activeCategory}
+              onSelectCategory={handleSelectCategory}
+              candidates={builder.filteredCandidates}
+              searchQuery={builder.searchQuery}
+              onSearchQueryChange={builder.setSearchQuery}
+              focusedCandidateId={builder.focusedCandidateId}
+              onFocusCandidate={builder.setFocusedCandidateId}
+              previewCandidateId={builder.previewCandidateId}
+              onPreviewCandidate={handlePreviewCandidate}
+              onInstallPart={builder.installPart}
+              onRemovePart={builder.removePart}
+              mutationsEnabled={Boolean(readyEngine)}
+              onJumpToSection={handleJumpToSection}
+            />
+          ) : null}
         </div>
 
         <WhyEvidenceDrawer
@@ -316,6 +466,9 @@ export function WorkshopShell({ engineState, onRetryEngine }: WorkshopShellProps
           onCancelFix={builder.cancelFix}
           selectedRuleId={selectedRuleId}
           onSelectRule={handleSelectRule}
+          compactBuildMode={stageView === "select"}
+          onSelectBuildSlot={handleSelectCategory}
+          onAssembleBuild={() => handleEnterAssembly("preplaced")}
         />
       </div>
     </div>

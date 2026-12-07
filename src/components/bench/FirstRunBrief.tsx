@@ -48,62 +48,50 @@ export function FirstRunBrief({
   return (
     <section
       aria-label="First run brief"
-      className="border-b border-line bg-surface-recessed/50 px-3 py-2.5 sm:px-4"
+      className="border-b border-line bg-surface-panel px-4 py-3 sm:px-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2.5">
         <div className="min-w-0 max-w-[44ch]">
-          <p className="label-drafting text-accent">First run</p>
-          <p className="mt-1 text-[13px] font-medium leading-relaxed text-ink">
+          <p className="text-sm font-medium tracking-tight text-ink">
             Build a PC. Test whether the parts fit. See the evidence.
           </p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-ink-faint">
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-faint">
             {explanation.gloss ?? presentation.headline}
           </p>
         </div>
 
-        <div className="min-w-0 max-w-[60ch]">
+        <div className="min-w-0 max-w-[56ch]">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="label-drafting text-ink-faint">This build</span>
             <Chip tone={presentation.tone} showIcon>
               {presentation.code}
             </Chip>
-            <span className="num-tech font-mono text-[10px] text-ink-faint">
+            <span className="num-tech font-mono text-[11px] text-ink-faint">
               {evaluation.rules.length} rules
             </span>
-          </div>
-
-          {leadingRule ? (
-            <div className="mt-1">
-              <p className="font-mono text-[11px] text-ink">
+            {leadingRule ? (
+              <span className="text-xs font-medium text-ink">
                 {ruleTitle(leadingRule.rule_id)}
                 {evidence ? (
-                  <span className="num-tech ml-1.5 text-ink-dim">
-                    {formatQuantity(evidence.unit, evidence.actual)}
-                    <span className="mx-1 text-ink-muted">/</span>
-                    {formatQuantity(evidence.unit, evidence.limit)} limit
-                    <span className="ml-1.5 text-ink">{formatDelta(evidence.unit, evidence.delta)}</span>
+                  <span className="num-tech ml-1.5 font-mono text-[11px] text-ink-dim">
+                    {formatQuantity(evidence.unit, evidence.actual)} /{" "}
+                    {formatQuantity(evidence.unit, evidence.limit)} limit (
+                    {formatDelta(evidence.unit, evidence.delta)})
                   </span>
-                ) : (
-                  <span className="ml-1.5 text-unknown">no numeric measurement</span>
-                )}
-              </p>
-              <p className="mt-0.5 max-w-[52ch] text-[11px] leading-relaxed text-ink-dim">
-                {explanation.plain}
-              </p>
-            </div>
-          ) : (
-            <p className="mt-1 max-w-[52ch] text-[11px] leading-relaxed text-ink-dim">
-              {presentation.headline}
-            </p>
-          )}
+                ) : null}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-xs text-ink-dim">
+            {leadingRule ? explanation.plain : presentation.headline}
+          </p>
         </div>
 
         <button
           type="button"
           onClick={() => onInspect(leadingRule?.rule_id ?? null)}
-          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[2px] border border-accent-border bg-accent-surface px-3 font-mono text-[10px] uppercase tracking-[0.1em] text-accent transition-colors hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:min-h-[34px]"
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface-recessed px-3.5 text-xs font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent xl:min-h-[34px]"
         >
-          <Compass className="size-3.5" aria-hidden="true" />
+          <Compass className="size-3.5 text-accent" aria-hidden="true" />
           <span>Inspect the evidence</span>
           <ArrowRight className="size-3" aria-hidden="true" />
         </button>

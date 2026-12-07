@@ -1,19 +1,20 @@
 @import "tailwindcss";
 
 /*
- * RigFit Design Foundation (M3.1)
+ * RigFit Editorial Studio Design System
  *
- * Surface philosophy: a precision-engineering workstation, not a generic SaaS
- * dashboard. Graphite/charcoal strata, 1px hairline borders, tabular monospace
- * measurements, restrained amber-orange instrument accents, and strictly
- * semantic compatibility colours.
+ * Switchable studio lighting:
+ * - Gallery Light (`[data-theme="light"]`, default): warm architectural cyclorama,
+ *   crisp editorial type, grounded hardware contrast, generous negative space.
+ * - Obsidian Dark (`[data-theme="dark"]`): deep graphite studio, rim-lit
+ *   anodized metal, restrained amber instrument accents.
  */
 @theme {
   /* Typography families */
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Core graphite / charcoal tonal ramp */
+  /* Core graphite / charcoal tonal ramp (dark defaults, overridden in [data-theme="light"]) */
   --color-carbon-950: #0a0b0d;
   --color-carbon-900: #0f1114;
   --color-carbon-850: #13161a;
@@ -33,13 +34,13 @@
   --color-line: #262c33;
   --color-line-strong: #3c4652;
 
-  /* Text hierarchy (calibrated for >= 4.5:1 AA contrast on carbon-900/800) */
+  /* Text hierarchy (calibrated for >= 4.5:1 AA contrast) */
   --color-ink: #edf1f5;
   --color-ink-dim: #a6b1bc;
   --color-ink-faint: #838f9c;
   --color-ink-muted: #5e6975;
 
-  /* Precision instrument accent (measurements, active tabs, calibration ticks, focus) */
+  /* Precision instrument accent */
   --color-accent: #e58f3c;
   --color-accent-dim: #b86d28;
   --color-accent-surface: rgb(229 143 60 / 0.1);
@@ -90,9 +91,55 @@
   --spacing-panel-y: 1rem;
 }
 
+/* Gallery Light studio mode */
+:root[data-theme="light"] {
+  --color-carbon-950: #f5f4f0;
+  --color-carbon-900: #ffffff;
+  --color-carbon-850: #f0eee9;
+  --color-carbon-800: #e8e5dd;
+  --color-carbon-700: #dedad0;
+  --color-carbon-600: #cecac0;
+
+  --color-surface-canvas: #f5f4f0;
+  --color-surface-panel: #ffffff;
+  --color-surface-recessed: #f0eee9;
+  --color-surface-elevated: #e8e5dd;
+  --color-surface-interactive: #dedad0;
+
+  --color-line-subtle: #eceae3;
+  --color-line: #e2dfd7;
+  --color-line-strong: #c6c2b8;
+
+  --color-ink: #111214;
+  --color-ink-dim: #464c54;
+  --color-ink-faint: #676f79;
+  --color-ink-muted: #939aa4;
+
+  --color-accent: #b85d19;
+  --color-accent-dim: #924610;
+  --color-accent-surface: rgb(184 93 25 / 0.08);
+  --color-accent-border: rgb(184 93 25 / 0.34);
+
+  --color-pass: #157a52;
+  --color-pass-surface: rgb(21 122 82 / 0.08);
+  --color-pass-border: rgb(21 122 82 / 0.34);
+
+  --color-warn: #9a6200;
+  --color-warn-surface: rgb(154 98 0 / 0.08);
+  --color-warn-border: rgb(154 98 0 / 0.34);
+
+  --color-fail: #c9362b;
+  --color-fail-surface: rgb(201 54 43 / 0.08);
+  --color-fail-border: rgb(201 54 43 / 0.34);
+
+  --color-unknown: #3b5d80;
+  --color-unknown-surface: rgb(59 93 128 / 0.08);
+  --color-unknown-border: rgb(59 93 128 / 0.34);
+}
+
 @layer base {
   html {
-    color-scheme: dark;
+    color-scheme: light dark;
     font-size: 16px;
   }
 
@@ -100,14 +147,21 @@
     margin: 0;
     background-color: var(--color-surface-canvas);
     background-image:
-      linear-gradient(to right, rgb(255 255 255 / 0.026) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(255 255 255 / 0.026) 1px, transparent 1px);
+      linear-gradient(to right, rgb(255 255 255 / 0.024) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.024) 1px, transparent 1px);
     background-size: 32px 32px;
     color: var(--color-ink);
     font-family: var(--font-sans);
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    transition:
+      background-color 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      color 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :root[data-theme="light"] body {
+    background-image: none;
   }
 
   button,
@@ -117,7 +171,7 @@
   }
 
   ::selection {
-    background: rgb(229 143 60 / 0.28);
+    background: rgb(229 143 60 / 0.24);
     color: var(--color-ink);
   }
 
@@ -169,33 +223,49 @@
     background-color: var(--color-surface-panel);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-xs);
+    transition:
+      background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 240ms ease;
   }
 
   .surface-recessed {
     background-color: var(--color-surface-recessed);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-xs);
+    transition:
+      background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 240ms ease;
   }
 
   .surface-card {
     background-color: var(--color-surface-elevated);
     border: 1px solid var(--color-line);
     border-radius: var(--radius-xs);
+    transition:
+      background-color 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 240ms ease;
   }
 
-  /* Precision CAD bench drafting floor (pure CSS gradients, zero blur or animation) */
+  /* Precision studio bench backdrop */
   .cad-bench-grid {
     background-color: var(--color-carbon-950);
     background-image:
-      linear-gradient(to right, rgb(255 255 255 / 0.032) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(255 255 255 / 0.032) 1px, transparent 1px),
-      linear-gradient(to right, rgb(229 143 60 / 0.06) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(229 143 60 / 0.06) 1px, transparent 1px);
+      linear-gradient(to right, rgb(255 255 255 / 0.028) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(255 255 255 / 0.028) 1px, transparent 1px),
+      linear-gradient(to right, rgb(229 143 60 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(229 143 60 / 0.05) 1px, transparent 1px);
     background-size:
       24px 24px,
       24px 24px,
       96px 96px,
       96px 96px;
+    transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :root[data-theme="light"] .cad-bench-grid {
+    background-color: #f3f2ee;
+    background-image: radial-gradient(75% 70% at 50% 35%, #ffffff 0%, #f3f2ee 68%, #ebe9e2 100%);
+    background-size: auto;
   }
 
   .cad-hatch-fail {
@@ -208,15 +278,31 @@
     );
   }
 
+  :root[data-theme="light"] .cad-hatch-fail {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgb(201 54 43 / 0.14) 0,
+      rgb(201 54 43 / 0.14) 3px,
+      transparent 3px,
+      transparent 7px
+    );
+  }
+
   /*
-   * M4.3 Component Procession ("Depth where you choose. Flatness where you prove.")
-   * Pure gradients + 1px hairlines: zero blur filters, zero permanent animation loops.
+   * Component Procession ("Depth where you choose. Flatness where you prove.")
    */
   .procession-stage {
     background:
       radial-gradient(80% 110% at 50% -18%, rgb(229 143 60 / 0.1), transparent 58%),
       radial-gradient(70% 70% at 50% 118%, rgb(140 168 199 / 0.05), transparent 72%),
       linear-gradient(180deg, #0c0e12 0%, #090a0d 55%, #0b0d11 100%);
+    transition: background 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :root[data-theme="light"] .procession-stage {
+    background:
+      radial-gradient(75% 95% at 50% 0%, #ffffff 0%, transparent 65%),
+      linear-gradient(180deg, #f8f7f4 0%, #f3f1ec 58%, #edeae3 100%);
   }
 
   .procession-floor {
@@ -230,7 +316,13 @@
     -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
   }
 
-  /* Specimen slab: cut top-right chamfer + inset hairline ring (never clipped border). */
+  :root[data-theme="light"] .procession-floor {
+    background-image:
+      linear-gradient(to right, rgb(17 18 20 / 0.045) 1px, transparent 1px),
+      linear-gradient(to top, rgb(17 18 20 / 0.04) 1px, transparent 1px);
+  }
+
+  /* Specimen slab: cut top-right chamfer + inset hairline ring. */
   .specimen-slab {
     background: linear-gradient(164deg, #20262e 0%, #181d24 36%, #11151a 72%, #0d1115 100%);
     box-shadow:
@@ -240,8 +332,16 @@
       0 26px 46px -26px rgb(0 0 0 / 0.9);
     clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
     transition:
-      box-shadow 180ms ease,
-      background-color 180ms ease;
+      box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :root[data-theme="light"] .specimen-slab {
+    background: linear-gradient(168deg, #ffffff 0%, #fcfbf9 52%, #f5f3ee 100%);
+    box-shadow:
+      inset 0 0 0 1px var(--color-line),
+      0 20px 44px -26px rgb(17 18 20 / 0.16),
+      0 2px 6px -2px rgb(17 18 20 / 0.06);
   }
 
   .specimen-slab[data-focal="true"] {
@@ -253,12 +353,26 @@
       0 34px 58px -28px rgb(0 0 0 / 0.95);
   }
 
+  :root[data-theme="light"] .specimen-slab[data-focal="true"] {
+    background: #ffffff;
+    box-shadow:
+      inset 0 0 0 1px rgb(17 18 20 / 0.2),
+      0 30px 60px -28px rgb(17 18 20 / 0.22),
+      0 4px 12px -4px rgb(17 18 20 / 0.08);
+  }
+
   .specimen-slab[data-previewing="true"] {
     box-shadow:
       inset 0 0 0 1.5px rgb(229 143 60 / 0.78),
       inset 0 1px 0 rgb(255 255 255 / 0.12),
       inset 0 -1px 0 rgb(0 0 0 / 0.6),
       0 34px 58px -28px rgb(0 0 0 / 0.95);
+  }
+
+  :root[data-theme="light"] .specimen-slab[data-previewing="true"] {
+    box-shadow:
+      inset 0 0 0 1.5px var(--color-accent),
+      0 30px 60px -28px rgb(184 93 25 / 0.24);
   }
 
   /* Ground contact shadow underneath each slab. */
@@ -271,6 +385,15 @@
     );
   }
 
+  :root[data-theme="light"] .specimen-plinth {
+    background: radial-gradient(
+      ellipse 64% 55% at 50% 50%,
+      rgb(17 18 20 / 0.16),
+      rgb(17 18 20 / 0.05) 48%,
+      transparent 74%
+    );
+  }
+
   .procession-track {
     --specimen-w: 264px;
     padding-inline: calc(50% - var(--specimen-w) / 2);
@@ -278,6 +401,42 @@
     overscroll-behavior-x: contain;
     touch-action: pan-x pan-y pinch-zoom;
     -webkit-overflow-scrolling: touch;
+  }
+
+  /*
+   * Editorial Character-Select carousel ("lookbook" stage).
+   * A real centered scroll track, so the focal card is always centered and
+   * every candidate is reachable by swipe, trackpad, scrollbar, keyboard or
+   * the edge arrows.
+   */
+  .editorial-track {
+    --specimen-w: 250px;
+    padding-inline: calc(50% - var(--specimen-w) / 2);
+    scroll-padding-inline: calc(50% - var(--specimen-w) / 2);
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y pinch-zoom;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+
+  @media (min-width: 640px) {
+    .editorial-track {
+      --specimen-w: 320px;
+    }
+  }
+
+  .editorial-track::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  .editorial-track::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .editorial-track::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border-radius: 999px;
   }
 
   @media (min-width: 640px) {
@@ -295,6 +454,9 @@
   .procession-slot {
     transform-style: preserve-3d;
     will-change: transform, opacity;
+    transition:
+      transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -1,6 +1,39 @@
+import { useState } from "react";
 import type { Component } from "@/core/generated/Component";
 import type { Tone } from "@/components/ui";
 import { cx } from "@/lib/cx";
+
+const PART_PHOTO_IDS = new Set<string>([
+  "case-cm-nr200p",
+  "case-lian-li-q58",
+  "case-lian-li-a4-h2o",
+  "case-lian-li-o11-vision",
+  "case-fractal-north",
+  "gpu-msi-rtx-4090-suprim-x",
+  "gpu-msi-rtx-4070-ti-super-ventus-3x",
+  "gpu-nvidia-rtx-4080-super-fe",
+  "gpu-asus-proart-rtx-4070-super",
+  "gpu-amd-rx-7900-xtx-ref",
+  "cpu-amd-ryzen-5-7600",
+  "cpu-intel-i5-14600k",
+  "cpu-amd-ryzen-7-7800x3d",
+  "cpu-intel-i7-14700k",
+  "mb-asus-rog-strix-b650e-i",
+  "mb-msi-mag-b650-tomahawk",
+  "mb-asus-rog-strix-b760-i",
+  "mb-msi-mag-z790-tomahawk",
+  "cooler-noctua-nh-l9x65",
+  "cooler-noctua-nh-u12s",
+  "cooler-thermalright-axp90-x47",
+  "cooler-noctua-nh-d12l",
+  "mem-gskill-trident-z5-32gb",
+  "mem-corsair-vengeance-32gb",
+  "mem-kingston-fury-beast-rgb-32gb",
+  "psu-corsair-sf750",
+  "psu-corsair-rm1000x",
+  "psu-corsair-sf1000",
+  "psu-msi-mag-a850gl",
+]);
 
 const TONE_HEX: Record<Tone, string> = {
   pass: "#5ec79a",
@@ -86,12 +119,10 @@ function FanWheel({
 }
 
 /**
- * Illustrative technical hardware SVG artwork for all seven PC bays.
+ * Hardware artwork for all seven PC bays.
  *
- * Uses pure linear/radial gradients and 1px stroke geometry (zero WebGL, zero
- * raster assets, zero blur filters) so mobile flings stay smooth. When a
- * primary dimensional envelope is unpublished, draws an honest dashed profile.
- * These are illustrative component profiles — not dimensional CAD geometry.
+ * Renders extracted transparent WebP product cutouts when available for the
+ * audited catalog part, falling back cleanly to illustrative SVG geometry.
  */
 export function ProcessionArt({
   part,
@@ -106,6 +137,22 @@ export function ProcessionArt({
   idPrefix: string;
   className?: string;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  if (PART_PHOTO_IDS.has(part.id) && !imgFailed) {
+    return (
+      <img
+        src={`/parts/${part.id}.webp`}
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+        decoding="async"
+        onError={() => setImgFailed(true)}
+        className={cx("h-full w-full select-none object-contain", className)}
+      />
+    );
+  }
+
   const accentHex = accented ? "#e58f3c" : TONE_HEX[tone];
   const safeId = idPrefix.replace(/[^a-zA-Z0-9_-]/g, "_");
   const bodyGrad = `${safeId}-body`;

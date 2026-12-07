@@ -1,8 +1,9 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { Axis } from "@/core/generated/Axis";
+import { useReducedMotion } from "@/lib/useReducedMotion";
 
 import type {
   CaseProofModel,
@@ -352,6 +353,7 @@ function DatumGauge1DPrimitive({
 
   const markerColor = gauge.exceeds ? PROOF_PALETTE.breach : PROOF_PALETTE.pass;
   const tickColor = selected ? "#edf1f5" : PROOF_PALETTE.envelope;
+  const actualM = gauge.actualMm * 0.001;
 
   return (
     <group name={`datum-gauge-${gauge.ruleId}`} onClick={handleClick}>
@@ -366,10 +368,51 @@ function DatumGauge1DPrimitive({
           <lineBasicMaterial color={PROOF_PALETTE.breach} />
         </lineSegments>
       ) : null}
-      <mesh position={gauge.actualEndM}>
-        <boxGeometry args={[0.012, 0.012, 0.012]} />
-        <meshBasicMaterial color={markerColor} />
-      </mesh>
+
+      {gauge.ruleId === "cooler_height" ? (
+        /* Architectural 3D aluminum fin-stack CPU cooler scaled to exact heightMm */
+        <group position={[gauge.originM[0], gauge.originM[1] + actualM / 2, gauge.originM[2]]}>
+          <mesh>
+            <boxGeometry args={[0.072, Math.max(0.024, actualM), 0.072]} />
+            <meshStandardMaterial
+              color={gauge.exceeds ? "#4a2525" : "#8b939d"}
+              roughness={0.34}
+              metalness={0.76}
+            />
+          </mesh>
+          <mesh position={[0, Math.max(0.012, actualM / 2) + 0.002, 0]} raycast={() => null}>
+            <cylinderGeometry args={[0.03, 0.03, 0.004, 24]} />
+            <meshStandardMaterial color="#3c2f2a" roughness={0.5} metalness={0.2} />
+          </mesh>
+        </group>
+      ) : gauge.ruleId === "psu_length" ? (
+        /* Architectural 3D matte-black SFX/ATX PSU block scaled to exact lengthMm */
+        <group
+          position={[
+            gauge.originM[0],
+            gauge.originM[1] + 0.032,
+            gauge.originM[2] + actualM / 2,
+          ]}
+        >
+          <mesh>
+            <boxGeometry args={[0.095, 0.064, Math.max(0.06, actualM)]} />
+            <meshStandardMaterial
+              color={gauge.exceeds ? "#452323" : "#1d2128"}
+              roughness={0.42}
+              metalness={0.55}
+            />
+          </mesh>
+          <mesh position={[0, 0.033, 0]} raycast={() => null}>
+            <cylinderGeometry args={[0.036, 0.036, 0.002, 24]} />
+            <meshStandardMaterial color="#111419" roughness={0.6} metalness={0.4} />
+          </mesh>
+        </group>
+      ) : (
+        <mesh position={gauge.actualEndM}>
+          <boxGeometry args={[0.012, 0.012, 0.012]} />
+          <meshBasicMaterial color={markerColor} />
+        </mesh>
+      )}
     </group>
   );
 }
@@ -384,13 +427,20 @@ export interface ProofSceneProps {
  * Renders verified 3D GPU clearance proofs and 1D datum gauges inside the lazy
  * Studio Canvas while keeping compatibility authority strictly in Rust.
  */
+const GPU_SLIDE_DURATION_S = 0.48;
+const GPU_SLIDE_START_OFFSET_Z_M = 0.09;
+
 export function ProofScene({
   proof,
   selectedRuleId = null,
   onSelectRule,
 }: ProofSceneProps) {
   const { invalidate, raycaster } = useThree();
+  const reducedMotion = useReducedMotion();
   const scene = useMemo(() => deriveProofVisuals(proof), [proof]);
+  const gpuGroupRef = useRef<THREE.Group | null>(null);
+  const gpuId = proof?.partIds.gpuId ?? null;
+  const prevGpuIdRef = useRef<string | null>(gpuId);
 
   // Calibrate Three.js line picking from default 1.0 m down to 15 mm for millimetre-scale proofs.
   useEffect(() => {
@@ -403,10 +453,39 @@ export function ProofScene({
     };
   }, [raycaster]);
 
-  // Demand-driven render update whenever proof or active rule selection changes.
+  // Demand-driven render + smooth Z-axis slide-in animation whenever the GPU changes.
   useEffect(() => {
+    const changed = prevGpuIdRef.current !== gpuId;
+    prevGpuIdRef.current = gpuId;
     invalidate();
-  }, [scene, selectedRuleId, invalidate]);
+
+    const targetZ = scene.gpuBox?.centerM[2];
+    const group = gpuGroupRef.current;
+    if (!changed || !gpuId || reducedMotion || !group?.position || targetZ === undefined) {
+      return undefined;
+    }
+
+    let rafId = 0;
+    const startMs = performance.now();
+    const durationMs = GPU_SLIDE_DURATION_S * 1000;
+
+    const tick = (now: number) => {
+      const t = Math.min((now - startMs) / durationMs, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      group.position.z = targetZ + GPU_SLIDE_START_OFFSET_Z_M * (1 - eased);
+      invalidate();
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    group.position.z = targetZ + GPU_SLIDE_START_OFFSET_Z_M;
+    rafId = window.requestAnimationFrame(tick);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      group.position.z = targetZ;
+    };
+  }, [gpuId, reducedMotion, scene, selectedRuleId, invalidate]);
 
   const selectRule = (ruleId: string) => (event: ThreeEvent<MouseEvent>) => {
     if (isDragInteraction(event.delta)) {
@@ -428,27 +507,61 @@ export function ProofScene({
             opacity={0.92}
           />
 
-          {/* Measured component volume (pushed slightly back in depth buffer via polygonOffset so coplanar limits/overhangs render cleanly without z-fighting or changing coordinates) */}
-          <mesh
-            name="gpu-measured-volume"
-            position={scene.gpuBox.centerM}
-            renderOrder={1}
-          >
-            <boxGeometry args={scene.gpuBox.sizeM} />
-            <meshStandardMaterial
-              color={PROOF_PALETTE.partBody}
-              roughness={0.44}
-              metalness={0.52}
-              polygonOffset
-              polygonOffsetFactor={2}
-              polygonOffsetUnits={2}
-            />
-          </mesh>
+          {/* Measured GPU assembly: industrial shroud + brushed backplate + PCIe bracket, strictly bounded to Rust mm */}
+          <group ref={gpuGroupRef} name="gpu-measured-assembly" position={scene.gpuBox.centerM}>
+            <mesh name="gpu-measured-volume" renderOrder={1}>
+              <boxGeometry args={scene.gpuBox.sizeM} />
+              <meshStandardMaterial
+                color="#262b33"
+                roughness={0.36}
+                metalness={0.62}
+                polygonOffset
+                polygonOffsetFactor={2}
+                polygonOffsetUnits={2}
+              />
+            </mesh>
+            <mesh
+              position={[0, scene.gpuBox.sizeM[1] / 2 - 0.002, 0]}
+              renderOrder={1}
+              raycast={() => null}
+            >
+              <boxGeometry
+                args={[
+                  scene.gpuBox.sizeM[0] * 0.96,
+                  0.003,
+                  scene.gpuBox.sizeM[2] * 0.96,
+                ]}
+              />
+              <meshStandardMaterial color="#adb5bf" roughness={0.28} metalness={0.85} />
+            </mesh>
+            <mesh
+              position={[scene.gpuBox.sizeM[0] / 2 + 0.0005, 0, 0]}
+              renderOrder={1}
+              raycast={() => null}
+            >
+              <boxGeometry args={[0.001, 0.004, scene.gpuBox.sizeM[2] * 0.55]} />
+              <meshStandardMaterial color={PROOF_PALETTE.envelope} roughness={0.3} metalness={0.7} />
+            </mesh>
+            <mesh
+              position={[0, 0, -scene.gpuBox.sizeM[2] / 2 - 0.0015]}
+              renderOrder={1}
+              raycast={() => null}
+            >
+              <boxGeometry
+                args={[
+                  scene.gpuBox.sizeM[0] * 0.72,
+                  scene.gpuBox.sizeM[1] * 1.02,
+                  0.003,
+                ]}
+              />
+              <meshStandardMaterial color="#b9c0c9" roughness={0.26} metalness={0.88} />
+            </mesh>
+          </group>
           <BoxOutlineMesh
             size={scene.gpuBox.sizeM}
             position={scene.gpuBox.centerM}
             color={PROOF_PALETTE.partEdge}
-            opacity={0.65}
+            opacity={0.45}
           />
 
           {/* Modeled limit planes along X, Y, Z */}

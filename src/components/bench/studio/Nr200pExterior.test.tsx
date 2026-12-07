@@ -211,7 +211,8 @@ describe("M5.6a Nr200pExterior component invariants", () => {
 
     const getContextSpy = vi
       .spyOn(HTMLCanvasElement.prototype, "getContext")
-      .mockImplementation((contextId: string) => (contextId === "2d" ? mock2DContext : null));
+      .mockImplementation(((contextId: string) =>
+        contextId === "2d" ? mock2DContext : null) as typeof HTMLCanvasElement.prototype.getContext);
     const texDisposeSpy = vi.spyOn(THREE.CanvasTexture.prototype, "dispose");
     const matDisposeSpy = vi.spyOn(THREE.Material.prototype, "dispose");
     const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

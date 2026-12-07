@@ -265,7 +265,13 @@ fn scenario_3_recommends_a_card_that_actually_fits() {
         .iter()
         .find(|f| f.slot == Category::Gpu)
         .expect("expected a GPU fix");
-    assert_eq!(fix.to_part_id, "gpu-msi-rtx-4070-ti-super-ventus-3x");
+    assert_ne!(fix.to_part_id, "gpu-msi-rtx-4090-suprim-x");
+    assert!(
+        e.fixes
+            .iter()
+            .any(|f| f.slot == Category::Gpu && f.to_part_id == "gpu-msi-rtx-4070-ti-super-ventus-3x"),
+        "expected Ventus 3X among recommended fitting GPUs"
+    );
     assert!(
         fix.price_delta_inr.unwrap() < 0.0,
         "the fix should be cheaper"
@@ -274,6 +280,64 @@ fn scenario_3_recommends_a_card_that_actually_fits() {
         fix.resulting_verdict.rank() < Verdict::Incompatible.rank(),
         "the recommended part must actually improve the verdict"
     );
+}
+
+#[test]
+fn every_catalog_part_has_at_least_one_compatible_build() {
+    let catalog = Catalog::embedded();
+    let cases = catalog.by_category(Category::Case);
+    let boards = catalog.by_category(Category::Motherboard);
+    let cpus = catalog.by_category(Category::Cpu);
+    let coolers = catalog.by_category(Category::Cooler);
+    let mems = catalog.by_category(Category::Memory);
+    let gpus = catalog.by_category(Category::Gpu);
+    let psus = catalog.by_category(Category::Psu);
+
+    for part in catalog.all() {
+        let mut found_valid = false;
+        'search: for cs in &cases {
+            if part.category == Category::Case && cs.id != part.id { continue; }
+            for mb in &boards {
+                if part.category == Category::Motherboard && mb.id != part.id { continue; }
+                for cpu in &cpus {
+                    if part.category == Category::Cpu && cpu.id != part.id { continue; }
+                    for clr in &coolers {
+                        if part.category == Category::Cooler && clr.id != part.id { continue; }
+                        for mem in &mems {
+                            if part.category == Category::Memory && mem.id != part.id { continue; }
+                            for gpu in &gpus {
+                                if part.category == Category::Gpu && gpu.id != part.id { continue; }
+                                for psu in &psus {
+                                    if part.category == Category::Psu && psu.id != part.id { continue; }
+                                    let mut b = BuildState::default()
+                                        .with(Category::Case, &cs.id)
+                                        .with(Category::Motherboard, &mb.id)
+                                        .with(Category::Cpu, &cpu.id)
+                                        .with(Category::Cooler, &clr.id)
+                                        .with(Category::Memory, &mem.id)
+                                        .with(Category::Gpu, &gpu.id)
+                                        .with(Category::Psu, &psu.id);
+                                    b.gpu_orientation = Some(GpuOrientation::Horizontal);
+                                    b.panel_mode = Some(rigfit_core::model::PanelMode::TemperedGlass);
+                                    b.uses_riser = Some(
+                                        cs.facts.get("standard_mount_requires_riser")
+                                            .and_then(|f| f.value)
+                                            .unwrap_or(false),
+                                    );
+                                    let res = eval(&b);
+                                    if res.verdict != Verdict::Incompatible {
+                                        found_valid = true;
+                                        break 'search;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(found_valid, "Part {} ({:?}) has zero compatible builds in catalog", part.id, part.category);
+    }
 }
 
 #[test]

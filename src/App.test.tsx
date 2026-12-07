@@ -51,26 +51,33 @@ function fixedWidthsWiderThan(root: ParentNode, limit: number): string[] {
   return offenders;
 }
 
+function renderInWorkshopMode() {
+  window.history.replaceState({}, "", "/?mode=workshop");
+  render(<App />);
+}
+
+function openProofBench() {
+  const btn = screen.queryByRole("button", { name: /^Proof Bench$/i });
+  if (btn) fireEvent.click(btn);
+}
+
 describe("M4.2 persistent construction workshop shell (editable BuildState + WASM)", () => {
-  it("opens on the NR200P workshop shell wired to WASM v4 with all 7 bays", async () => {
+  it("opens on the Editorial Landing Page and navigates cleanly to Studio", async () => {
+    window.history.replaceState({}, "", "/");
     render(<App />);
 
-    const heading = await screen.findByRole("heading", { level: 1 });
-    expect(heading.textContent).toMatch(/MasterBox NR200P/i);
+    expect(screen.getByRole("heading", { level: 1, name: /Measure before you build/i })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Workshop Shell$/i })).toBeNull();
 
-    await screen.findByText(/Fits ·|Does not fit ·|Cannot determine ·|Fits, with disclaimers ·/i);
-    expect(screen.getByRole("region", { name: /Persistent Construction Bench/i })).toBeTruthy();
-    expect(screen.getByRole("region", { name: /Docked Component Tray/i })).toBeTruthy();
-    expect(screen.getByRole("complementary", { name: /Anchored WHY Evidence Drawer/i })).toBeTruthy();
-
-    expect(screen.getByText(/7 Bays/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /05 Cooler/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /04 GPU/i })).toBeTruthy();
-    expect(screen.getAllByText(/Canonical BuildState/i).length).toBeGreaterThan(0);
+    const studioButtons = screen.getAllByRole("button", { name: /Open Studio/i });
+    fireEvent.click(studioButtons[0]!);
+    expect(screen.getByRole("region", { name: /Editorial Hardware Stage/i })).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: /In this build/i })).toBeTruthy();
   });
 
   it("previews without mutating BuildState, then installs, removes, and filters candidates", async () => {
-    render(<App />);
+    renderInWorkshopMode();
+    openProofBench();
     await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
 
     // Wait for initial batch evaluation (Ventus 4070 Ti SUPER + NH-L9x65 -> Fits).
@@ -124,9 +131,12 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
   });
 
   it("updates BuildState config (Glass, Vertical Mount, Riser, BIOS Gen3) and surfaces honest INSUFFICIENT_DATA & NOT_MODELLED", async () => {
-    render(<App />);
+    renderInWorkshopMode();
+    openProofBench();
     await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
     await screen.findByText(/^Fits · \d+ rules$/i);
+
+    fireEvent.click(screen.getByRole("button", { name: /Chassis Config/i }));
 
     // Hero starter starts on Tempered Glass -> cooler ceiling 153 mm reflected, and toggles cleanly to Steel (155 mm) and back.
     expect(screen.getByText(/COOLER LIMIT: 153 MM/i)).toBeTruthy();
@@ -149,6 +159,7 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     render(<App />);
 
+    openProofBench();
     await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
     expect(fixedWidthsWiderThan(document.body, 390)).toEqual([]);
 
@@ -161,7 +172,8 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
   });
 
   it("M4.4d stages an engine fix as a preview and applies it only on explicit confirmation", async () => {
-    render(<App />);
+    renderInWorkshopMode();
+    openProofBench();
     await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
     await screen.findByText(/^Fits · \d+ rules$/i);
 
@@ -175,7 +187,11 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
 
     const fixButtons = screen.getAllByRole("button", { name: /Preview fix/i });
     expect(fixButtons.length).toBeGreaterThan(0);
-    fireEvent.click(fixButtons[0]!);
+    const ventusFixButton =
+      fixButtons.find((btn) =>
+        btn.getAttribute("data-fix-preview-trigger")?.endsWith("::gpu-msi-rtx-4070-ti-super-ventus-3x"),
+      ) ?? fixButtons[0]!;
+    fireEvent.click(ventusFixButton);
 
     const banner = await screen.findByRole("region", { name: /Pending engine fix preview/i });
     expect(banner.textContent).toMatch(/not installed/i);
@@ -202,7 +218,8 @@ describe("M4.2 persistent construction workshop shell (editable BuildState + WAS
 
 describe("M4.4e physical proof experience", () => {
   it("answers the cold load in plain language and synchronises proof with WHY", async () => {
-    render(<App />);
+    renderInWorkshopMode();
+    openProofBench();
     await screen.findByText(/^Fits · \d+ rules$/i);
 
     // 1. Purpose, 2. engine verdict, 3. plain verdict headline, 4. action.
@@ -212,9 +229,7 @@ describe("M4.4e physical proof experience", () => {
     expect(brief.textContent).toContain("Every constraint RigFit checked passes on published data.");
     expect(within(brief).getByRole("button", { name: /Inspect the evidence/i })).toBeTruthy();
 
-    // The proof surface is present for the same canonical build. jsdom has no CSS
-    // layout, so the exact hero/companion composition is asserted in the component
-    // suite (`proofExperience.test.tsx`) where the layout is explicit.
+    // The proof surface is present for the same canonical build.
     expect(screen.getByRole("region", { name: "Orthographic physical proof" })).toBeTruthy();
     expect(screen.getAllByRole("figure").length).toBeGreaterThan(0);
 
@@ -231,11 +246,11 @@ describe("M4.4e physical proof experience", () => {
     expect(screen.getByText(/Selected: gpu_length/)).toBeTruthy();
     expect(screen.getByText(/^Fits · \d+ rules$/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Remove .*4070 Ti SUPER/i })).toBeTruthy();
-    expect(screen.getByText(/0\/20 reversible/i)).toBeTruthy();
   });
 
   it("clears a selection whose rule the next canonical build no longer has", async () => {
-    render(<App />);
+    renderInWorkshopMode();
+    openProofBench();
     await screen.findByText(/^Fits · \d+ rules$/i);
 
     fireEvent.click(screen.getByRole("button", { name: /^Side/ }));

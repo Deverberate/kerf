@@ -22,4 +22,10 @@ coverage/
 *.pem
 *.key
 
+# Local reference photography and superseded placeholder exports.
+# Runtime copies live in public/parts and public/models.
+# Anchored to the repo root so they do not match public/parts.
+/PARTS/
+/3d_models/
+
 /RigFit D2 — Missing Slide Content & Evidence Specification.pdf

@@ -34,7 +34,7 @@ async function buildGpuEntries(): Promise<CandidateEntry[]> {
 describe("M4.3 ComponentProcession interaction & state boundaries", () => {
   it("navigates via buttons, keyboard arrows/Home/End, and neighbor click without mutating installed build", async () => {
     const entries = await buildGpuEntries();
-    expect(entries.length).toBe(2);
+    expect(entries.length).toBe(5);
 
     const onFocusCandidate = vi.fn();
     const onPreviewCandidate = vi.fn();
@@ -58,7 +58,7 @@ describe("M4.3 ComponentProcession interaction & state boundaries", () => {
       />,
     );
 
-    expect(screen.getByText("01 / 02")).toBeTruthy();
+    expect(screen.getByText("01 / 05")).toBeTruthy();
 
     // Audit 1: Inappropriate listbox/option semantics replaced with carousel/slide + independent buttons.
     expect(screen.queryAllByRole("listbox")).toHaveLength(0);
@@ -66,7 +66,7 @@ describe("M4.3 ComponentProcession interaction & state boundaries", () => {
     const carousel = screen.getByRole("region", { name: /GPU candidate procession/i });
     expect(carousel.getAttribute("aria-roledescription")).toBe("carousel");
     const slides = screen.getAllByRole("article");
-    expect(slides).toHaveLength(2);
+    expect(slides).toHaveLength(5);
     expect(slides[0]?.getAttribute("aria-roledescription")).toBe("slide");
     expect(slides[0]?.getAttribute("aria-current")).toBe("true");
     expect(slides[0]?.className).toContain("focus-visible:outline-2");
@@ -103,7 +103,7 @@ describe("M4.3 ComponentProcession interaction & state boundaries", () => {
     expect(onFocusCandidate).toHaveBeenCalledWith(entries[0]!.part.id);
 
     fireEvent.keyDown(track, { key: "End" });
-    expect(onFocusCandidate).toHaveBeenCalledWith(entries[1]!.part.id);
+    expect(onFocusCandidate).toHaveBeenCalledWith(entries[entries.length - 1]!.part.id);
 
     // Wheel vertical scroll must NEVER call preventDefault() / hijack vertical page scrolling.
     const wheelVertical = new WheelEvent("wheel", { deltaY: 120, cancelable: true });

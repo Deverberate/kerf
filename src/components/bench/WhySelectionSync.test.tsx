@@ -76,6 +76,7 @@ describe("M5.4c bidirectional WHY ↔ 3D Proof selection connection", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: /Proof Bench/i }));
     await screen.findByText(/^Fits · \d+ rules$/i);
 
     // Switch into 3D Studio mode and verify lazy canvas stub mounts with no selection yet.
@@ -192,6 +193,7 @@ describe("M5.4c bidirectional WHY ↔ 3D Proof selection connection", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: /Proof Bench/i }));
     await screen.findByText(/^Fits · \d+ rules$/i);
 
     // Select `gpu_length` in 3D, switch to 2D, and back to 3D: selection must survive.

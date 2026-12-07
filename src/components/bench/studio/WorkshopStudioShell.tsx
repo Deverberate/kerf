@@ -8,16 +8,19 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
-import { AlertTriangle, Box, Layers, RotateCcw } from "lucide-react";
+import { AlertTriangle, Expand, Layers, RotateCcw, Sparkles } from "lucide-react";
 
+import type { BuildState } from "@/core/generated/BuildState";
 import type { Component } from "@/core/generated/Component";
 import type { PanelMode } from "@/core/generated/PanelMode";
 import { Chip, VERDICT_PRESENTATION, ruleTitle } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { formatDelta, formatQuantity, hostOf } from "@/lib/format";
+import type { StudioTheme } from "@/lib/useStudioTheme";
 
 import type { CameraShotId } from "../benchSpecimens";
 import type { CaseProofModel, NonSpatialReason, SpatialRuleProof } from "./caseProof";
+import { FORMA_RGB_PRESETS, hasFormaCaseModel, type FormaRgbPresetId } from "./formaMountAnchors";
 import { NR200P_EXTERIOR_DISCLOSURE } from "./nr200pGeometry";
 import { StudioErrorBoundary } from "./StudioErrorBoundary";
 import type {
@@ -35,6 +38,8 @@ const LazyStudioFoundationCanvas = lazy(() => import("./StudioFoundationCanvas")
 interface WorkshopStudioShellProps {
   /** Authoritative engine-backed proof model (optional during bare stage mode). */
   proof?: CaseProofModel | null;
+  /** Canonical BuildState driving modular 3D part placement. */
+  build?: BuildState | null;
   /** Catalog map used strictly for displaying part names in the studio HUD. */
   partsById?: Map<string, Component>;
   panelMode?: PanelMode;
@@ -42,6 +47,7 @@ interface WorkshopStudioShellProps {
   shotRevision?: number;
   selectedRuleId?: string | null;
   onSelectRule?: (ruleId: string) => void;
+  studioTheme?: StudioTheme;
   /** Renders the live interactive 2D orthographic proof as functional fallback. */
   renderFallbackProof: () => ReactNode;
   /** Returns the bench mode explicitly to 2D Orthographic Proof. */
@@ -98,12 +104,14 @@ function hasRendered3DGeometry(
  */
 export function WorkshopStudioShell({
   proof = null,
+  build = null,
   partsById,
   panelMode = "tempered_glass",
   activeShot = "overview",
   shotRevision = 0,
   selectedRuleId = null,
   onSelectRule,
+  studioTheme = "light",
   renderFallbackProof,
   onSwitchTo2D,
   webglCheck = detectWebGLSupport,
@@ -113,9 +121,13 @@ export function WorkshopStudioShell({
   const [contextLost, setContextLost] = useState(false);
   const [canvasReady, setCanvasReady] = useState(false);
   const [presentationMode, setPresentationMode] = useState<StudioPresentationMode>("cutaway");
+  const [explodeFactor, setExplodeFactor] = useState(0);
+  const [rgbPresetId, setRgbPresetId] = useState<FormaRgbPresetId>("amber");
   const contextLostRef = useRef(false);
 
+  const activeCaseId = build?.case ?? proof?.partIds.caseId ?? null;
   const hasNr200pExterior = proof?.partIds.caseId === "case-cm-nr200p";
+  const hasInteractiveExterior = hasNr200pExterior || Boolean(build && hasFormaCaseModel(activeCaseId));
   const showExteriorShell = hasNr200pExterior && presentationMode !== "proof_only";
 
   const capability = useMemo(() => {
@@ -247,84 +259,129 @@ export function WorkshopStudioShell({
             contextLost && "hidden",
           )}
         >
-            {/* M5.4b + M5.6b Proof-Driven Studio HUD */}
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-panel/90 px-3 py-2 font-mono text-[10px]">
-              <div className="flex min-w-0 flex-wrap items-center gap-2 text-ink-dim">
-                <Box className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
-                <span className="uppercase tracking-[0.12em] text-ink">
-                  3D Studio · Engine Proof
-                </span>
-                <span className="rounded-[2px] border border-line bg-surface-recessed px-1.5 py-0.5 text-[9px] uppercase tracking-[0.1em] text-ink-faint">
-                  {capability.contextVersion ?? "webgl"}
-                </span>
+            <div
+              role="region"
+              aria-label="Interactive 3D case clearance viewport"
+              className="relative h-[440px] w-full sm:h-[520px] lg:h-[580px]"
+            >
+              {/* Floating Minimal Top-Left Part Label */}
+              <div className="pointer-events-none absolute left-4 top-4 z-10 flex flex-wrap items-center gap-2">
                 {evaluatedCase || evaluatedGpu ? (
-                  <span className="truncate text-ink-dim">
+                  <span className="rounded-full border border-line/80 bg-surface-panel/90 px-3 py-1 text-[11px] font-medium text-ink">
                     {evaluatedCase ? evaluatedCase.model : "No case"} ·{" "}
                     {evaluatedGpu ? evaluatedGpu.model : "No GPU"}
                   </span>
-                ) : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {hasNr200pExterior ? (
-                  <div
-                    role="group"
-                    aria-label="3D exterior presentation mode"
-                    className="inline-flex flex-wrap items-center rounded-[2px] border border-line bg-surface-recessed p-0.5"
-                  >
-                    {PRESENTATION_MODES.map((mode) => {
-                      const active = presentationMode === mode.id;
-                      return (
-                        <button
-                          key={mode.id}
-                          type="button"
-                          onClick={() => setPresentationMode(mode.id)}
-                          aria-pressed={active}
-                          className={cx(
-                            "min-h-[44px] rounded-[2px] px-2.5 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors xl:min-h-[26px] xl:px-2",
-                            "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                            active
-                              ? "bg-surface-elevated text-accent"
-                              : "text-ink-faint hover:text-ink-dim",
-                          )}
-                        >
-                          {mode.label}
-                        </button>
-                      );
-                    })}
-                  </div>
                 ) : null}
                 {verdictMeta ? (
                   <Chip tone={verdictMeta.tone} showIcon>
                     {verdictMeta.label}
                   </Chip>
                 ) : null}
-                <span className="text-[10px] text-ink-faint">
-                  {canvasReady ? (
-                    <>
-                      On-Demand Render · Drag to Orbit
-                      <span className="hidden sm:inline"> · Scroll to Zoom</span>
-                    </>
-                  ) : (
-                    "Initializing WebGL Studio…"
-                  )}
-                </span>
               </div>
-            </div>
 
-            <div
-              role="region"
-              aria-label="Interactive 3D case clearance viewport"
-              className="relative h-[320px] w-full sm:h-[380px] lg:h-[420px]"
-            >
+              {/* Floating Minimal Top-Right Presentation Mode Pill */}
+              {hasInteractiveExterior ? (
+                <div
+                  role="group"
+                  aria-label="3D exterior presentation mode"
+                  className="absolute right-4 top-4 z-10 inline-flex items-center rounded-full border border-line/80 bg-surface-panel/90 p-0.5"
+                >
+                  {PRESENTATION_MODES.map((mode) => {
+                    const active = presentationMode === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setPresentationMode(mode.id)}
+                        aria-pressed={active}
+                        className={cx(
+                          "min-h-[44px] rounded-full px-3 text-[11px] font-medium transition-colors xl:min-h-[26px]",
+                          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                          active
+                            ? "bg-ink text-surface-panel"
+                            : "text-ink-faint hover:text-ink",
+                        )}
+                      >
+                        {mode.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {/* Floating Bottom-Left Interactive Explode & RGB Lighting Controls */}
+              {build && hasFormaCaseModel(activeCaseId) && presentationMode !== "proof_only" ? (
+                <div className="absolute bottom-3 left-4 z-10 flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-line/80 bg-surface-panel/90 px-3 py-1">
+                    <button
+                      type="button"
+                      onClick={() => setExplodeFactor((prev) => (prev > 0.1 ? 0 : 1))}
+                      aria-pressed={explodeFactor > 0.1}
+                      className={cx(
+                        "inline-flex items-center gap-1.5 text-[11px] font-medium transition-colors",
+                        explodeFactor > 0.1 ? "text-accent" : "text-ink-dim hover:text-ink",
+                      )}
+                    >
+                      <Expand className="size-3" aria-hidden="true" />
+                      <span>{explodeFactor > 0.1 ? "Exploded" : "Explode"}</span>
+                    </button>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={explodeFactor}
+                      onChange={(e) => setExplodeFactor(Number(e.target.value))}
+                      aria-label="Explode view separation"
+                      className="h-1 w-16 cursor-pointer accent-accent sm:w-20"
+                    />
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Interior RGB lighting preset"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-surface-panel/90 px-2.5 py-1"
+                  >
+                    <Sparkles className="size-3 text-ink-faint" aria-hidden="true" />
+                    {FORMA_RGB_PRESETS.map((preset) => {
+                      const active = rgbPresetId === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setRgbPresetId(preset.id)}
+                          aria-pressed={active}
+                          aria-label={`Set interior lighting to ${preset.label}`}
+                          title={preset.label}
+                          className={cx(
+                            "size-4 rounded-full border transition-transform",
+                            active ? "scale-110 border-ink ring-1 ring-ink/50" : "border-line/80 opacity-75 hover:opacity-100",
+                          )}
+                          style={{ backgroundColor: preset.swatch }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Quiet Bottom-Right Orbit Hint */}
+              <span className="pointer-events-none absolute bottom-3 right-4 z-10 hidden text-[10px] tracking-wide text-ink-faint sm:inline">
+                {canvasReady ? "Drag to orbit · Scroll to zoom" : "Initializing 3D Studio…"}
+              </span>
               <Suspense fallback={<StudioLoadingState />}>
                 <StudioCanvasComponent
                   proof={proof}
+                  build={build}
                   panelMode={panelMode}
                   activeShot={activeShot}
                   shotRevision={shotRevision}
                   presentationMode={presentationMode}
                   selectedRuleId={selectedRuleId}
                   onSelectRule={onSelectRule}
+                  studioTheme={studioTheme}
+                  explodeFactor={explodeFactor}
+                  rgbPresetId={rgbPresetId}
                   onContextLost={handleContextLost}
                   onContextRestored={handleContextRestored}
                   onReady={handleCanvasReady}

@@ -36,7 +36,7 @@ describe("M4.2 useWorkshopBuilder (canonical BuildState + WASM batch evaluation)
 
     expect(result.current.buildEvaluation?.verdict).toBe("COMPATIBLE");
     expect(result.current.buildEvaluation?.primary_rule_id).toBeNull();
-    expect(result.current.candidatesForSlot.length).toBe(2);
+    expect(result.current.candidatesForSlot.length).toBe(5);
 
     const suprimSummary = result.current.candidatesForSlot.find(
       (c) => c.part.id === "gpu-msi-rtx-4090-suprim-x",

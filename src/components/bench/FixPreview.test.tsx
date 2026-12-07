@@ -26,7 +26,10 @@ beforeAll(async () => {
     gpu: "gpu-msi-rtx-4090-suprim-x",
   };
   const baseEvaluation = engine.evaluate(base);
-  const fix = baseEvaluation.fixes.find((candidate) => candidate.slot === "gpu");
+  const fix = baseEvaluation.fixes.find(
+    (candidate) =>
+      candidate.slot === "gpu" && candidate.to_part_id === "gpu-msi-rtx-4070-ti-super-ventus-3x",
+  );
   if (!fix) throw new Error("the engine produced no GPU fix for the baseline build");
 
   const proposedBuild: BuildState = { ...base, [fix.slot]: fix.to_part_id };

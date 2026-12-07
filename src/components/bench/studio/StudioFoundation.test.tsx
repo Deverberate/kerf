@@ -446,9 +446,11 @@ describe("M5.1 Rendering Foundation", () => {
 
       expect(screen.getByText(/3D GPU envelope omitted:/i)).toBeTruthy();
 
-      // App integration check: switching to 3D Studio in jsdom (no WebGL) preserves functional 2D proof.
+      // App integration check: opening Workshop Shell route -> Proof Bench -> 3D Studio in jsdom (no WebGL) preserves functional 2D proof.
+      window.history.replaceState({}, "", "/?mode=workshop");
       render(<App />);
       await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
+      fireEvent.click(screen.getByRole("button", { name: /Proof Bench/i }));
       fireEvent.click(screen.getByRole("button", { name: /3D Studio/i }));
       expect(screen.getByText(/WebGL unavailable/i)).toBeTruthy();
       expect(screen.getByRole("region", { name: "Orthographic physical proof" })).toBeTruthy();
@@ -963,12 +965,12 @@ describe("M5.1 Rendering Foundation", () => {
 
       const getContextSpy = vi
         .spyOn(HTMLCanvasElement.prototype, "getContext")
-        .mockImplementation((id: string) => {
+        .mockImplementation(((id: string) => {
           if (mode === "webgl2" && id === "webgl2") {
             return { getExtension: vi.fn(() => ({ loseContext })) } as unknown as RenderingContext;
           }
           return null;
-        });
+        }) as typeof HTMLCanvasElement.prototype.getContext);
 
       try {
         const first = detectWebGLSupport();
@@ -1329,11 +1331,10 @@ describe("M5.1 Rendering Foundation", () => {
       const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const getContextSpy = vi
         .spyOn(HTMLCanvasElement.prototype, "getContext")
-        .mockImplementation((id: string) =>
+        .mockImplementation(((id: string) =>
           id === "webgl2"
             ? ({ getExtension: vi.fn(() => ({ loseContext: vi.fn() })) } as unknown as RenderingContext)
-            : null,
-        );
+            : null) as typeof HTMLCanvasElement.prototype.getContext);
 
       invalidateWebGLSupportCache();
       r3fMockState.camera = new THREE.PerspectiveCamera();
@@ -1423,7 +1424,7 @@ describe("M5.1 Rendering Foundation", () => {
       );
       expect(container.querySelector('group[name="limit-breach-gpu_length"]')).toBeNull();
 
-      // Non-NR200P case (Q58) hides presentation mode group & exterior shell.
+      // Non-NR200P Forma case (Q58) exposes exterior presentation modes while omitting the NR200P procedural shell.
       rerender(
         <BenchCanvasPlaceholder
           {...baseProps}
@@ -1431,7 +1432,7 @@ describe("M5.1 Rendering Foundation", () => {
           evaluation={engine.evaluate(q58Build)}
         />,
       );
-      expect(screen.queryByRole("group", { name: "3D exterior presentation mode" })).toBeNull();
+      expect(screen.queryByRole("group", { name: "3D exterior presentation mode" })).toBeTruthy();
       expect(container.querySelector('group[name="nr200p-exterior-visual-shell"]')).toBeNull();
 
       // Returning to 2D Proof removes 3D viewport and restores interactive 2D proof cleanly.

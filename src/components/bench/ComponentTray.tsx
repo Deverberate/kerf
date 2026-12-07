@@ -107,8 +107,8 @@ export function ComponentTray({
       </div>
 
       {/* Candidate Filter & Active Bay Actions Bar */}
-      <div className="flex flex-col gap-2 border-b border-line bg-surface-recessed/50 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-        <div className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-[2px] border border-line bg-surface-panel px-2.5 sm:min-h-[34px] sm:max-w-[340px]">
+      <div className="flex flex-col gap-2 border-b border-line bg-surface-panel px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-surface-recessed px-3.5 sm:min-h-[34px] sm:max-w-[340px]">
           <Search className="size-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
           <input
             type="text"
@@ -116,25 +116,25 @@ export function ComponentTray({
             value={searchQuery}
             onChange={(event) => onSearchQueryChange(event.target.value)}
             placeholder={`Search ${activeSlotStatus.meta.label} (${candidates.length})…`}
-            className="min-h-[44px] min-w-0 flex-1 bg-transparent font-mono text-[11px] text-ink placeholder:text-ink-faint focus:outline-none sm:min-h-[34px]"
+            className="min-h-[44px] min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-ink-faint focus:outline-none sm:min-h-[34px]"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => onSearchQueryChange("")}
-              className="font-mono text-[10px] uppercase text-ink-dim hover:text-ink"
+              className="text-[11px] font-medium text-ink-dim hover:text-ink"
             >
               Clear
             </button>
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-faint">
             <SlidersHorizontal className="size-3" aria-hidden="true" />
             <span className="hidden sm:inline">All verdicts visible</span>
           </span>
-          <span className="inline-flex min-h-[30px] items-center gap-1.5 rounded-[2px] border border-line bg-surface-panel px-2 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-dim">
+          <span className="inline-flex min-h-[30px] items-center gap-1.5 rounded-full border border-line bg-surface-recessed px-3 text-[11px] font-medium text-ink-dim">
             <ArrowUpDown className="size-3 text-accent" aria-hidden="true" />
             <span>{candidates.length} candidates</span>
           </span>
@@ -146,13 +146,13 @@ export function ComponentTray({
               showIcon
               disabled={!mutationsEnabled}
               onConfirm={() => onRemovePart(activeCategory)}
-              className="min-h-[44px] rounded-[2px] border border-line-strong bg-surface-panel px-2.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-dim hover:border-fail-border hover:text-fail xl:min-h-[30px]"
+              className="min-h-[44px] rounded-full border border-line-strong bg-surface-panel px-3 text-[11px] font-medium text-ink-dim hover:border-fail-border hover:text-fail xl:min-h-[30px]"
             />
           ) : null}
           <button
             type="button"
             onClick={() => onJumpToSection("fixes")}
-            className="min-h-[44px] rounded-[2px] border border-dashed border-line-strong px-2 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-dim hover:border-accent-border hover:text-ink xl:min-h-[30px]"
+            className="min-h-[44px] rounded-full border border-line bg-surface-recessed px-3 text-[11px] font-medium text-ink-dim hover:border-accent-border hover:text-ink xl:min-h-[30px]"
           >
             Engine Fixes ({evaluation?.fixes.length ?? 0})
           </button>

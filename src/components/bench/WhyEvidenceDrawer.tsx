@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { Crosshair, ExternalLink, ShieldAlert, Wrench, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Crosshair, ExternalLink, ShieldAlert, Wrench, X } from "lucide-react";
 
 import type { BuildEvaluation } from "@/core/generated/BuildEvaluation";
 import type { BuildState } from "@/core/generated/BuildState";
@@ -21,6 +21,8 @@ import { cx } from "@/lib/cx";
 import { formatDelta, formatInr, formatQuantity, hostOf, humaniseKey } from "@/lib/format";
 
 import {
+  SLOT_METADATA,
+  computeSlotStatus,
   readCaseEnvelopeContext,
   verdictTone,
   type AnchorId,
@@ -54,6 +56,10 @@ interface WhyEvidenceDrawerProps {
   /** M4.4e: the rule currently selected in the orthographic proof, if any. */
   selectedRuleId?: string | null;
   onSelectRule?: (ruleId: string) => void;
+  /** When true (Character Select), defaults the rail to the calm 'In this build' lookbook summary. */
+  compactBuildMode?: boolean;
+  onSelectBuildSlot?: (category: Category) => void;
+  onAssembleBuild?: () => void;
 }
 
 const SECTION_TABS: readonly { id: WhySectionId; label: string }[] = [
@@ -114,8 +120,22 @@ export function WhyEvidenceDrawer({
   onCancelFix,
   selectedRuleId = null,
   onSelectRule,
+  compactBuildMode = false,
+  onSelectBuildSlot,
+  onAssembleBuild,
 }: WhyEvidenceDrawerProps) {
+  const [railTab, setRailTab] = useState<"build" | "why">(compactBuildMode ? "build" : "why");
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setRailTab(compactBuildMode ? "build" : "why");
+  }, [compactBuildMode]);
+
+  useEffect(() => {
+    if (selectedRuleId || isPreviewingUninstalled) {
+      setRailTab("why");
+    }
+  }, [selectedRuleId, isPreviewingUninstalled]);
   const prevSelectedRuleIdRef = useRef<string | null>(null);
   const prevOpenRef = useRef<boolean>(open);
   const prevActiveSectionRef = useRef<WhySectionId>(activeSection);
@@ -209,23 +229,43 @@ export function WhyEvidenceDrawer({
             <span className="h-1 w-10 rounded-[1px] bg-line-strong" />
           </div>
 
-          <div className="flex items-center justify-between gap-2 px-4 py-2.5">
-            <div className="min-w-0">
-              <p className="label-drafting text-accent">
-                {isPreviewingUninstalled ? "Candidate Preview (Uninstalled)" : "Anchored WHY Drawer"}
-              </p>
-              <p className="mt-0.5 truncate font-mono text-[11px] text-ink">
-                {inspectedPart
-                  ? `${inspectedPart.brand} ${inspectedPart.model}`
-                  : `Empty bay (${activeCategory})`}
-              </p>
+          <div className="flex items-center justify-between gap-2 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="inline-flex items-center rounded-full border border-line bg-surface-panel p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setRailTab("build")}
+                  aria-pressed={railTab === "build"}
+                  className={cx(
+                    "rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
+                    railTab === "build"
+                      ? "bg-ink text-surface-panel"
+                      : "text-ink-faint hover:text-ink",
+                  )}
+                >
+                  In this build
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRailTab("why")}
+                  aria-pressed={railTab === "why"}
+                  className={cx(
+                    "rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
+                    railTab === "why"
+                      ? "bg-ink text-surface-panel"
+                      : "text-ink-faint hover:text-ink",
+                  )}
+                >
+                  Why Proof
+                </button>
+              </div>
             </div>
 
             <button
               type="button"
               onClick={onClose}
               aria-label="Close WHY evidence drawer"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[2px] border border-line bg-surface-panel text-ink-dim hover:border-line-strong hover:text-ink xl:hidden"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-surface-panel text-ink-dim hover:border-line-strong hover:text-ink xl:hidden"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -255,36 +295,132 @@ export function WhyEvidenceDrawer({
             </div>
           ) : null}
 
-          <div className="flex flex-wrap gap-1 border-t border-line px-3 py-2">
-            {SECTION_TABS.map((tab) => {
-              const active =
-                activeSection === tab.id ||
-                (tab.id === "logical" && activeSection === "electrical");
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => onSelectSection(tab.id)}
-                  aria-pressed={active}
-                  data-why-fixes-tab={tab.id === "fixes" ? "true" : undefined}
-                  className={cx(
-                    "min-h-[36px] rounded-[2px] border px-2 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors xl:min-h-[28px]",
-                    active
-                      ? "border-accent-border bg-accent-surface text-accent"
-                      : "border-line bg-surface-panel text-ink-faint hover:text-ink-dim",
-                  )}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+          {railTab === "why" ? (
+            <div className="flex flex-wrap gap-1 border-t border-line px-3 py-2">
+              {SECTION_TABS.map((tab) => {
+                const active =
+                  activeSection === tab.id ||
+                  (tab.id === "logical" && activeSection === "electrical");
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectSection(tab.id);
+                      const headingId =
+                        tab.id === "spatial"
+                          ? "why-spatial-heading"
+                          : tab.id === "logical"
+                            ? "why-logical-heading"
+                            : tab.id === "fixes"
+                              ? "why-fixes-heading"
+                              : "why-provenance-heading";
+                      const el = scrollContainerRef.current?.querySelector<HTMLElement>(
+                        `[aria-labelledby="${headingId}"]`,
+                      );
+                      if (el && typeof el.scrollIntoView === "function") {
+                        el.scrollIntoView({ block: "start", behavior: "smooth" });
+                      }
+                    }}
+                    aria-pressed={active}
+                    data-why-fixes-tab={tab.id === "fixes" ? "true" : undefined}
+                    className={cx(
+                      "min-h-[36px] rounded-full border px-2.5 text-[11px] font-medium transition-colors xl:min-h-[28px]",
+                      active
+                        ? "border-accent-border bg-accent-surface text-accent"
+                        : "border-line bg-surface-panel text-ink-faint hover:text-ink-dim",
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
+
+        {railTab === "build" ? (
+          <div className="flex min-h-0 flex-1 flex-col justify-between">
+            <div className="min-h-0 flex-1 divide-y divide-line overflow-y-auto px-4">
+              {SLOT_METADATA.map((meta) => {
+                const status = computeSlotStatus(meta, build, partsById, evaluation);
+                const isActive = meta.category === activeCategory;
+                return (
+                  <button
+                    key={meta.category}
+                    type="button"
+                    onClick={() => onSelectBuildSlot?.(meta.category)}
+                    className={cx(
+                      "flex w-full items-center justify-between gap-3 py-3 text-left transition-colors",
+                      isActive ? "text-ink" : "text-ink-dim hover:text-ink",
+                    )}
+                  >
+                    <div className="min-w-0">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-faint">
+                        {meta.label}
+                      </p>
+                      <p className="mt-0.5 truncate text-xs font-medium text-ink">
+                        {status.installedPart
+                          ? `${status.installedPart.brand} ${status.installedPart.model}`
+                          : "Empty slot"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {status.installedPart?.price_inr?.value != null ? (
+                        <span className="num-tech font-mono text-[11px] text-ink-faint">
+                          {formatInr(status.installedPart.price_inr.value)}
+                        </span>
+                      ) : null}
+                      <ToneDot tone={status.tone} />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="shrink-0 border-t border-line bg-surface-panel p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xs text-ink-dim">Indicative total</span>
+                <span className="num-tech font-mono text-base font-semibold text-ink">
+                  {evaluation ? formatInr(evaluation.totals.price_inr) : "—"}
+                </span>
+              </div>
+              {evaluation && verdictInfo ? (
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <Chip tone={verdictInfo.tone} showIcon>
+                    {verdictInfo.label}
+                  </Chip>
+                  <button
+                    type="button"
+                    onClick={() => setRailTab("why")}
+                    className="font-mono text-[10px] uppercase tracking-[0.08em] text-accent underline underline-offset-2"
+                  >
+                    Inspect proof
+                  </button>
+                </div>
+              ) : null}
+              {onAssembleBuild ? (
+                <button
+                  type="button"
+                  onClick={onAssembleBuild}
+                  className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-ink px-4 text-xs font-medium text-surface-panel transition-opacity hover:opacity-90"
+                >
+                  <span>Place in Chassis</span>
+                  <ArrowRight className="size-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
 
         {/* Scrollable Evidence Receipt Stack */}
         <div
           ref={scrollContainerRef}
-          className="min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain"
+          hidden={railTab !== "why"}
+          className={cx(
+            "min-h-0 flex-1 divide-y divide-line overflow-y-auto overscroll-contain",
+            railTab !== "why" && "hidden",
+          )}
         >
           {/* 01 VERDICT */}
           <section

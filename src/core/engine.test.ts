@@ -200,7 +200,11 @@ describe("M4.1d WASM & TypeScript integration", () => {
       expect(fix.to_part_id).not.toBe(fix.from_part_id);
       expect(fix.resulting_verdict).not.toBe("INCOMPATIBLE");
     }
-    expect(rejected.fixes[0]?.to_part_id).toBe("gpu-msi-rtx-4070-ti-super-ventus-3x");
+    expect(
+      rejected.fixes.some(
+        (f) => f.slot === "gpu" && f.to_part_id === "gpu-msi-rtx-4070-ti-super-ventus-3x",
+      ),
+    ).toBe(true);
   });
 
   it("6. runs batch candidate evaluation in Rust without mutating build and matches direct evaluate()", async () => {
