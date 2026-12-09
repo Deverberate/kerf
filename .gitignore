@@ -13,6 +13,9 @@ src/core/wasm/
 # Rust
 **/*.rs.bk
 
+# Local experimental tools
+tools/
+
 # Tooling & local diagnostics
 .freebuff/
 coverage/

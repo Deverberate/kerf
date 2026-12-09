@@ -15,12 +15,12 @@
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Core graphite / charcoal tonal ramp (dark defaults, overridden in [data-theme="light"]) */
-  --color-carbon-950: #0a0b0d;
-  --color-carbon-900: #0f1114;
-  --color-carbon-850: #13161a;
-  --color-carbon-800: #171b20;
-  --color-carbon-700: #21262c;
-  --color-carbon-600: #2c333b;
+  --color-carbon-950: #090b0e;
+  --color-carbon-900: #0e1116;
+  --color-carbon-850: #13171d;
+  --color-carbon-800: #181d24;
+  --color-carbon-700: #222933;
+  --color-carbon-600: #2f3844;
 
   /* Semantic surface layers */
   --color-surface-canvas: var(--color-carbon-950);
@@ -30,9 +30,9 @@
   --color-surface-interactive: var(--color-carbon-700);
 
   /* Hairline border & divider tokens */
-  --color-line-subtle: #1b2026;
-  --color-line: #262c33;
-  --color-line-strong: #3c4652;
+  --color-line-subtle: rgb(255 255 255 / 0.05);
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.18);
 
   /* Text hierarchy (calibrated for >= 4.5:1 AA contrast) */
   --color-ink: #edf1f5;
@@ -93,22 +93,22 @@
 
 /* Gallery Light studio mode */
 :root[data-theme="light"] {
-  --color-carbon-950: #f5f4f0;
-  --color-carbon-900: #ffffff;
-  --color-carbon-850: #f0eee9;
-  --color-carbon-800: #e8e5dd;
-  --color-carbon-700: #dedad0;
-  --color-carbon-600: #cecac0;
+  --color-carbon-950: #f3f1ec;
+  --color-carbon-900: #fcfcfa;
+  --color-carbon-850: #eeece5;
+  --color-carbon-800: #e5e2d9;
+  --color-carbon-700: #dbd7cc;
+  --color-carbon-600: #cbc6b9;
 
-  --color-surface-canvas: #f5f4f0;
-  --color-surface-panel: #ffffff;
-  --color-surface-recessed: #f0eee9;
-  --color-surface-elevated: #e8e5dd;
-  --color-surface-interactive: #dedad0;
+  --color-surface-canvas: #f3f1ec;
+  --color-surface-panel: #fcfcfa;
+  --color-surface-recessed: #eeece5;
+  --color-surface-elevated: #e5e2d9;
+  --color-surface-interactive: #dbd7cc;
 
-  --color-line-subtle: #eceae3;
-  --color-line: #e2dfd7;
-  --color-line-strong: #c6c2b8;
+  --color-line-subtle: rgb(17 18 20 / 0.06);
+  --color-line: rgb(17 18 20 / 0.10);
+  --color-line-strong: rgb(17 18 20 / 0.20);
 
   --color-ink: #111214;
   --color-ink-dim: #464c54;
@@ -461,9 +461,107 @@
 
   @media (prefers-reduced-motion: reduce) {
     .specimen-slab,
-    .procession-slot {
+    .procession-slot,
+    .animate-shake,
+    .animate-heart-pop,
+    .animate-check-pop,
+    .animate-studio-expand {
       transition: none !important;
       transform: none !important;
+      animation: none !important;
     }
   }
+}
+
+/* Tactile motion curves & liquid glass HUD utilities */
+@keyframes rigfit-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  18% {
+    transform: translateX(-4px) scale(1.01);
+  }
+  38% {
+    transform: translateX(4px);
+  }
+  58% {
+    transform: translateX(-3px);
+  }
+  78% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes rigfit-pop-squash {
+  0% {
+    transform: scale(0.84, 1.14);
+  }
+  45% {
+    transform: scale(1.16, 0.88);
+  }
+  75% {
+    transform: scale(0.96, 1.04);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes rigfit-studio-expand {
+  0% {
+    opacity: 0.5;
+    transform: scale(0.955);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.006);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-shake {
+  animation: rigfit-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-heart-pop,
+.animate-check-pop {
+  animation: rigfit-pop-squash 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-studio-expand {
+  animation: rigfit-studio-expand 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.spring-pill {
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.spring-pill:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.liquid-glass {
+  background-color: rgb(14 17 22 / 0.72);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  border: 1px solid rgb(255 255 255 / 0.13);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 10px 28px -8px rgb(0 0 0 / 0.45);
+}
+
+:root[data-theme="light"] .liquid-glass {
+  background-color: rgb(252 252 250 / 0.76);
+  border: 1px solid rgb(17 18 20 / 0.11);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.85),
+    0 10px 28px -8px rgb(17 18 20 / 0.12);
 }

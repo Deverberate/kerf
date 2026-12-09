@@ -1,12 +1,46 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, AlertTriangle, Check, ShieldCheck } from "lucide-react";
 
+import { StudioErrorBoundary } from "@/components/bench/studio/StudioErrorBoundary";
+import { detectWebGLSupport } from "@/components/bench/studio/webglSupport";
+import type { BuildState } from "@/core/generated/BuildState";
 import { cx } from "@/lib/cx";
 import type { StudioTheme } from "@/lib/useStudioTheme";
+
+const LazyHeroCanvas = lazy(() => import("@/components/bench/studio/StudioFoundationCanvas"));
+
+const HERO_SHOWCASE_FIT: BuildState = {
+  case: "case-fractal-north",
+  motherboard: "mb-msi-mag-z790-tomahawk",
+  cpu: "cpu-intel-i7-14700k",
+  cooler: "cooler-noctua-nh-d12l",
+  memory: "mem-kingston-fury-beast-rgb-32gb",
+  gpu: "gpu-nvidia-rtx-4080-super-fe",
+  psu: "psu-msi-mag-a850gl",
+  gpu_orientation: "horizontal",
+  panel_mode: "tempered_glass",
+  uses_riser: false,
+  bios_pcie_link_speed: "unknown",
+};
+
+const HERO_SHOWCASE_BREACH: BuildState = {
+  case: "case-cm-nr200p",
+  motherboard: "mb-asus-rog-strix-b650e-i",
+  cpu: "cpu-amd-ryzen-5-7600",
+  cooler: "cooler-noctua-nh-l9x65",
+  memory: "mem-gskill-trident-z5-32gb",
+  gpu: "gpu-msi-rtx-4090-suprim-x",
+  psu: "psu-corsair-sf750",
+  gpu_orientation: "horizontal",
+  panel_mode: "tempered_glass",
+  uses_riser: false,
+  bios_pcie_link_speed: "unknown",
+};
 
 export interface EditorialLandingProps {
   onOpenStudio: () => void;
   onOpenVerifiedBuilds: () => void;
+  onOpenBuild?: (build: BuildState) => void;
   studioTheme: StudioTheme;
   partCount: number;
 }
@@ -75,31 +109,50 @@ function useRevealInView<T extends HTMLElement>() {
 export function EditorialLanding({
   onOpenStudio,
   onOpenVerifiedBuilds,
+  onOpenBuild,
   studioTheme,
   partCount,
 }: EditorialLandingProps) {
   const storyContainerRef = useRef<HTMLDivElement | null>(null);
+  const heroLeftRef = useRef<HTMLDivElement | null>(null);
+  const heroRightRef = useRef<HTMLDivElement | null>(null);
+  const lastProgressRef = useRef<number>(0);
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [heroScrollY, setHeroScrollY] = useState(0);
+  const [heroDemoMode, setHeroDemoMode] = useState<"fit" | "breach">("fit");
+  const [heroContextLost, setHeroContextLost] = useState(false);
+  const webglSupported = useMemo(() => detectWebGLSupport().supported, []);
+  const activeHeroBuild = heroDemoMode === "fit" ? HERO_SHOWCASE_FIT : HERO_SHOWCASE_BREACH;
 
   const paradeReveal = useRevealInView<HTMLElement>();
   const principlesReveal = useRevealInView<HTMLElement>();
 
-  // Smooth rAF-throttled scroll progress tracker for the 3-beat sticky story & hero parallax.
+  // Direct-DOM GPU parallax + rAF-throttled scroll progress (zero React re-renders outside sticky story).
   useEffect(() => {
     if (typeof window === "undefined") return;
     let rafId: number | null = null;
 
     const update = () => {
       rafId = null;
-      setHeroScrollY(Math.min(400, Math.max(0, window.scrollY)));
+      const y = Math.min(400, Math.max(0, window.scrollY));
+      if (heroLeftRef.current) {
+        heroLeftRef.current.style.transform = `translate3d(0, ${(-y * 0.08).toFixed(1)}px, 0)`;
+      }
+      if (heroRightRef.current) {
+        heroRightRef.current.style.transform = `translate3d(0, ${(y * 0.05).toFixed(1)}px, 0)`;
+      }
 
       const el = storyContainerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
+      if (rect.bottom < -120 || rect.top > window.innerHeight + 120) {
+        return;
+      }
       const totalScrollable = Math.max(1, el.offsetHeight - window.innerHeight);
-      const passed = -rect.top;
-      setScrollProgress(clamp01(passed / totalScrollable));
+      const nextProgress = clamp01(-rect.top / totalScrollable);
+      if (Math.abs(nextProgress - lastProgressRef.current) >= 0.006 || nextProgress === 0 || nextProgress === 1) {
+        lastProgressRef.current = nextProgress;
+        setScrollProgress(nextProgress);
+      }
     };
 
     const onScroll = () => {
@@ -147,11 +200,11 @@ export function EditorialLanding({
   const isFixedPhase = scrollProgress >= 0.72;
 
   return (
-    <div className="flex w-full flex-1 flex-col bg-surface-panel text-ink">
+    <div id="top" className="flex w-full flex-1 flex-col bg-surface-panel text-ink">
       {/* CHAPTER 1: LOCKED 100DVH HERO WITH SUBTLE SCROLL PARALLAX */}
       <section className="relative mx-auto grid min-h-[calc(100dvh-56px)] w-full max-w-[1380px] grid-cols-1 items-center gap-12 px-6 py-12 sm:px-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16 lg:py-0">
         <div
-          style={{ transform: `translate3d(0, ${(-heroScrollY * 0.08).toFixed(1)}px, 0)` }}
+          ref={heroLeftRef}
           className="flex flex-col items-start will-change-transform"
         >
           <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-faint">
@@ -188,34 +241,108 @@ export function EditorialLanding({
           </div>
         </div>
 
-        {/* Floating Hardware Hero Composition */}
+        {/* Live Interactive 3D Hardware Hero Composition */}
         <div
-          style={{ transform: `translate3d(0, ${(heroScrollY * 0.06).toFixed(1)}px, 0)` }}
-          className="relative flex flex-col items-center will-change-transform"
+          ref={heroRightRef}
+          className="relative flex flex-col gap-3 will-change-transform"
         >
-          <div className="relative flex h-[320px] w-full max-w-[540px] items-center justify-center sm:h-[420px]">
-            <img
-              src="/parts/case-cm-nr200p.webp"
-              alt="Cooler Master MasterBox NR200P"
-              draggable={false}
-              className="pointer-events-none absolute right-2 top-4 h-[74%] w-auto select-none object-contain opacity-95 drop-shadow-[0_28px_32px_rgba(0,0,0,0.2)] sm:right-6"
-            />
-            <img
-              src="/parts/gpu-msi-rtx-4090-suprim-x.webp"
-              alt="MSI GeForce RTX 4090 SUPRIM X 24G"
-              draggable={false}
-              className="pointer-events-none relative z-10 -ml-14 mt-20 h-[56%] w-[82%] select-none object-contain drop-shadow-[0_26px_28px_rgba(0,0,0,0.28)] sm:-ml-20"
-            />
+          {/* 1-click Fit vs Breach Showcase Switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div
-              aria-hidden="true"
-              style={{
-                background:
-                  studioTheme === "dark"
-                    ? "radial-gradient(ellipse at center, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0) 70%)"
-                    : "radial-gradient(ellipse at center, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0) 70%)",
-              }}
-              className="pointer-events-none absolute bottom-3 left-1/2 h-8 w-4/5 -translate-x-1/2 rounded-full blur-[6px]"
-            />
+              role="group"
+              aria-label="Hero showcase preset"
+              className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-recessed p-1"
+            >
+              <button
+                type="button"
+                onClick={() => setHeroDemoMode("fit")}
+                className={cx(
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors",
+                  heroDemoMode === "fit"
+                    ? "bg-surface-panel text-ink shadow-xs"
+                    : "text-ink-faint hover:text-ink",
+                )}
+              >
+                <span className="size-1.5 rounded-full bg-pass" />
+                <span>Clean Fit · North</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeroDemoMode("breach")}
+                className={cx(
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors",
+                  heroDemoMode === "breach"
+                    ? "bg-surface-panel text-ink shadow-xs"
+                    : "text-ink-faint hover:text-ink",
+                )}
+              >
+                <span className="size-1.5 rounded-full bg-fail" />
+                <span>6 mm Breach · 4090</span>
+              </button>
+            </div>
+
+            {onOpenBuild ? (
+              <button
+                type="button"
+                onClick={() => onOpenBuild(activeHeroBuild)}
+                className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.12em] text-accent transition-opacity hover:opacity-80"
+              >
+                <span>Open in Studio</span>
+                <ArrowRight className="size-3" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="relative h-[360px] w-full overflow-hidden rounded-[6px] border border-line bg-surface-recessed shadow-lg sm:h-[440px]">
+            {webglSupported && !heroContextLost ? (
+              <StudioErrorBoundary
+                onRetry={() => setHeroContextLost(false)}
+                onFallbackTo2D={() => setHeroContextLost(true)}
+                fallbackContent={
+                  <HeroStaticFallback heroDemoMode={heroDemoMode} studioTheme={studioTheme} />
+                }
+              >
+                <Suspense
+                  fallback={
+                    <HeroStaticFallback heroDemoMode={heroDemoMode} studioTheme={studioTheme} />
+                  }
+                >
+                  <LazyHeroCanvas
+                    build={activeHeroBuild}
+                    panelMode="tempered_glass"
+                    presentationMode="cutaway"
+                    activeShot="overview"
+                    studioTheme={studioTheme}
+                    rgbPresetId="amber"
+                    autoRotate
+                    onContextLost={() => setHeroContextLost(true)}
+                    onContextRestored={() => setHeroContextLost(false)}
+                  />
+                </Suspense>
+              </StudioErrorBoundary>
+            ) : (
+              <HeroStaticFallback heroDemoMode={heroDemoMode} studioTheme={studioTheme} />
+            )}
+
+            {/* Floating Live Millimetre Telemetry Overlay */}
+            <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-line bg-surface-panel/90 px-3 py-1 backdrop-blur-sm">
+                <span
+                  className={cx(
+                    "size-1.5 rounded-full",
+                    heroDemoMode === "fit" ? "bg-pass" : "bg-fail",
+                  )}
+                />
+                <span className="num-tech font-mono text-[10px] font-medium text-ink">
+                  {heroDemoMode === "fit"
+                    ? "GPU 304 / 355 mm · Cooler 145 / 170 mm"
+                    : "GPU 336 / 330 mm · +6 mm Front Breach"}
+                </span>
+              </div>
+              <span className="hidden rounded-full border border-line bg-surface-panel/85 px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.14em] text-ink-faint backdrop-blur-sm sm:inline-flex">
+                Drag to orbit · 1:1 mm
+              </span>
+            </div>
           </div>
         </div>
 
@@ -529,7 +656,7 @@ export function EditorialLanding({
         </div>
       </section>
 
-      {/* MINIMAL CLOSING CTA */}
+      {/* MINIMAL CLOSING CTA & FOOTER LINKS */}
       <footer className="border-t border-line py-14">
         <div className="mx-auto flex w-full max-w-[1380px] flex-col items-start justify-between gap-6 px-6 sm:flex-row sm:items-center sm:px-10">
           <div>
@@ -539,17 +666,73 @@ export function EditorialLanding({
             <p className="mt-1 text-xs text-ink-faint">
               Zero accounts · Instant local Rust WASM verification · 2D Cutaway &amp; 3D Studio
             </p>
+            <div className="mt-4 flex flex-wrap items-center gap-4 font-mono text-[11px] text-ink-faint">
+              <span>© {new Date().getFullYear()} RigFit</span>
+              <button
+                type="button"
+                onClick={onOpenStudio}
+                className="transition-colors hover:text-ink"
+              >
+                3D Studio
+              </button>
+              <button
+                type="button"
+                onClick={onOpenVerifiedBuilds}
+                className="transition-colors hover:text-ink"
+              >
+                Verified Proofs
+              </button>
+              <a href="#top" className="transition-colors hover:text-ink">
+                Back to top
+              </a>
+            </div>
           </div>
           <button
             type="button"
             onClick={onOpenStudio}
-            className="inline-flex min-h-[46px] items-center gap-2 rounded-full bg-ink px-6 text-xs font-medium text-surface-panel transition-opacity hover:opacity-90"
+            className="spring-pill inline-flex min-h-[46px] items-center gap-2 rounded-full bg-ink px-6 text-xs font-medium text-surface-panel hover:opacity-90"
           >
             <span>Open Studio</span>
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </button>
         </div>
       </footer>
+    </div>
+  );
+}
+
+function HeroStaticFallback({
+  heroDemoMode,
+  studioTheme,
+}: {
+  heroDemoMode: "fit" | "breach";
+  studioTheme: StudioTheme;
+}) {
+  const isFit = heroDemoMode === "fit";
+  return (
+    <div className="relative flex h-full w-full items-center justify-center">
+      <img
+        src={isFit ? "/parts/case-fractal-north.webp" : "/parts/case-cm-nr200p.webp"}
+        alt={isFit ? "Fractal Design North" : "Cooler Master MasterBox NR200P"}
+        draggable={false}
+        className="pointer-events-none absolute right-6 top-6 h-[74%] w-auto select-none object-contain opacity-95 drop-shadow-[0_28px_32px_rgba(0,0,0,0.2)] sm:right-10"
+      />
+      <img
+        src={isFit ? "/parts/gpu-nvidia-rtx-4080-super-fe.webp" : "/parts/gpu-msi-rtx-4090-suprim-x.webp"}
+        alt={isFit ? "NVIDIA GeForce RTX 4080 SUPER Founders Edition" : "MSI GeForce RTX 4090 SUPRIM X 24G"}
+        draggable={false}
+        className="pointer-events-none relative z-10 -ml-14 mt-16 h-[52%] w-[78%] select-none object-contain drop-shadow-[0_26px_28px_rgba(0,0,0,0.28)] sm:-ml-20"
+      />
+      <div
+        aria-hidden="true"
+        style={{
+          background:
+            studioTheme === "dark"
+              ? "radial-gradient(ellipse at center, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0) 70%)"
+              : "radial-gradient(ellipse at center, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0) 70%)",
+        }}
+        className="pointer-events-none absolute bottom-6 left-1/2 h-8 w-4/5 -translate-x-1/2 rounded-full blur-[6px]"
+      />
     </div>
   );
 }

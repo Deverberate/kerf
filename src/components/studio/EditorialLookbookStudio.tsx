@@ -1,7 +1,18 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, Box, Check, Download, Layers, Plus, Share2, Sparkles, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Box, Check, ChevronLeft, ChevronRight, Download, Layers, Plus, Share2, Sparkles, X } from "lucide-react";
 
 import { Chip, ToneDot, VERDICT_PRESENTATION, ruleTitle } from "@/components/ui";
+import {
+  BouncySegmentedSwitch,
+  CopyActionButton,
+  DisabledReasonButton,
+  HeartFavoriteButton,
+  HoldToFillButton,
+  PlusActionMenu,
+  SlideToConfirm,
+  SpinnerCheckButton,
+  StatusToastBanner,
+} from "@/components/ui/TactileControls";
 import type { BuildState } from "@/core/generated/BuildState";
 import type { Category } from "@/core/generated/Category";
 import type { Component } from "@/core/generated/Component";
@@ -20,6 +31,7 @@ import {
   type CameraShotId,
 } from "../bench/benchSpecimens";
 import { buildCaseProof } from "../bench/studio/caseProof";
+import { preloadFormaBuildModels } from "../bench/studio/FormaAssembly3D";
 import {
   FORMA_RGB_PRESETS,
   hasFormaCaseModel,
@@ -216,6 +228,7 @@ export interface EditorialLookbookStudioProps {
   studioTheme: StudioTheme;
   launchBuild?: BuildState | null;
   launchRevision?: number;
+  onCaseChange?: (caseId: string) => void;
 }
 
 /**
@@ -230,6 +243,7 @@ export function EditorialLookbookStudio({
   studioTheme,
   launchBuild = null,
   launchRevision = 0,
+  onCaseChange,
 }: EditorialLookbookStudioProps) {
   const readyEngine = engineState.status === "ready" ? engineState.engine : null;
   const builder = useWorkshopBuilder(readyEngine);
@@ -246,9 +260,14 @@ export function EditorialLookbookStudio({
   const [rgbPresetId, setRgbPresetId] = useState<FormaRgbPresetId>("amber");
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(null);
   const [contextLost, setContextLost] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
   const initializedFromUrlRef = useRef(false);
   const lastAppliedLaunchRevRef = useRef(0);
+
+  useEffect(() => {
+    if (builder.build.case && onCaseChange) {
+      onCaseChange(builder.build.case);
+    }
+  }, [builder.build.case, onCaseChange]);
 
   // Apply a Verified Build when launched directly from the Verified Builds tab.
   useEffect(() => {
@@ -311,8 +330,8 @@ export function EditorialLookbookStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [readyEngine]);
 
-  const handleCopyShareLink = useCallback(() => {
-    if (typeof window === "undefined") return;
+  const handleCopyShareLink = useCallback(async (): Promise<boolean> => {
+    if (typeof window === "undefined") return false;
     const url = new URL(window.location.href);
     url.searchParams.set("mode", "studio");
     if (builder.build.case) url.searchParams.set("case", builder.build.case);
@@ -322,9 +341,14 @@ export function EditorialLookbookStudio({
     if (builder.build.cooler) url.searchParams.set("cooler", builder.build.cooler);
     if (builder.build.memory) url.searchParams.set("ram", builder.build.memory);
     if (builder.build.psu) url.searchParams.set("psu", builder.build.psu);
-    navigator.clipboard?.writeText(url.toString()).catch(() => {});
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 1800);
+    try {
+      await navigator.clipboard?.writeText(url.toString());
+      setToast({ id: Date.now(), tone: "success", message: "Shareable build link copied" });
+      return true;
+    } catch {
+      setToast({ id: Date.now(), tone: "error", message: "Clipboard unavailable in this browser" });
+      return false;
+    }
   }, [builder.build]);
 
   const applyStudioPreset = useCallback(
@@ -366,6 +390,78 @@ export function EditorialLookbookStudio({
     candidates.findIndex((c) => c.part.id === (builder.focusedCandidateId ?? installedId)),
   );
   const focalEntry = candidates[activeIdx] ?? candidates[0] ?? null;
+  const [expandedNoticeSlots, setExpandedNoticeSlots] = useState<Partial<Record<Category, boolean>>>({});
+  const [toast, setToast] = useState<{ id: number; tone: "success" | "error"; message: string } | null>(null);
+  const [favorites, setFavorites] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = window.localStorage.getItem("rigfit.favorites.v1");
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = window.setTimeout(() => setToast(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  const buildFingerprint = useMemo(
+    () =>
+      [
+        builder.build.case ?? "",
+        builder.build.motherboard ?? "",
+        builder.build.cpu ?? "",
+        builder.build.cooler ?? "",
+        builder.build.memory ?? "",
+        builder.build.gpu ?? "",
+        builder.build.psu ?? "",
+      ].join("|"),
+    [builder.build],
+  );
+  const isBuildFavorited = favorites.includes(buildFingerprint);
+
+  const toggleFavoriteBuild = useCallback(() => {
+    setFavorites((prev) => {
+      const exists = prev.includes(buildFingerprint);
+      const next = exists ? prev.filter((k) => k !== buildFingerprint) : [...prev, buildFingerprint];
+      try {
+        window.localStorage.setItem("rigfit.favorites.v1", JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      setToast({
+        id: Date.now(),
+        tone: "success",
+        message: exists ? "Removed build from saved list" : "Build saved to bookmarks",
+      });
+      return next;
+    });
+  }, [buildFingerprint]);
+
+  const handleResetAllSlots = useCallback(() => {
+    for (const meta of ORDERED_SLOTS) {
+      builder.removePart(meta.category);
+    }
+    setStageMode("carousel");
+    setToast({ id: Date.now(), tone: "success", message: "All build slots cleared" });
+  }, [builder]);
+
+  const cycleActiveSlotPart = useCallback(
+    (delta: -1 | 1) => {
+      if (candidates.length <= 1) return;
+      const curIdx = candidates.findIndex((c) => c.part.id === installedId);
+      const baseIdx = curIdx >= 0 ? curIdx : 0;
+      const nextIdx = (baseIdx + delta + candidates.length) % candidates.length;
+      const nextPart = candidates[nextIdx]?.part;
+      if (nextPart) {
+        builder.installPart(builder.activeCategory, nextPart.id);
+      }
+    },
+    [candidates, installedId, builder],
+  );
 
   // Continuous spring-smoothed carousel position for buttery trackpad, wheel, and drag scrolling.
   const stageTrackRef = useRef<HTMLDivElement | null>(null);
@@ -379,23 +475,57 @@ export function EditorialLookbookStudio({
     active: false,
   });
 
+  const tiltRafRef = useRef<number | null>(null);
+  const canHoverTilt = useMemo(
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches,
+    [],
+  );
+
+  // Idle-preload 3D GLB prototypes for the active build so entering 3D Proof is instant.
+  useEffect(() => {
+    if (!readyEngine) return undefined;
+    const win = typeof window !== "undefined" ? (window as Window & { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void }) : null;
+    if (win?.requestIdleCallback) {
+      const id = win.requestIdleCallback(() => preloadFormaBuildModels(builder.build));
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => preloadFormaBuildModels(builder.build), 300);
+    return () => window.clearTimeout(timer);
+  }, [readyEngine, builder.build]);
+
   const handleTiltMove = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      if (isDragging) return;
-      const rect = event.currentTarget.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
-      setTilt({
-        rx: -ny * 7.5,
-        ry: nx * 11,
-        mx: ((nx + 1) / 2) * 100,
-        my: ((ny + 1) / 2) * 100,
-        active: true,
+      if (isDragging || !canHoverTilt) return;
+      const el = event.currentTarget;
+      const clientX = event.clientX;
+      const clientY = event.clientY;
+      if (tiltRafRef.current !== null) return;
+      tiltRafRef.current = requestAnimationFrame(() => {
+        tiltRafRef.current = null;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+        const ny = ((clientY - rect.top) / rect.height) * 2 - 1;
+        setTilt({
+          rx: -ny * 7.5,
+          ry: nx * 11,
+          mx: ((nx + 1) / 2) * 100,
+          my: ((ny + 1) / 2) * 100,
+          active: true,
+        });
       });
     },
-    [isDragging],
+    [isDragging, canHoverTilt],
   );
+
+  useEffect(() => {
+    return () => {
+      if (tiltRafRef.current !== null) cancelAnimationFrame(tiltRafRef.current);
+    };
+  }, []);
 
   const resetTilt = useCallback(() => {
     setTilt((prev) => (prev.active ? { rx: 0, ry: 0, mx: 50, my: 50, active: false } : prev));
@@ -732,7 +862,7 @@ export function EditorialLookbookStudio({
   }
 
   return (
-    <div className="grid min-h-[calc(100dvh-57px)] w-full flex-1 grid-cols-1 bg-surface-panel lg:h-[calc(100dvh-57px)] lg:grid-cols-[1fr_360px] lg:overflow-hidden">
+    <div className="grid min-h-0 w-full flex-1 grid-cols-1 bg-surface-panel lg:h-[calc(100dvh-56px)] lg:max-h-[calc(100dvh-56px)] lg:grid-cols-[1fr_360px] lg:overflow-hidden">
       {/* LEFT ~72% — BORDERLESS FULL-BLEED STUDIO STAGE */}
       <section
         aria-label="Editorial Hardware Stage"
@@ -740,7 +870,7 @@ export function EditorialLookbookStudio({
       >
         {stageMode === "chassis3d" ? (
           /* STATE C: BORDERLESS FULL-BLEED 3D CHASSIS PROOF */
-          <div className="relative flex h-full w-full flex-1 flex-col">
+          <div className="animate-studio-expand relative flex h-full w-full flex-1 flex-col">
             {/* Top-left quiet title */}
             <div className="pointer-events-none absolute left-6 top-6 z-20 flex flex-col gap-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-ink-faint">
@@ -758,7 +888,27 @@ export function EditorialLookbookStudio({
               ) : null}
             </div>
 
-            {/* Single circular close button top-right (Nike style) */}
+            {/* Top-center Camera Shot Preset Pill */}
+            {!proof2D ? (
+              <div className="absolute left-1/2 top-5 z-20 hidden -translate-x-1/2 sm:inline-flex">
+                <BouncySegmentedSwitch
+                  ariaLabel="3D camera angle presets"
+                  value={activeShot}
+                  onChange={(camId) => {
+                    setActiveShot(camId);
+                    setShotRevision((n) => n + 1);
+                  }}
+                  options={[
+                    { id: "overview", label: "Overview" },
+                    { id: "gpu_bay", label: "GPU" },
+                    { id: "cooler_bay", label: "Cooler" },
+                    { id: "psu_bay", label: "PSU" },
+                  ]}
+                />
+              </div>
+            ) : null}
+
+            {/* Single circular close button top-right */}
             <button
               type="button"
               onClick={() => setStageMode("carousel")}
@@ -833,10 +983,35 @@ export function EditorialLookbookStudio({
                   setShotRevision((n) => n + 1);
                   setPulledOutSlot(null);
                 }}
-                className="inline-flex items-center rounded-full border border-line bg-surface-panel/95 px-3.5 py-2 text-[11px] font-medium text-ink shadow-sm transition-colors hover:bg-surface-recessed"
+                className="inline-flex items-center rounded-full border border-line bg-surface-panel/95 px-3.5 py-2 text-[11px] font-medium text-ink shadow-sm backdrop-blur-md transition-colors hover:bg-surface-recessed"
               >
                 Reset View
               </button>
+
+              {/* Quick-Swap Active Slot Dock directly in 3D view */}
+              {candidates.length > 1 ? (
+                <div className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-panel/95 p-1 shadow-sm backdrop-blur-md">
+                  <button
+                    type="button"
+                    aria-label={`Previous ${currentStep.shortLabel}`}
+                    onClick={() => cycleActiveSlotPart(-1)}
+                    className="inline-flex size-6 items-center justify-center rounded-full text-ink-dim transition-colors hover:bg-surface-recessed hover:text-ink"
+                  >
+                    <ChevronLeft className="size-3.5" aria-hidden="true" />
+                  </button>
+                  <span className="max-w-[140px] truncate px-1 font-mono text-[10px] uppercase tracking-[0.08em] text-ink">
+                    {currentStep.shortLabel}: {installedId ? builder.partsById.get(installedId)?.model : "None"}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Next ${currentStep.shortLabel}`}
+                    onClick={() => cycleActiveSlotPart(1)}
+                    className="inline-flex size-6 items-center justify-center rounded-full text-ink-dim transition-colors hover:bg-surface-recessed hover:text-ink"
+                  >
+                    <ChevronRight className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ) : null}
 
               {/* Live Chassis Panel / Mount Config — drops NR200P cooler ceiling live (153 / 155 / 76 mm) */}
               {caseProof.partIds.caseId === "case-cm-nr200p" ? (
@@ -889,29 +1064,18 @@ export function EditorialLookbookStudio({
               ) : null}
 
               {!proof2D && caseProof.partIds.caseId ? (
-                <div className="inline-flex items-center gap-0.5 rounded-full border border-line bg-surface-panel/95 p-1 shadow-sm">
-                  {([
+                <BouncySegmentedSwitch
+                  ariaLabel="Case presentation mode"
+                  value={presentationMode === "assembled" ? "assembled" : "cutaway"}
+                  onChange={(m) => {
+                    setPresentationMode(m);
+                    setSelectedRuleId(null);
+                  }}
+                  options={[
                     { id: "cutaway", label: "Cutaway" },
                     { id: "assembled", label: "Assembled" },
-                  ] as const).map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => {
-                        setPresentationMode(m.id);
-                        setSelectedRuleId(null);
-                      }}
-                      className={cx(
-                        "rounded-full px-2.5 py-1.5 text-[11px] font-medium transition-colors",
-                        presentationMode === m.id
-                          ? "bg-surface-elevated text-ink"
-                          : "text-ink-faint hover:text-ink",
-                      )}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
+                  ]}
+                />
               ) : null}
 
               {!proof2D && hasFormaCaseModel(caseProof.partIds.caseId) && presentationMode !== "proof_only" ? (
@@ -970,7 +1134,7 @@ export function EditorialLookbookStudio({
               <button
                 type="button"
                 onClick={() => setProof2D((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-panel/95 px-3 py-2 text-[11px] font-medium text-ink shadow-sm transition-colors hover:bg-surface-recessed"
+                className="liquid-glass spring-pill inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[11px] font-medium text-ink"
               >
                 {proof2D ? (
                   <>
@@ -984,6 +1148,39 @@ export function EditorialLookbookStudio({
                   </>
                 )}
               </button>
+
+              <PlusActionMenu
+                items={[
+                  {
+                    id: "share",
+                    label: "Copy Share Link",
+                    icon: <Share2 className="size-3.5 text-accent" aria-hidden="true" />,
+                    onSelect: () => {
+                      void handleCopyShareLink();
+                    },
+                  },
+                  {
+                    id: "receipt",
+                    label: "Export Receipt PNG",
+                    icon: <Download className="size-3.5 text-pass" aria-hidden="true" />,
+                    onSelect: () => {
+                      if (!builder.buildEvaluation) return;
+                      exportProofReceiptPng({
+                        build: builder.build,
+                        evaluation: builder.buildEvaluation,
+                        partsById: builder.partsById,
+                      });
+                      setToast({ id: Date.now(), tone: "success", message: "Proof Receipt PNG exported" });
+                    },
+                  },
+                  {
+                    id: "fav",
+                    label: isBuildFavorited ? "Unsave Build" : "Save Build",
+                    icon: <Sparkles className="size-3.5 text-fail" aria-hidden="true" />,
+                    onSelect: toggleFavoriteBuild,
+                  },
+                ]}
+              />
             </div>
           </div>
         ) : (
@@ -1336,45 +1533,27 @@ export function EditorialLookbookStudio({
       >
         <div className="flex shrink-0 flex-col gap-2.5 px-6 pb-3 pt-5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <h2 className="text-sm font-medium tracking-tight text-ink">In this build</h2>
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                title="Copy shareable build link"
-                aria-label="Copy shareable build link"
-                className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 font-mono text-[10px] text-ink-faint transition-colors hover:border-line-strong hover:text-ink"
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="size-2.5 text-pass" aria-hidden="true" />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Share2 className="size-2.5" aria-hidden="true" />
-                    <span>Share</span>
-                  </>
-                )}
-              </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h2 className="mr-1 text-sm font-medium tracking-tight text-ink">In this build</h2>
+              <CopyActionButton label="Share" copiedLabel="Copied" onCopy={handleCopyShareLink} />
               {builder.buildEvaluation ? (
-                <button
-                  type="button"
-                  onClick={() =>
+                <SpinnerCheckButton
+                  label="Receipt"
+                  busyLabel="Exporting..."
+                  doneLabel="Exported"
+                  ariaLabel="Export PNG Proof Receipt"
+                  icon={<Download className="size-3" aria-hidden="true" />}
+                  onAction={() => {
                     exportProofReceiptPng({
                       build: builder.build,
                       evaluation: builder.buildEvaluation!,
                       partsById: builder.partsById,
-                    })
-                  }
-                  title="Export PNG Proof Receipt"
-                  aria-label="Export PNG Proof Receipt"
-                  className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 font-mono text-[10px] text-ink-faint transition-colors hover:border-line-strong hover:text-ink"
-                >
-                  <Download className="size-2.5" aria-hidden="true" />
-                  <span>Receipt</span>
-                </button>
+                    });
+                    setToast({ id: Date.now(), tone: "success", message: "Proof Receipt PNG exported" });
+                  }}
+                />
               ) : null}
+              <HeartFavoriteButton active={isBuildFavorited} onToggle={toggleFavoriteBuild} />
             </div>
             {verdictMeta ? (
               <Chip tone={verdictMeta.tone} showIcon>
@@ -1497,21 +1676,45 @@ export function EditorialLookbookStudio({
                   </div>
                 </button>
 
-                {/* Plain-English Rust Conflict / Notice Message Right Inline */}
+                {/* Hard conflicts show immediately inline; non-fatal notices stay compact with 1-click expand */}
                 {primaryIssue?.findings[0]?.message ? (
-                  <p
-                    className={cx(
-                      "mt-2 flex items-start gap-1.5 text-[11px] leading-snug",
-                      isHardConflict
-                        ? "text-fail"
-                        : isWarnIssue
-                          ? "text-warn"
-                          : "text-unknown",
-                    )}
-                  >
-                    <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-                    <span>{primaryIssue.findings[0].message}</span>
-                  </p>
+                  isHardConflict ? (
+                    <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-snug text-fail">
+                      <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                      <span>{primaryIssue.findings[0].message}</span>
+                    </p>
+                  ) : (
+                    <div className="mt-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedNoticeSlots((prev) => ({
+                            ...prev,
+                            [meta.category]: !prev[meta.category],
+                          }))
+                        }
+                        className={cx(
+                          "inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-[0.08em] transition-opacity hover:opacity-80",
+                          isWarnIssue ? "text-warn" : "text-unknown",
+                        )}
+                      >
+                        <AlertTriangle className="size-3 shrink-0" aria-hidden="true" />
+                        <span>
+                          {expandedNoticeSlots[meta.category] ? "Hide note" : "View note"}
+                        </span>
+                      </button>
+                      {expandedNoticeSlots[meta.category] ? (
+                        <p
+                          className={cx(
+                            "mt-1 text-[11px] leading-snug",
+                            isWarnIssue ? "text-warn" : "text-unknown",
+                          )}
+                        >
+                          {primaryIssue.findings[0].message}
+                        </p>
+                      ) : null}
+                    </div>
+                  )
                 ) : null}
 
                 {/* Inline Verified Rust Fix CTA when this slot fails */}
@@ -1553,34 +1756,39 @@ export function EditorialLookbookStudio({
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (stageMode === "chassis3d") {
-                setStageMode("carousel");
-              } else {
-                setActiveShot("overview");
-                setShotRevision((n) => n + 1);
-                setStageMode("chassis3d");
-              }
-            }}
-            className="mt-4 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[2px] bg-ink px-5 text-xs font-medium text-surface-panel transition-opacity hover:opacity-90"
-          >
-            {stageMode === "chassis3d" ? (
-              <>
-                <ArrowLeft className="size-3.5" aria-hidden="true" />
-                <span>Back to Parts</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="size-3.5" aria-hidden="true" />
-                <span>Place in Chassis</span>
-                <ArrowRight className="size-3.5" aria-hidden="true" />
-              </>
-            )}
-          </button>
+          {stageMode === "chassis3d" ? (
+            <button
+              type="button"
+              onClick={() => setStageMode("carousel")}
+              className="spring-pill mt-4 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-xs font-medium text-surface-panel hover:opacity-90"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              <span>Back to Parts</span>
+            </button>
+          ) : (
+            <div className="mt-4 flex flex-col gap-2">
+              <DisabledReasonButton
+                label="Place in Chassis"
+                disabled={!builder.build.case}
+                disabledReason="Select a chassis first to inspect 3D clearances"
+                icon={<ArrowRight className="size-3.5" aria-hidden="true" />}
+                onClick={() => {
+                  setActiveShot("overview");
+                  setShotRevision((n) => n + 1);
+                  setStageMode("chassis3d");
+                }}
+              />
+              <div className="hidden sm:flex justify-center">
+                <HoldToFillButton label="Hold to Reset Build" onComplete={handleResetAllSlots} className="w-full" />
+              </div>
+              <div className="sm:hidden">
+                <SlideToConfirm label="Slide to reset build" onConfirm={handleResetAllSlots} />
+              </div>
+            </div>
+          )}
         </div>
       </aside>
+      <StatusToastBanner toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

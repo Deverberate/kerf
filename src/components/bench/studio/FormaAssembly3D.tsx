@@ -43,6 +43,25 @@ function loadGlbPrototype(url: string): Promise<THREE.Group> {
   return promise;
 }
 
+const DYNAMIC_MATERIAL_NAMES = new Set(["rgb_led", "smoked_glass", "mesh_translucent"]);
+
+export function preloadFormaBuildModels(build: BuildState | null | undefined): void {
+  if (!build || typeof window === "undefined") return;
+  const urls: string[] = [];
+  if (build.case && FORMA_CASE_MODELS[build.case]) {
+    urls.push(FORMA_CASE_MODELS[build.case]!);
+  }
+  for (const slot of HARDWARE_SLOTS) {
+    const id = build[slot];
+    if (id && FORMA_PART_MODELS[id]) {
+      urls.push(FORMA_PART_MODELS[id]!);
+    }
+  }
+  for (const url of urls) {
+    void loadGlbPrototype(url).catch(() => {});
+  }
+}
+
 function clonePreparedGlb(proto: THREE.Group): THREE.Group {
   const clone = proto.clone(true);
   clone.traverse((obj) => {
@@ -50,8 +69,10 @@ function clonePreparedGlb(proto: THREE.Group): THREE.Group {
       const mesh = obj as THREE.Mesh;
       mesh.raycast = NOOP_RAYCAST;
       if (Array.isArray(mesh.material)) {
-        mesh.material = mesh.material.map((m) => m.clone());
-      } else if (mesh.material) {
+        mesh.material = mesh.material.map((m) =>
+          m && DYNAMIC_MATERIAL_NAMES.has(m.name) ? m.clone() : m,
+        );
+      } else if (mesh.material && DYNAMIC_MATERIAL_NAMES.has(mesh.material.name)) {
         mesh.material = mesh.material.clone();
       }
     }
@@ -65,9 +86,9 @@ function disposeClonedGlb(root: THREE.Group): void {
       const mesh = obj as THREE.Mesh;
       if (Array.isArray(mesh.material)) {
         for (const m of mesh.material) {
-          m.dispose();
+          if (m && DYNAMIC_MATERIAL_NAMES.has(m.name)) m.dispose();
         }
-      } else if (mesh.material) {
+      } else if (mesh.material && DYNAMIC_MATERIAL_NAMES.has(mesh.material.name)) {
         mesh.material.dispose();
       }
     }
@@ -224,6 +245,9 @@ function MountedHardwarePart({
     invalidate();
   }, [isPulledOut, reducedMotion, invalidate]);
 
+  const lastAppliedTRef = useRef<number>(-1);
+  const lastSoloBoostRef = useRef<number>(-1);
+
   useFrame((_, delta) => {
     const container = containerRef.current;
     if (!container) return;
@@ -243,11 +267,15 @@ function MountedHardwarePart({
     const t = Math.max(explodeT, pullRef.current);
     // When pulling a single part out while explode is 0, slide it clearly out toward the +Z glass viewing side.
     const soloBoostZ = explodeT < 0.05 ? pullRef.current * 0.14 : 0;
-    container.position.set(
-      mount.position[0] + mount.explodeOffset[0] * t,
-      mount.position[1] + mount.explodeOffset[1] * t,
-      mount.position[2] + mount.explodeOffset[2] * t + soloBoostZ,
-    );
+    if (t !== lastAppliedTRef.current || soloBoostZ !== lastSoloBoostRef.current) {
+      lastAppliedTRef.current = t;
+      lastSoloBoostRef.current = soloBoostZ;
+      container.position.set(
+        mount.position[0] + mount.explodeOffset[0] * t,
+        mount.position[1] + mount.explodeOffset[1] * t,
+        mount.position[2] + mount.explodeOffset[2] * t + soloBoostZ,
+      );
+    }
   });
 
   if (!group) return null;

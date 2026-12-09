@@ -112,7 +112,7 @@ vi.mock("three/examples/jsm/environments/RoomEnvironment.js", () => ({
   },
 }));
 
-import App from "@/App";
+import { WorkshopShell } from "../WorkshopShell";
 import { loadEngine } from "@/core/engine";
 import type { BuildState } from "@/core/generated/BuildState";
 
@@ -446,9 +446,13 @@ describe("M5.1 Rendering Foundation", () => {
 
       expect(screen.getByText(/3D GPU envelope omitted:/i)).toBeTruthy();
 
-      // App integration check: opening Workshop Shell route -> Proof Bench -> 3D Studio in jsdom (no WebGL) preserves functional 2D proof.
-      window.history.replaceState({}, "", "/?mode=workshop");
-      render(<App />);
+      // WorkshopShell integration check: Proof Bench -> 3D Studio in jsdom (no WebGL) preserves functional 2D proof.
+      render(
+        <WorkshopShell
+          engineState={{ status: "ready", engine }}
+          onRetryEngine={() => {}}
+        />,
+      );
       await screen.findByText(/Canonical BuildState · Rust WASM v4/i);
       fireEvent.click(screen.getByRole("button", { name: /Proof Bench/i }));
       fireEvent.click(screen.getByRole("button", { name: /3D Studio/i }));
