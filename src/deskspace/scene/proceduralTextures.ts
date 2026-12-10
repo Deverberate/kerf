@@ -389,3 +389,63 @@ export function getNotebookCoverTexture(
   cache.set(key, tex);
   return tex;
 }
+
+export function getToonHalftoneTexture(
+  baseHex: string,
+  dotHex = "rgba(8, 12, 20, 0.14)",
+): THREE.CanvasTexture {
+  const key = `halftone:${baseHex}:${dotHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = dotHex;
+    const step = 16;
+    for (let y = 0; y < 128; y += step) {
+      const rowOffset = (y / step) % 2 === 0 ? 0 : step / 2;
+      for (let x = 0; x < 128; x += step) {
+        ctx.beginPath();
+        ctx.arc((x + rowOffset) % 128, y + step * 0.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(16, 16);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getSteamPuffTexture(): THREE.CanvasTexture {
+  const key = "steam:puff";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createRadialGradient(32, 32, 3, 32, 32, 30);
+    grad.addColorStop(0, "rgba(255, 255, 255, 0.48)");
+    grad.addColorStop(0.55, "rgba(255, 255, 255, 0.14)");
+    grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}

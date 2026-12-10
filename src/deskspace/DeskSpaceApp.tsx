@@ -10,6 +10,9 @@ import {
   ChevronDown,
   ChevronUp,
   Cpu,
+  Download,
+  Eye,
+  EyeOff,
   Gamepad2,
   GripVertical,
   Headphones,
@@ -76,9 +79,9 @@ import { DeskStage3D, type SnapBurstSpec } from "./scene/DeskStage3D";
 
 const STORAGE_KEY = "deskspace.layout.v7";
 const GLASS_STUDIO =
-  "bg-[#0b0e14]/42 backdrop-blur-xl border border-white/12 shadow-[0_16px_48px_rgba(0,0,0,0.35)] text-[#edf1f5]";
+  "bg-[#0b0e14]/48 backdrop-blur-xl border border-white/14 ring-1 ring-inset ring-white/10 shadow-[0_18px_52px_rgba(0,0,0,0.42)] text-[#edf1f5]";
 const TOON_SURFACE =
-  "bg-[#172030]/72 backdrop-blur-md border-2 border-[#080a0f]/80 shadow-[0_4px_0_rgba(8,10,15,0.75)] text-[#edf1f5]";
+  "bg-[#172030]/88 backdrop-blur-md border-2 border-[#080a0f] shadow-[4px_4px_0_rgba(8,10,15,0.92)] text-[#edf1f5]";
 
 const KIND_ICONS: Record<DeskItemKind, typeof Monitor> = {
   monitor: Monitor,
@@ -174,10 +177,12 @@ export function DeskSpaceApp() {
   const [resetRevision, setResetRevision] = useState(0);
   const [renderStyle, setRenderStyle] = useState<RenderStyle>("toon");
   const [explodeMode, setExplodeMode] = useState(false);
+  const [hideItems, setHideItems] = useState(false);
   const [assembleRevision, setAssembleRevision] = useState(0);
   const [snapBurst, setSnapBurst] = useState<SnapBurstSpec | null>(null);
   const [actionPopup, setActionPopup] = useState<{ label: string; color: string; seq: number } | null>(null);
   const [soundMuted, setSoundMuted] = useState(false);
+  const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
 
   // Feedback (local, no login). Name persists for 2 days.
   type FeedbackItem = { id: string; name: string; message: string; at: number };
@@ -605,6 +610,75 @@ export function DeskSpaceApp() {
     }
   };
 
+  const handleExportPoster = () => {
+    const srcCanvas = canvasElementRef.current;
+    if (!srcCanvas) {
+      toast("3D canvas not ready yet");
+      return;
+    }
+    const width = 1920;
+    const height = 1080;
+    const out = document.createElement("canvas");
+    out.width = width;
+    out.height = height;
+    const ctx = out.getContext("2d");
+    if (!ctx) return;
+
+    ctx.fillStyle = "#080b10";
+    ctx.fillRect(0, 0, width, height);
+
+    const srcAspect = srcCanvas.width / Math.max(1, srcCanvas.height);
+    const dstAspect = width / height;
+    let drawW = width;
+    let drawH = height;
+    let drawX = 0;
+    let drawY = 0;
+    if (srcAspect > dstAspect) {
+      drawH = height;
+      drawW = height * srcAspect;
+      drawX = (width - drawW) * 0.5;
+    } else {
+      drawW = width;
+      drawH = width / srcAspect;
+      drawY = (height - drawH) * 0.5;
+    }
+    ctx.drawImage(srcCanvas, drawX, drawY, drawW, drawH);
+
+    const barGrad = ctx.createLinearGradient(0, height - 180, 0, height);
+    barGrad.addColorStop(0, "rgba(8, 11, 16, 0)");
+    barGrad.addColorStop(1, "rgba(8, 11, 16, 0.92)");
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(0, height - 180, width, 180);
+
+    ctx.fillStyle = "#edf1f5";
+    ctx.font = "700 36px Georgia, serif";
+    ctx.fillText("DESKSPACE", 64, height - 86);
+
+    ctx.fillStyle = "#a6b1bc";
+    ctx.font = "500 22px ui-monospace, Menlo, monospace";
+    ctx.fillText(
+      `${desk.widthCm}×${desk.depthCm} cm · ${items.length} items · ${fitReport.summary}`,
+      64,
+      height - 46,
+    );
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#e58f3c";
+    ctx.font = "600 20px ui-monospace, Menlo, monospace";
+    ctx.fillText(
+      `${renderStyle === "toon" ? "TOON" : "STUDIO"} · ${ROOM_MOOD_PRESETS[roomTheme.mood].label.toUpperCase()}`,
+      width - 64,
+      height - 46,
+    );
+
+    const link = document.createElement("a");
+    link.download = `deskspace-${desk.widthCm}x${desk.depthCm}.png`;
+    link.href = out.toDataURL("image/png");
+    link.click();
+    toast.success("Hero poster exported (1920×1080)");
+    triggerActionPopup("POSTER SAVED", "#e58f3c");
+  };
+
   const submitFeedback = () => {
     const name = (feedbackName.trim() || "Anonymous").slice(0, 24);
     const message = feedbackMsg.trim().slice(0, 280);
@@ -659,9 +733,14 @@ export function DeskSpaceApp() {
           resetRevision={resetRevision}
           renderStyle={renderStyle}
           explodeMode={explodeMode}
+          hideItems={hideItems}
+          hasSelection={Boolean(selectedId)}
           assembleRevision={assembleRevision}
           reducedMotion={reducedMotion}
           snapBurst={snapBurst}
+          onCanvasReady={(el) => {
+            canvasElementRef.current = el;
+          }}
           onSelectItem={setSelectedId}
           onMoveItem={handleMoveItem}
           onMoveDesk={handleMoveDesk}
@@ -977,7 +1056,7 @@ export function DeskSpaceApp() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5 border-t border-white/10 pt-2.5">
+                  <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2.5">
                     <button
                       type="button"
                       aria-pressed={explodeMode}
@@ -1012,17 +1091,45 @@ export function DeskSpaceApp() {
                     </button>
                     <button
                       type="button"
+                      aria-pressed={hideItems}
                       onClick={() => {
-                        setCameraMode("hero");
-                        setResetRevision((n) => n + 1);
+                        setHideItems((v) => {
+                          const next = !v;
+                          triggerActionPopup(next ? "EMPTY DESK" : "YOUR SETUP", "#5ec79a");
+                          return next;
+                        });
                       }}
+                      className={cx(
+                        "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                        hideItems
+                          ? "border-[#5ec79a]/60 bg-[#5ec79a]/20 text-[#5ec79a]"
+                          : "border-white/15 bg-black/25 text-white/80 hover:text-white",
+                      )}
+                    >
+                      {hideItems ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
+                      <span>{hideItems ? "Show Setup" : "Empty Desk"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportPoster}
                       className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-black/25 py-1.5 font-mono text-[10px] text-white/80 hover:text-white"
                     >
-                      <span>Reset</span>
+                      <Download className="size-3" />
+                      <span>Poster PNG</span>
                     </button>
                   </div>
 
                   <div className="flex items-center gap-2 border-t border-white/10 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCameraMode("hero");
+                        setResetRevision((n) => n + 1);
+                      }}
+                      className={cx("spring-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-2 font-mono text-[10px]", renderStyle === "toon" ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]" : "border border-white/15 bg-white/10 text-white/80")}
+                    >
+                      <span>Reset</span>
+                    </button>
                     <CopyActionButton
                       label="Share Layout"
                       copiedLabel="Copied"

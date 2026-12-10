@@ -50,7 +50,14 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
     if (!outline) {
       let edgeGeo = edgeGeoCache.get(obj.geometry);
       if (!edgeGeo) {
-        edgeGeo = new THREE.EdgesGeometry(obj.geometry, 26);
+        const sharpSize = obj.geometry.userData?.sharpSize as [number, number, number] | undefined;
+        if (sharpSize) {
+          const boxGeo = new THREE.BoxGeometry(sharpSize[0], sharpSize[1], sharpSize[2]);
+          edgeGeo = new THREE.EdgesGeometry(boxGeo, 26);
+          boxGeo.dispose();
+        } else {
+          edgeGeo = new THREE.EdgesGeometry(obj.geometry, 26);
+        }
         edgeGeoCache.set(obj.geometry, edgeGeo);
       }
       outline = new THREE.LineSegments(edgeGeo, outlineMaterial);

@@ -3,6 +3,15 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import {
+  BlendFunction,
+  BloomEffect,
+  EffectComposer,
+  EffectPass,
+  NoiseEffect,
+  RenderPass,
+  VignetteEffect,
+} from "postprocessing";
 
 import { snapToGrid } from "../core/fitMath";
 import type {
@@ -15,7 +24,13 @@ import type {
   RoomThemeSpec,
 } from "../core/types";
 import { DeskItemMesh } from "./DeskItemMesh";
-import { getContactShadowTexture, getWoodGrainTexture } from "./proceduralTextures";
+import {
+  getContactShadowTexture,
+  getSteamPuffTexture,
+  getToonHalftoneTexture,
+  getWoodGrainTexture,
+} from "./proceduralTextures";
+import { getRoundedBoxGeometry } from "./roundedBoxCache";
 import { applyRenderStyleToGroup } from "./toonStyle";
 
 const CM_TO_M = 0.01;
@@ -50,6 +65,9 @@ interface DeskStage3DProps {
   assembleRevision?: number;
   reducedMotion?: boolean;
   snapBurst?: SnapBurstSpec | null;
+  hideItems?: boolean;
+  hasSelection?: boolean;
+  onCanvasReady?: (canvas: HTMLCanvasElement) => void;
   onSelectItem: (id: string | null) => void;
   onMoveItem: (id: string, xCm: number, zCm: number) => void;
   onMoveDesk: (xCm: number, zCm: number) => void;
@@ -83,6 +101,9 @@ export function DeskStage3D({
   assembleRevision = 0,
   reducedMotion = false,
   snapBurst = null,
+  hideItems = false,
+  hasSelection = false,
+  onCanvasReady,
   onSelectItem,
   onMoveItem,
   onMoveDesk,
@@ -325,12 +346,16 @@ export function DeskStage3D({
       <Canvas
         shadows
         dpr={isLowEnd ? [1, 1.25] : [1, 1.75]}
-        camera={{ fov: 36, near: 0.05, far: 30, position: [1.1, 1.05, 1.5] }}
+        camera={{ fov: 35, near: 0.05, far: 30, position: [1.05, 0.92, 1.32] }}
         gl={{
           antialias: !isLowEnd,
           powerPreference: "high-performance",
+          preserveDrawingBuffer: true,
           toneMapping: renderStyle === "toon" ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping,
-          toneMappingExposure: renderStyle === "toon" ? 1 : 1.28,
+          toneMappingExposure: renderStyle === "toon" ? 1 : 1.24,
+        }}
+        onCreated={({ gl }) => {
+          onCanvasReady?.(gl.domElement);
         }}
         onPointerMissed={() => onSelectItem(null)}
       >
@@ -339,7 +364,6 @@ export function DeskStage3D({
 
         <StudioLighting
           lightingMood={lightingMood}
-          accentColor={roomTheme.accentColor}
           bgColor={bgColor}
           desk={renderDesk}
           shadowSize={isLowEnd ? 512 : 1024}
@@ -352,7 +376,15 @@ export function DeskStage3D({
           resetRevision={resetRevision}
           controlsEnabled={!draggingTarget}
           reducedMotion={reducedMotion}
+          hasSelection={hasSelection && !hideItems}
         />
+
+        {!isLowEnd && !reducedMotion && (
+          <PostEffects isToon={renderStyle === "toon"} />
+        )}
+        {!isLowEnd && !reducedMotion && renderStyle !== "toon" && (
+          <DustMotes desk={renderDesk} />
+        )}
 
         {/* Room Floor + Two Smoothly Polished Corner Walls */}
         <RoomArchitecture
@@ -370,6 +402,8 @@ export function DeskStage3D({
             desk={renderDesk}
             renderStyle={renderStyle}
             deskSelected={!selectedId}
+            hideItems={hideItems}
+            reducedMotion={reducedMotion}
             onDeskPointerDown={handleDeskDragStart}
           />
 
@@ -387,7 +421,7 @@ export function DeskStage3D({
           />
 
           {/* In-scene Clash-of-Clans-style Green Resize Handles (unlocked item or desk) */}
-          {!explodeMode && (
+          {!explodeMode && !hideItems && (
             <GreenResizeHandles
               desk={renderDesk}
               selectedItem={selectedId ? itemsById.get(selectedId) ?? null : null}
@@ -396,7 +430,7 @@ export function DeskStage3D({
             />
           )}
 
-          {renderItems.map((item, idx) => {
+          {!hideItems && renderItems.map((item, idx) => {
             const fit = fitReport.items[item.id];
             const stand = fit?.onStandId ? itemsById.get(fit.onStandId) : undefined;
             const standElev = stand ? stand.heightCm : 0;
@@ -535,60 +569,62 @@ const MOOD_LIGHT_SPEC: Record<
     keyColor: string;
     fillPos: [number, number, number];
     fillIntensity: number;
+    rimColor: string;
     spotIntensity: number;
   }
 > = {
   golden_hour: {
-    ambientIntensity: 0.82,
-    ambientColor: "#dcebfb",
-    hemiIntensity: 0.95,
-    hemiSky: "#f0f6ff",
+    ambientIntensity: 0.78,
+    ambientColor: "#e4ebf7",
+    hemiIntensity: 0.92,
+    hemiSky: "#f4f8ff",
     hemiGround: "#5a4638",
-    keyPos: [2.6, 1.6, 1.5],
-    keyIntensity: 2.85,
+    keyPos: [-2.4, 1.85, 1.75],
+    keyIntensity: 2.95,
     keyColor: "#ffc78f",
-    fillPos: [-2.0, 1.8, -1.6],
-    fillIntensity: 1.25,
+    fillPos: [2.15, 1.75, -1.85],
+    fillIntensity: 1.55,
+    rimColor: "#7dd3fc",
     spotIntensity: 0,
   },
   studio_overcast: {
-    ambientIntensity: 0.95,
+    ambientIntensity: 0.92,
     ambientColor: "#f7f9fd",
-    hemiIntensity: 1.15,
+    hemiIntensity: 1.1,
     hemiSky: "#ffffff",
     hemiGround: "#4a5568",
-    keyPos: [1.6, 2.9, 1.8],
-    keyIntensity: 2.1,
-    keyColor: "#ffffff",
-    fillPos: [-1.8, 1.9, -1.4],
-    fillIntensity: 1.2,
+    keyPos: [-1.8, 2.7, 1.85],
+    keyIntensity: 2.2,
+    keyColor: "#fff4e6",
+    fillPos: [2.0, 1.9, -1.6],
+    fillIntensity: 1.45,
+    rimColor: "#bae6fd",
     spotIntensity: 0,
   },
   late_night: {
-    ambientIntensity: 0.72,
+    ambientIntensity: 0.68,
     ambientColor: "#b4c8e6",
-    hemiIntensity: 0.9,
+    hemiIntensity: 0.85,
     hemiSky: "#edf3ff",
     hemiGround: "#2a3446",
-    keyPos: [0.7, 2.4, 1.2],
-    keyIntensity: 1.75,
-    keyColor: "#cfe0ff",
-    fillPos: [-2.2, 1.8, -1.4],
-    fillIntensity: 1.25,
-    spotIntensity: 2.2,
+    keyPos: [-1.9, 2.1, 1.5],
+    keyIntensity: 1.85,
+    keyColor: "#ffd4a8",
+    fillPos: [2.2, 1.85, -1.75],
+    fillIntensity: 1.65,
+    rimColor: "#7dd3fc",
+    spotIntensity: 2.1,
   },
 };
 
 function StudioLighting({
   lightingMood,
-  accentColor,
   bgColor,
   desk,
   shadowSize,
   reducedMotion,
 }: {
   lightingMood: LightingMood;
-  accentColor: string;
   bgColor: string;
   desk: DeskSpec;
   shadowSize: number;
@@ -619,7 +655,7 @@ function StudioLighting({
 
   useEffect(() => {
     lightingSettledRef.current = false;
-  }, [lightingMood, accentColor, bgColor, reducedMotion]);
+  }, [lightingMood, bgColor, reducedMotion]);
 
   useFrame((_, delta) => {
     if (lightingSettledRef.current) return;
@@ -631,7 +667,7 @@ function StudioLighting({
     _targetColorB.set(spec.hemiSky);
     _targetColorC.set(spec.hemiGround);
     _targetColorD.set(spec.keyColor);
-    _targetColorE.set(accentColor);
+    _targetColorE.set(spec.rimColor);
     _targetColorF.set(bgColor);
 
     if (ambientRef.current) {
@@ -715,7 +751,7 @@ function StudioLighting({
         ref={fillRef}
         position={initialSpec.fillPos}
         intensity={initialSpec.fillIntensity}
-        color={accentColor}
+        color={initialSpec.rimColor}
       />
       <spotLight
         ref={spotRef}
@@ -751,10 +787,22 @@ function RoomArchitecture({
   const wallH = 2.8;
   const wallLen = 8;
   const propsGroupRef = useRef<THREE.Group>(null);
+  const leafARef = useRef<THREE.Mesh>(null);
+  const leafBRef = useRef<THREE.Mesh>(null);
+  const causticsGroupRef = useRef<THREE.Group>(null);
   const washLightRef = useRef<THREE.PointLight>(null);
   const biasLightRef = useRef<THREE.PointLight>(null);
   const glowSettledRef = useRef(false);
   const isToon = renderStyle === "toon";
+
+  const toonFloorMap = useMemo(
+    () => (isToon ? getToonHalftoneTexture(roomTheme.floorColor, "rgba(8, 12, 20, 0.14)") : null),
+    [isToon, roomTheme.floorColor],
+  );
+  const toonWallMap = useMemo(
+    () => (isToon ? getToonHalftoneTexture(roomTheme.wallColor, "rgba(8, 12, 20, 0.11)") : null),
+    [isToon, roomTheme.wallColor],
+  );
 
   useLayoutEffect(() => {
     applyRenderStyleToGroup(propsGroupRef.current, renderStyle);
@@ -764,7 +812,20 @@ function RoomArchitecture({
     glowSettledRef.current = false;
   }, [biasGlowColor, roomTheme.accentColor, reducedMotion]);
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
+    const t = clock.elapsedTime;
+    if (!reducedMotion) {
+      if (leafARef.current) {
+        leafARef.current.rotation.z = 0.25 + Math.sin(t * 1.15) * 0.045;
+      }
+      if (leafBRef.current) {
+        leafBRef.current.rotation.z = 0.48 + Math.cos(t * 0.95 + 0.8) * 0.04;
+      }
+      if (causticsGroupRef.current && roomTheme.mood === "golden_hour") {
+        causticsGroupRef.current.position.x = 0.45 + Math.sin(t * 0.35) * 0.04;
+      }
+    }
+
     if (glowSettledRef.current) return;
     const dt = Math.min(delta, 0.05);
     const alpha = reducedMotion ? 1 : 1 - Math.exp(-5 * dt);
@@ -794,7 +855,12 @@ function RoomArchitecture({
       <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[18, 18]} />
         {isLowEnd || isToon ? (
-          <meshStandardMaterial color={roomTheme.floorColor} roughness={isToon ? 0.92 : 0.6} metalness={isToon ? 0.04 : 0.1} />
+          <meshStandardMaterial
+            color={isToon ? "#ffffff" : roomTheme.floorColor}
+            map={toonFloorMap}
+            roughness={isToon ? 0.92 : 0.6}
+            metalness={isToon ? 0.04 : 0.1}
+          />
         ) : (
           <meshPhysicalMaterial
             color={roomTheme.floorColor}
@@ -819,7 +885,12 @@ function RoomArchitecture({
       <mesh position={[0, wallH / 2, wallBackZ]} receiveShadow>
         <planeGeometry args={[wallLen, wallH]} />
         {isLowEnd || isToon ? (
-          <meshStandardMaterial color={roomTheme.wallColor} roughness={isToon ? 0.8 : 0.26} metalness={isToon ? 0.05 : 0.18} />
+          <meshStandardMaterial
+            color={isToon ? "#ffffff" : roomTheme.wallColor}
+            map={toonWallMap}
+            roughness={isToon ? 0.84 : 0.26}
+            metalness={isToon ? 0.04 : 0.18}
+          />
         ) : (
           <meshPhysicalMaterial
             color={roomTheme.wallColor}
@@ -831,6 +902,25 @@ function RoomArchitecture({
           />
         )}
       </mesh>
+      {roomTheme.mood === "golden_hour" && (
+        <group
+          ref={causticsGroupRef}
+          position={[0.45, 1.32, wallBackZ + 0.008]}
+          rotation={[0, 0, -0.34]}
+        >
+          {[-0.36, 0, 0.36].map((offsetX, i) => (
+            <mesh key={i} position={[offsetX, 0, 0]}>
+              <planeGeometry args={[0.18, 1.35]} />
+              <meshBasicMaterial
+                color="#ffd59e"
+                transparent
+                opacity={isToon ? 0.06 : 0.085}
+                depthWrite={false}
+              />
+            </mesh>
+          ))}
+        </group>
+      )}
       <mesh position={[0, 0.035, wallBackZ + 0.006]} receiveShadow>
         <boxGeometry args={[wallLen, 0.07, 0.012]} />
         <meshStandardMaterial color="#141820" roughness={0.35} metalness={0.5} />
@@ -838,7 +928,12 @@ function RoomArchitecture({
       <mesh position={[wallLeftX, wallH / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
         <planeGeometry args={[wallLen, wallH]} />
         {isLowEnd || isToon ? (
-          <meshStandardMaterial color={roomTheme.wallColor} roughness={isToon ? 0.8 : 0.26} metalness={isToon ? 0.05 : 0.18} />
+          <meshStandardMaterial
+            color={isToon ? "#ffffff" : roomTheme.wallColor}
+            map={toonWallMap}
+            roughness={isToon ? 0.84 : 0.26}
+            metalness={isToon ? 0.04 : 0.18}
+          />
         ) : (
           <meshPhysicalMaterial
             color={roomTheme.wallColor}
@@ -940,11 +1035,11 @@ function RoomArchitecture({
               <cylinderGeometry args={[0.055, 0.042, 0.1, 8]} />
               <meshStandardMaterial color="#d8dee8" roughness={0.55} />
             </mesh>
-            <mesh position={[0, 0.085, 0]} rotation={[0.2, 0.4, 0.25]} castShadow>
+            <mesh ref={leafARef} position={[0, 0.085, 0]} rotation={[0.2, 0.4, 0.25]} castShadow>
               <coneGeometry args={[0.045, 0.11, 5]} />
               <meshStandardMaterial color="#42b883" roughness={0.65} />
             </mesh>
-            <mesh position={[-0.03, 0.075, 0.015]} rotation={[-0.25, 0, 0.48]} castShadow>
+            <mesh ref={leafBRef} position={[-0.03, 0.075, 0.015]} rotation={[-0.25, 0, 0.48]} castShadow>
               <coneGeometry args={[0.035, 0.09, 5]} />
               <meshStandardMaterial color="#5ec79a" roughness={0.65} />
             </mesh>
@@ -1305,14 +1400,20 @@ function DeskMesh({
   desk,
   renderStyle,
   deskSelected,
+  hideItems,
+  reducedMotion,
   onDeskPointerDown,
 }: {
   desk: DeskSpec;
   renderStyle: RenderStyle;
   deskSelected: boolean;
+  hideItems: boolean;
+  reducedMotion: boolean;
   onDeskPointerDown: (e: ThreeEvent<PointerEvent>) => void;
 }) {
   const deskGroupRef = useRef<THREE.Group>(null);
+  const steamARef = useRef<THREE.Sprite>(null);
+  const steamBRef = useRef<THREE.Sprite>(null);
   const w = desk.widthCm * CM_TO_M;
   const d = desk.depthCm * CM_TO_M;
   const h = desk.heightCm * CM_TO_M;
@@ -1324,20 +1425,67 @@ function DeskMesh({
     return null;
   }, [desk.material]);
   const contactTex = useMemo(() => getContactShadowTexture(), []);
+  const steamTex = useMemo(() => getSteamPuffTexture(), []);
+  const deskTopGeo = useMemo(() => getRoundedBoxGeometry(w, topThickness, d, 0.003, 2), [w, d]);
+  const deskChamferGeo = useMemo(
+    () => getRoundedBoxGeometry(Math.max(0.2, w - 0.016), 0.008, Math.max(0.2, d - 0.016), 0.002, 2),
+    [w, d],
+  );
+  const phoneGeo = useMemo(() => getRoundedBoxGeometry(0.072, 0.008, 0.146, 0.003, 2), []);
+
+  const grommetX = THREE.MathUtils.clamp(-0.1, -w / 2 + 0.12, w / 2 - 0.12);
+  const grommetZ = -d / 2 + 0.085;
+  const cableGeo = useMemo(() => {
+    const start = new THREE.Vector3(
+      THREE.MathUtils.clamp(-0.04, -w / 2 + 0.1, w / 2 - 0.1),
+      h + 0.008,
+      THREE.MathUtils.clamp(0.1, -d / 2 + 0.22, d / 2 - 0.12),
+    );
+    const mid = new THREE.Vector3(grommetX - 0.04, h + 0.007, (start.z + grommetZ) * 0.5);
+    const end = new THREE.Vector3(grommetX, h + 0.003, grommetZ);
+    const curve = new THREE.CatmullRomCurve3([start, mid, end]);
+    return new THREE.TubeGeometry(curve, 16, 0.0045, 6, false);
+  }, [w, d, h, grommetX, grommetZ]);
+
+  useEffect(() => () => cableGeo.dispose(), [cableGeo]);
 
   useLayoutEffect(() => {
     applyRenderStyleToGroup(deskGroupRef.current, renderStyle);
-  }, [renderStyle]);
+  }, [renderStyle, hideItems]);
+
+  useFrame(({ clock }) => {
+    if (reducedMotion || hideItems) return;
+    const t = clock.elapsedTime;
+    if (steamARef.current) {
+      const phase = (t * 0.28) % 1;
+      steamARef.current.position.y = h + 0.095 + phase * 0.075;
+      steamARef.current.position.x = Math.sin(t * 1.4) * 0.006;
+      steamARef.current.material.opacity = Math.sin(phase * Math.PI) * 0.42;
+      const sc = 0.042 + phase * 0.028;
+      steamARef.current.scale.set(sc, sc, 1);
+    }
+    if (steamBRef.current) {
+      const phase = ((t * 0.28) + 0.5) % 1;
+      steamBRef.current.position.y = h + 0.095 + phase * 0.075;
+      steamBRef.current.position.x = -Math.sin(t * 1.2 + 1) * 0.006;
+      steamBRef.current.material.opacity = Math.sin(phase * Math.PI) * 0.36;
+      const sc = 0.038 + phase * 0.025;
+      steamBRef.current.scale.set(sc, sc, 1);
+    }
+  });
+
+  const propBaseX = THREE.MathUtils.clamp(0.48, -w / 2 + 0.18, w / 2 - 0.18);
+  const propBaseZ = THREE.MathUtils.clamp(0.22, -d / 2 + 0.16, d / 2 - 0.14);
 
   return (
     <group ref={deskGroupRef}>
       <mesh
         position={[0, h - topThickness / 2, 0]}
+        geometry={deskTopGeo}
         castShadow
         receiveShadow
         onPointerDown={onDeskPointerDown}
       >
-        <boxGeometry args={[w, topThickness, d]} />
         <meshPhysicalMaterial
           color={woodMap ? (desk.material === "walnut" ? "#d9c9bd" : "#e8dfd2") : mat.color}
           map={woodMap}
@@ -1347,6 +1495,85 @@ function DeskMesh({
           clearcoatRoughness={0.72}
         />
       </mesh>
+      {/* Chamfer / darker underside bevel lip */}
+      <mesh position={[0, h - topThickness - 0.004, 0]} geometry={deskChamferGeo} castShadow>
+        <meshStandardMaterial
+          color={desk.material === "birch" ? "#5a442d" : "#0b0d12"}
+          roughness={0.62}
+          metalness={0.2}
+        />
+      </mesh>
+
+      {!hideItems && (
+        <group>
+          {/* Desk cable grommet + single braided cable */}
+          <mesh position={[grommetX, h + 0.001, grommetZ]}>
+            <cylinderGeometry args={[0.028, 0.028, 0.004, 18]} />
+            <meshStandardMaterial color="#181c24" roughness={0.4} metalness={0.6} />
+          </mesh>
+          <mesh geometry={cableGeo} castShadow>
+            <meshStandardMaterial color="#2c3442" roughness={0.75} metalness={0.15} />
+          </mesh>
+
+          {/* Under-desk power strip */}
+          <group position={[THREE.MathUtils.clamp(0.18, -w / 2 + 0.24, w / 2 - 0.24), h - topThickness - 0.022, -d / 2 + 0.11]}>
+            <mesh castShadow>
+              <boxGeometry args={[0.26, 0.028, 0.056]} />
+              <meshStandardMaterial color="#161920" roughness={0.45} metalness={0.3} />
+            </mesh>
+            <mesh position={[0.1, -0.015, 0]} userData={{ skipToon: true }}>
+              <boxGeometry args={[0.014, 0.004, 0.014]} />
+              <meshBasicMaterial color="#e58f3c" />
+            </mesh>
+          </group>
+
+          {/* Humanized props: ceramic mug (+ rising steam), pen, and face-down phone */}
+          <group position={[propBaseX, 0, propBaseZ]}>
+            {/* Ceramic coffee mug */}
+            <group position={[0, 0, 0]}>
+              <mesh position={[0, h + 0.046, 0]} castShadow>
+                <cylinderGeometry args={[0.04, 0.036, 0.092, 18]} />
+                <meshStandardMaterial color="#e8eaef" roughness={0.35} metalness={0.05} />
+              </mesh>
+              <mesh position={[0, h + 0.088, 0]}>
+                <cylinderGeometry args={[0.035, 0.035, 0.006, 16]} />
+                <meshStandardMaterial color="#2f1c12" roughness={0.28} />
+              </mesh>
+              <mesh position={[0.042, h + 0.048, 0]} rotation={[0, 0, -Math.PI / 2]}>
+                <torusGeometry args={[0.02, 0.005, 8, 16, Math.PI]} />
+                <meshStandardMaterial color="#e8eaef" roughness={0.35} />
+              </mesh>
+              {!reducedMotion && (
+                <>
+                  <sprite ref={steamARef} position={[0, h + 0.11, 0]} scale={[0.045, 0.045, 1]}>
+                    <spriteMaterial map={steamTex} transparent opacity={0.3} depthWrite={false} />
+                  </sprite>
+                  <sprite ref={steamBRef} position={[0, h + 0.13, 0]} scale={[0.04, 0.04, 1]}>
+                    <spriteMaterial map={steamTex} transparent opacity={0.25} depthWrite={false} />
+                  </sprite>
+                </>
+              )}
+            </group>
+
+            {/* Face-down smartphone */}
+            <group position={[-0.12, h + 0.004, 0.02]} rotation={[0, 0.24, 0]}>
+              <mesh geometry={phoneGeo} castShadow>
+                <meshStandardMaterial color="#202632" roughness={0.32} metalness={0.65} />
+              </mesh>
+              <mesh position={[-0.018, 0.005, -0.052]}>
+                <boxGeometry args={[0.022, 0.003, 0.026]} />
+                <meshStandardMaterial color="#101319" roughness={0.22} metalness={0.8} />
+              </mesh>
+            </group>
+
+            {/* Pen */}
+            <mesh position={[-0.055, h + 0.004, 0.075]} rotation={[Math.PI / 2, 0, -0.45]} castShadow>
+              <cylinderGeometry args={[0.004, 0.004, 0.135, 10]} />
+              <meshStandardMaterial color="#c9a36b" roughness={0.3} metalness={0.75} />
+            </mesh>
+          </group>
+        </group>
+      )}
       {(
         [
           [-w / 2 + 0.04, -d / 2 + 0.04],
@@ -1390,6 +1617,93 @@ function DeskMesh({
   );
 }
 
+function PostEffects({ isToon }: { isToon: boolean }) {
+  const { gl, scene, camera, size } = useThree();
+  const composerRef = useRef<EffectComposer | null>(null);
+
+  useEffect(() => {
+    if (!gl || !scene || !camera || typeof gl.getContextAttributes !== "function") {
+      return;
+    }
+    const composer = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType });
+    const renderPass = new RenderPass(scene, camera);
+    const bloom = new BloomEffect({
+      mipmapBlur: true,
+      luminanceThreshold: 1.05,
+      luminanceSmoothing: 0.08,
+      intensity: isToon ? 0.36 : 0.54,
+      radius: 0.5,
+    });
+    const vignette = new VignetteEffect({
+      offset: 0.34,
+      darkness: isToon ? 0.18 : 0.42,
+    });
+    const noise = new NoiseEffect({
+      blendFunction: BlendFunction.SOFT_LIGHT,
+    });
+    noise.blendMode.opacity.value = isToon ? 0 : 0.03;
+
+    const effectPass = new EffectPass(camera, bloom, vignette, noise);
+    composer.addPass(renderPass);
+    composer.addPass(effectPass);
+    composerRef.current = composer;
+
+    return () => {
+      composerRef.current = null;
+      effectPass.dispose();
+      renderPass.dispose();
+      bloom.dispose();
+      vignette.dispose();
+      noise.dispose();
+      composer.dispose();
+    };
+  }, [gl, scene, camera, isToon]);
+
+  useEffect(() => {
+    composerRef.current?.setSize(size.width, size.height);
+  }, [size.width, size.height]);
+
+  useFrame((_, delta) => {
+    composerRef.current?.render(delta);
+  }, 1);
+
+  return null;
+}
+
+function DustMotes({ desk }: { desk: DeskSpec }) {
+  const pointsRef = useRef<THREE.Points>(null);
+  const geometry = useMemo(() => {
+    const geo = new THREE.BufferGeometry();
+    const count = 36;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const a = (i * 1.6180339) % 1;
+      const b = ((i * 2.7182818) + 0.37) % 1;
+      const c = ((i * 3.1415926) + 0.19) % 1;
+      positions[i * 3] = (a - 0.5) * Math.max(1.8, desk.widthCm * CM_TO_M * 1.15);
+      positions[i * 3 + 1] = desk.heightCm * CM_TO_M + 0.08 + b * 0.78;
+      positions[i * 3 + 2] = (c - 0.5) * Math.max(1.2, desk.depthCm * CM_TO_M * 1.35);
+    }
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    return geo;
+  }, [desk.widthCm, desk.depthCm, desk.heightCm]);
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  useFrame(({ clock }) => {
+    if (!pointsRef.current) return;
+    const t = clock.elapsedTime;
+    pointsRef.current.position.y = Math.sin(t * 0.45) * 0.035;
+    pointsRef.current.rotation.y = Math.sin(t * 0.18) * 0.08;
+  });
+
+  return (
+    <points ref={pointsRef} geometry={geometry}>
+      <pointsMaterial color="#ffe4bd" size={0.014} transparent opacity={0.32} depthWrite={false} />
+    </points>
+  );
+}
+
 function CameraRig({
   desk,
   items,
@@ -1397,6 +1711,7 @@ function CameraRig({
   resetRevision,
   controlsEnabled,
   reducedMotion,
+  hasSelection,
 }: {
   desk: DeskSpec;
   items: readonly DeskItem[];
@@ -1404,6 +1719,7 @@ function CameraRig({
   resetRevision: number;
   controlsEnabled: boolean;
   reducedMotion: boolean;
+  hasSelection: boolean;
 }) {
   const { camera, gl } = useThree();
   const controlsRef = useRef<OrbitControls | null>(null);
@@ -1492,8 +1808,8 @@ function CameraRig({
           _targetLook.set(cx, deskTopY + 0.06, cz);
         }
       } else {
-        _targetPos.set(cx + deskSpan * 1.05, deskTopY + 0.92, cz + deskSpan * 1.38);
-        _targetLook.set(cx, deskTopY - 0.04, cz);
+        _targetPos.set(cx + deskSpan * 0.96, deskTopY + 0.68, cz + deskSpan * 1.18);
+        _targetLook.set(cx, deskTopY + 0.05, cz);
       }
 
       const dampSpeed = cameraMode === "sweep" && !reducedMotion ? 3.2 : 7;
@@ -1506,6 +1822,15 @@ function CameraRig({
 
       if ((cameraMode !== "sweep" || reducedMotion) && camera.position.distanceTo(_targetPos) < 0.015) {
         presetTransitionRef.current = false;
+      }
+    }
+
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const targetFov = hasSelection ? 33.2 : 35;
+      const nextFov = reducedMotion ? targetFov : THREE.MathUtils.damp(camera.fov, targetFov, 6, delta);
+      if (Math.abs(camera.fov - nextFov) > 0.01) {
+        camera.fov = nextFov;
+        camera.updateProjectionMatrix();
       }
     }
 
