@@ -1353,7 +1353,9 @@ function GreenResizeHandles({
   const cy = isDesk
     ? desk.heightCm * CM_TO_M + 0.025
     : selectedItem!.placement === "under_desk"
-      ? 0.04
+      ? selectedItem!.kind === "drawer_unit" && selectedItem!.drawerStyle === "under_tray"
+        ? Math.max(0.05, desk.heightCm * CM_TO_M - 0.028 - selectedItem!.heightCm * CM_TO_M * 0.5)
+        : Math.min(0.28, selectedItem!.heightCm * CM_TO_M * 0.45)
       : desk.heightCm * CM_TO_M + 0.025;
   const rotY = isDesk ? 0 : (-selectedItem!.rotationDeg * Math.PI) / 180;
   const hw = (isDesk ? desk.widthCm : selectedItem!.widthCm) * CM_TO_M * 0.5;

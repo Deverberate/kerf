@@ -427,7 +427,7 @@ export const DEFAULT_DEMO_ITEMS: readonly DeskItem[] = [
     label: "3-Drawer Pedestal",
     widthCm: 36,
     depthCm: 50,
-    heightCm: 10,
+    heightCm: 60,
     xCm: -86,
     zCm: 6,
     rotationDeg: 0,

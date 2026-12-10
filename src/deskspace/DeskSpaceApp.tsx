@@ -130,7 +130,14 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
               zCm: parsed.desk.zCm ?? 0,
               rotationDeg: parsed.desk.rotationDeg ?? 0,
             },
-            items: parsed.items,
+            items: parsed.items.map((it) =>
+              it.id === "item-drawer-1" &&
+              it.kind === "drawer_unit" &&
+              it.drawerStyle !== "under_tray" &&
+              it.heightCm <= 15
+                ? { ...it, heightCm: 60 }
+                : it,
+            ),
           };
         }
       }
@@ -145,7 +152,14 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
               zCm: parsed.desk.zCm ?? 0,
               rotationDeg: parsed.desk.rotationDeg ?? 0,
             },
-            items: parsed.items,
+            items: parsed.items.map((it) =>
+              it.id === "item-drawer-1" &&
+              it.kind === "drawer_unit" &&
+              it.drawerStyle !== "under_tray" &&
+              it.heightCm <= 15
+                ? { ...it, heightCm: 60 }
+                : it,
+            ),
           };
         }
       }

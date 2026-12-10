@@ -1132,7 +1132,7 @@ function DrawerUnitModel({ item, w, d, h }: { item: DeskItem; w: number; d: numb
   const accent = item.accentColor ?? "#9aa4b2";
   const style = item.drawerStyle ?? "3_drawer";
   const casterH = style === "under_tray" ? 0 : 0.04;
-  const bodyH = h - casterH;
+  const bodyH = Math.max(0.08, h - casterH);
   const drawerCount = style === "under_tray" ? 1 : style === "2_drawer_file" ? 2 : 3;
   const isOpen = Boolean(item.drawersOpen);
 
