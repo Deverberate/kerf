@@ -398,9 +398,9 @@ export function getNotebookCoverTexture(
 
 export function getToonHalftoneTexture(
   baseHex: string,
-  dotHex = "rgba(8, 12, 20, 0.28)",
+  dotHex = "rgba(8, 12, 20, 0.36)",
 ): THREE.CanvasTexture {
-  const key = `halftone:v2:${baseHex}:${dotHex}`;
+  const key = `halftone:v3:${baseHex}:${dotHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -417,7 +417,7 @@ export function getToonHalftoneTexture(
       const rowOffset = (y / step) % 2 === 0 ? 0 : step / 2;
       for (let x = 0; x < 128; x += step) {
         ctx.beginPath();
-        ctx.arc((x + rowOffset) % 128, y + step * 0.5, 2.5, 0, Math.PI * 2);
+        ctx.arc((x + rowOffset) % 128, y + step * 0.5, 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
     }

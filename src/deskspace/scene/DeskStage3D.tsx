@@ -6,11 +6,12 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import {
   BlendFunction,
   BloomEffect,
-  DepthOfFieldEffect,
   EffectComposer,
   EffectPass,
   NoiseEffect,
   RenderPass,
+  ToneMappingEffect,
+  ToneMappingMode,
   VignetteEffect,
 } from "postprocessing";
 
@@ -362,13 +363,22 @@ export function DeskStage3D({
       <Canvas
         shadows
         dpr={isLowEnd ? [1, 1.25] : [1, 1.75]}
-        camera={{ fov: 36, near: 0.05, far: 30, position: [1.22, 0.88, 1.48] }}
+        camera={{
+          fov: typeof window !== "undefined" && window.innerWidth < 640 ? 44 : 36,
+          near: 0.05,
+          far: 30,
+          position: [1.32, 1.02, 1.62],
+        }}
         gl={{
           antialias: !isLowEnd,
           powerPreference: "high-performance",
           preserveDrawingBuffer: true,
-          toneMapping: renderStyle === "toon" ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping,
-          toneMappingExposure: renderStyle === "toon" ? 1 : 1.24,
+          toneMapping: isLowEnd
+            ? renderStyle === "toon"
+              ? THREE.NoToneMapping
+              : THREE.ACESFilmicToneMapping
+            : THREE.NoToneMapping,
+          toneMappingExposure: renderStyle === "toon" ? 1 : 1.15,
         }}
         onCreated={({ gl }) => {
           onCanvasReady?.(gl.domElement);
@@ -395,16 +405,7 @@ export function DeskStage3D({
           hasSelection={hasSelection && !hideItems}
         />
 
-        {!isLowEnd && !reducedMotion && (
-          <PostEffects
-            isToon={renderStyle === "toon"}
-            targetPos={[
-              renderDesk.xCm * CM_TO_M,
-              renderDesk.heightCm * CM_TO_M + 0.08,
-              renderDesk.zCm * CM_TO_M,
-            ]}
-          />
-        )}
+        {!isLowEnd && <PostEffects isToon={renderStyle === "toon"} />}
         {!isLowEnd && !reducedMotion && renderStyle !== "toon" && (
           <DustMotes desk={renderDesk} />
         )}
@@ -825,11 +826,11 @@ function RoomArchitecture({
   const isToon = renderStyle === "toon";
 
   const toonFloorMap = useMemo(
-    () => (isToon ? getToonHalftoneTexture(roomTheme.floorColor, "rgba(8, 12, 20, 0.28)") : null),
+    () => (isToon ? getToonHalftoneTexture(roomTheme.floorColor, "rgba(8, 12, 20, 0.36)") : null),
     [isToon, roomTheme.floorColor],
   );
   const toonWallMap = useMemo(
-    () => (isToon ? getToonHalftoneTexture(roomTheme.wallColor, "rgba(8, 12, 20, 0.24)") : null),
+    () => (isToon ? getToonHalftoneTexture(roomTheme.wallColor, "rgba(8, 12, 20, 0.32)") : null),
     [isToon, roomTheme.wallColor],
   );
   const rugMap = useMemo(() => {
@@ -926,17 +927,17 @@ function RoomArchitecture({
           <meshStandardMaterial
             color={isToon ? "#ffffff" : roomTheme.wallColor}
             map={toonWallMap}
-            roughness={isToon ? 0.84 : 0.26}
-            metalness={isToon ? 0.04 : 0.18}
+            roughness={isToon ? 0.92 : 0.48}
+            metalness={isToon ? 0.02 : 0.06}
           />
         ) : (
           <meshPhysicalMaterial
             color={roomTheme.wallColor}
-            roughness={0.18}
-            metalness={0.22}
-            clearcoat={0.82}
-            clearcoatRoughness={0.14}
-            reflectivity={0.85}
+            roughness={0.48}
+            metalness={0.06}
+            clearcoat={0.08}
+            clearcoatRoughness={0.75}
+            reflectivity={0.35}
           />
         )}
       </mesh>
@@ -969,17 +970,17 @@ function RoomArchitecture({
           <meshStandardMaterial
             color={isToon ? "#ffffff" : roomTheme.wallColor}
             map={toonWallMap}
-            roughness={isToon ? 0.84 : 0.26}
-            metalness={isToon ? 0.04 : 0.18}
+            roughness={isToon ? 0.92 : 0.48}
+            metalness={isToon ? 0.02 : 0.06}
           />
         ) : (
           <meshPhysicalMaterial
             color={roomTheme.wallColor}
-            roughness={0.18}
-            metalness={0.22}
-            clearcoat={0.82}
-            clearcoatRoughness={0.14}
-            reflectivity={0.85}
+            roughness={0.48}
+            metalness={0.06}
+            clearcoat={0.08}
+            clearcoatRoughness={0.75}
+            reflectivity={0.35}
           />
         )}
       </mesh>
@@ -1014,64 +1015,69 @@ function RoomArchitecture({
           />
         </mesh>
 
-        {/* Cozy Bedroom In-Frame Window, Linen Curtains, Bedside Table & Floor Spill (warm mood only) */}
+        {/* Cozy Bedroom In-Frame Back-Wall Window, Curtains, Bedside Table & Floor Spill (warm mood only) */}
         {roomTheme.mood === "golden_hour" && (
           <group>
-            {/* Left-wall Window with golden hour pane & linen curtains (clearly visible in Hero frame) */}
-            <group position={[wallLeftX + 0.022, 1.48, 0.14]} rotation={[0, Math.PI / 2, 0]}>
+            {/* Back-wall Window right beside monitor & floating shelf — always visible at desktop & 320px */}
+            <group position={[-0.98, 1.44, wallBackZ + 0.024]}>
               {/* Dark timber frame */}
               <mesh castShadow>
-                <boxGeometry args={[0.96, 0.88, 0.036]} />
+                <boxGeometry args={[0.92, 0.84, 0.036]} />
                 <meshStandardMaterial color="#3c2a1f" roughness={0.68} />
               </mesh>
-              {/* Warm sunlit glass panes */}
+              {/* Warm sunlit glass panes (below bloom threshold so no overblown light panel) */}
               <mesh position={[0, 0, 0.015]}>
-                <planeGeometry args={[0.84, 0.76]} />
-                <meshBasicMaterial color="#ffe1b0" />
+                <planeGeometry args={[0.8, 0.72]} />
+                <meshStandardMaterial
+                  color="#ffd294"
+                  emissive="#ffaa52"
+                  emissiveIntensity={0.62}
+                  roughness={0.35}
+                />
               </mesh>
               {/* Window muntin mullions */}
               <mesh position={[0, 0, 0.022]}>
-                <boxGeometry args={[0.03, 0.78, 0.02]} />
+                <boxGeometry args={[0.03, 0.74, 0.02]} />
                 <meshStandardMaterial color="#3c2a1f" roughness={0.65} />
               </mesh>
               <mesh position={[0, 0, 0.022]}>
-                <boxGeometry args={[0.86, 0.03, 0.02]} />
+                <boxGeometry args={[0.82, 0.03, 0.02]} />
                 <meshStandardMaterial color="#3c2a1f" roughness={0.65} />
               </mesh>
               {/* Draped linen curtains flanking the window */}
-              <mesh position={[-0.46, -0.14, 0.045]} castShadow>
-                <boxGeometry args={[0.22, 1.24, 0.045]} />
-                <meshStandardMaterial color="#b98b70" roughness={0.9} />
+              <mesh position={[-0.45, -0.14, 0.045]} castShadow>
+                <boxGeometry args={[0.2, 1.18, 0.045]} />
+                <meshStandardMaterial color="#b4856a" roughness={0.92} />
               </mesh>
-              <mesh position={[0.46, -0.14, 0.045]} castShadow>
-                <boxGeometry args={[0.22, 1.24, 0.045]} />
-                <meshStandardMaterial color="#b98b70" roughness={0.9} />
+              <mesh position={[0.45, -0.14, 0.045]} castShadow>
+                <boxGeometry args={[0.2, 1.18, 0.045]} />
+                <meshStandardMaterial color="#b4856a" roughness={0.92} />
               </mesh>
               {/* Wooden curtain rod */}
-              <mesh position={[0, 0.5, 0.045]} rotation={[0, 0, Math.PI / 2]}>
-                <cylinderGeometry args={[0.014, 0.014, 1.26, 10]} />
+              <mesh position={[0, 0.48, 0.045]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.014, 0.014, 1.22, 10]} />
                 <meshStandardMaterial color="#4a3325" roughness={0.55} />
               </mesh>
               {/* Sill & tiny potted succulent */}
-              <mesh position={[0, -0.45, 0.05]} castShadow>
-                <boxGeometry args={[0.98, 0.03, 0.11]} />
+              <mesh position={[0, -0.43, 0.05]} castShadow>
+                <boxGeometry args={[0.94, 0.03, 0.11]} />
                 <meshStandardMaterial color="#4e3729" roughness={0.65} />
               </mesh>
-              <mesh position={[0.22, -0.4, 0.06]} castShadow>
+              <mesh position={[0.2, -0.38, 0.06]} castShadow>
                 <cylinderGeometry args={[0.035, 0.026, 0.07, 10]} />
                 <meshStandardMaterial color="#d4845a" roughness={0.7} />
               </mesh>
-              <mesh position={[0.22, -0.34, 0.06]}>
+              <mesh position={[0.2, -0.32, 0.06]}>
                 <coneGeometry args={[0.038, 0.07, 6]} />
                 <meshStandardMaterial color="#42b883" roughness={0.68} />
               </mesh>
             </group>
-            {/* Soft warm sunlight spill patch on the floor beside left desk leg */}
-            <mesh position={[wallLeftX + 0.52, 0.008, 0.14]} rotation={[-Math.PI / 2, 0, 0]}>
-              <planeGeometry args={[0.72, 0.86]} />
-              <meshBasicMaterial color="#ffd79e" transparent opacity={0.12} depthWrite={false} />
+            {/* Soft warm sunlight spill patch onto left floor & corner */}
+            <mesh position={[-0.92, 0.008, wallBackZ + 0.56]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[0.88, 0.68]} />
+              <meshBasicMaterial color="#ffd08f" transparent opacity={0.1} depthWrite={false} />
             </mesh>
-            {/* Bedside table + lamp */}
+            {/* Bedside table + lamp in low-left corner */}
             <mesh position={[wallLeftX + 0.24, 0.22, wallBackZ + 0.44]} castShadow receiveShadow>
               <boxGeometry args={[0.4, 0.44, 0.34]} />
               <meshStandardMaterial color="#4a3428" roughness={0.72} metalness={0.08} />
@@ -1084,23 +1090,23 @@ function RoomArchitecture({
               <cylinderGeometry args={[0.035, 0.045, 0.08, 14]} />
               <meshStandardMaterial color="#d8c7ad" roughness={0.6} />
             </mesh>
-            <pointLight position={[wallLeftX + 0.24, 0.62, wallBackZ + 0.44]} intensity={0.75} distance={2.6} color="#ffcb85" />
+            <pointLight position={[wallLeftX + 0.24, 0.62, wallBackZ + 0.44]} intensity={0.85} distance={2.8} color="#ffcb85" />
           </group>
         )}
 
-        {/* Right Back-Wall Warm Framed Art (balances empty upper wall in Hero view) */}
-        <group position={[0.96, 1.44, wallBackZ + 0.018]}>
+        {/* Right Back-Wall Warm Framed Art (matte paper so it never blooms) */}
+        <group position={[1.04, 1.42, wallBackZ + 0.018]}>
           <mesh castShadow>
             <boxGeometry args={[0.44, 0.54, 0.022]} />
-            <meshStandardMaterial color="#181c24" roughness={0.45} />
+            <meshStandardMaterial color="#181c24" roughness={0.5} />
           </mesh>
           <mesh position={[0, 0, 0.013]}>
             <planeGeometry args={[0.37, 0.47]} />
-            <meshStandardMaterial color="#efe9df" roughness={0.85} />
+            <meshStandardMaterial color="#cfc8bc" roughness={0.9} />
           </mesh>
           <mesh position={[0, 0.05, 0.016]}>
             <circleGeometry args={[0.09, 24]} />
-            <meshStandardMaterial color="#e58f3c" roughness={0.6} />
+            <meshStandardMaterial color="#d98236" roughness={0.7} />
           </mesh>
           <mesh position={[0, -0.1, 0.016]}>
             <planeGeometry args={[0.24, 0.09]} />
@@ -1109,7 +1115,7 @@ function RoomArchitecture({
         </group>
 
         {/* Back-Wall Floating Shelf + Books + Geometric Planter */}
-        <group position={[0.14, 1.46, wallBackZ + 0.11]}>
+        <group position={[0.24, 1.46, wallBackZ + 0.11]}>
           <mesh castShadow receiveShadow>
             <boxGeometry args={[0.92, 0.028, 0.2]} />
             <meshStandardMaterial color="#3c2a1e" roughness={0.68} />
@@ -1117,21 +1123,21 @@ function RoomArchitecture({
           {/* 3 Leaning Books */}
           <mesh position={[-0.3, 0.11, 0]} castShadow>
             <boxGeometry args={[0.04, 0.19, 0.14]} />
-            <meshStandardMaterial color="#e58f3c" roughness={0.6} />
+            <meshStandardMaterial color="#d98236" roughness={0.7} />
           </mesh>
           <mesh position={[-0.25, 0.1, 0]} castShadow>
             <boxGeometry args={[0.036, 0.17, 0.14]} />
-            <meshStandardMaterial color="#38bdf8" roughness={0.6} />
+            <meshStandardMaterial color="#3f6e8c" roughness={0.7} />
           </mesh>
           <mesh position={[-0.19, 0.095, 0]} rotation={[0, 0, -0.18]} castShadow>
             <boxGeometry args={[0.034, 0.16, 0.13]} />
-            <meshStandardMaterial color="#5ec79a" roughness={0.6} />
+            <meshStandardMaterial color="#4e9b78" roughness={0.7} />
           </mesh>
           {/* Geometric Planter */}
           <group position={[0.28, 0.065, 0]}>
             <mesh castShadow>
               <cylinderGeometry args={[0.055, 0.042, 0.1, 8]} />
-              <meshStandardMaterial color="#d8dee8" roughness={0.55} />
+              <meshStandardMaterial color="#c4ccd6" roughness={0.65} />
             </mesh>
             <mesh ref={leafARef} position={[0, 0.085, 0]} rotation={[0.2, 0.4, 0.25]} castShadow>
               <coneGeometry args={[0.045, 0.11, 5]} />
@@ -1144,39 +1150,41 @@ function RoomArchitecture({
           </group>
         </group>
 
-        {/* Back-Wall Modular Pegboard */}
-        <group position={[-0.72, 1.24, wallBackZ + 0.02]}>
-          <mesh castShadow receiveShadow>
-            <boxGeometry args={[0.52, 0.4, 0.018]} />
-            <meshStandardMaterial color="#1d222c" roughness={0.55} />
-          </mesh>
-          <mesh position={[-0.1, 0.07, 0.04]} castShadow>
-            <boxGeometry args={[0.18, 0.02, 0.07]} />
-            <meshStandardMaterial color="#2c3442" roughness={0.45} />
-          </mesh>
-          <mesh position={[0.12, -0.06, 0.04]} castShadow>
-            <boxGeometry args={[0.14, 0.02, 0.07]} />
-            <meshStandardMaterial color="#38bdf8" roughness={0.45} />
-          </mesh>
-        </group>
+        {/* Back-Wall Modular Pegboard (hidden in golden_hour where cozy window sits) */}
+        {roomTheme.mood !== "golden_hour" && (
+          <group position={[-0.78, 1.24, wallBackZ + 0.02]}>
+            <mesh castShadow receiveShadow>
+              <boxGeometry args={[0.52, 0.4, 0.018]} />
+              <meshStandardMaterial color="#1d222c" roughness={0.55} />
+            </mesh>
+            <mesh position={[-0.1, 0.07, 0.04]} castShadow>
+              <boxGeometry args={[0.18, 0.02, 0.07]} />
+              <meshStandardMaterial color="#2c3442" roughness={0.45} />
+            </mesh>
+            <mesh position={[0.12, -0.06, 0.04]} castShadow>
+              <boxGeometry args={[0.14, 0.02, 0.07]} />
+              <meshStandardMaterial color="#475569" roughness={0.45} />
+            </mesh>
+          </group>
+        )}
 
-        {/* Left-Wall Framed Minimal Geometric Prints */}
+        {/* Left-Wall Framed Minimal Geometric Prints (matte soft stone so they don't bloom) */}
         {[
-          { z: -0.32, accent: "#e58f3c" },
-          { z: 0.24, accent: "#38bdf8" },
+          { z: -0.32, accent: "#d98236" },
+          { z: 0.24, accent: "#475569" },
         ].map((frame, i) => (
           <group key={i} position={[wallLeftX + 0.016, 1.4, frame.z]} rotation={[0, Math.PI / 2, 0]}>
             <mesh castShadow>
               <boxGeometry args={[0.38, 0.48, 0.02]} />
-              <meshStandardMaterial color="#12161e" roughness={0.45} />
+              <meshStandardMaterial color="#12161e" roughness={0.5} />
             </mesh>
             <mesh position={[0, 0, 0.012]}>
               <planeGeometry args={[0.32, 0.42]} />
-              <meshStandardMaterial color="#e6e9ef" roughness={0.85} />
+              <meshStandardMaterial color="#cfc8bc" roughness={0.9} />
             </mesh>
             <mesh position={[0, 0.04, 0.015]}>
               <circleGeometry args={[0.075, 24]} />
-              <meshStandardMaterial color={frame.accent} roughness={0.6} />
+              <meshStandardMaterial color={frame.accent} roughness={0.65} />
             </mesh>
             <mesh position={[0, -0.1, 0.015]}>
               <planeGeometry args={[0.18, 0.022]} />
@@ -1720,16 +1728,9 @@ function DeskMesh({
   );
 }
 
-function PostEffects({
-  isToon,
-  targetPos,
-}: {
-  isToon: boolean;
-  targetPos: readonly [number, number, number];
-}) {
+function PostEffects({ isToon }: { isToon: boolean }) {
   const { gl, scene, camera, size } = useThree();
   const composerRef = useRef<EffectComposer | null>(null);
-  const dofRef = useRef<DepthOfFieldEffect | null>(null);
 
   useEffect(() => {
     if (!gl || !scene || !camera || typeof gl.getContextAttributes !== "function") {
@@ -1737,54 +1738,42 @@ function PostEffects({
     }
     const composer = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType });
     const renderPass = new RenderPass(scene, camera);
-    const dof = new DepthOfFieldEffect(camera, {
-      focusDistance: 0,
-      focusRange: 1.35,
-      bokehScale: isToon ? 1.0 : 2.45,
-      resolutionScale: 0.5,
-    });
-    dof.target = new THREE.Vector3(targetPos[0], targetPos[1], targetPos[2]);
-    dofRef.current = dof;
 
     const bloom = new BloomEffect({
       mipmapBlur: true,
-      luminanceThreshold: 0.86,
+      luminanceThreshold: 1.08,
       luminanceSmoothing: 0.12,
-      intensity: isToon ? 0.44 : 0.72,
-      radius: 0.58,
+      intensity: isToon ? 0.3 : 0.56,
+      radius: 0.52,
+    });
+    const toneMapping = new ToneMappingEffect({
+      mode: isToon ? ToneMappingMode.LINEAR : ToneMappingMode.ACES_FILMIC,
     });
     const vignette = new VignetteEffect({
-      offset: 0.34,
-      darkness: isToon ? 0.2 : 0.44,
+      offset: 0.36,
+      darkness: isToon ? 0.18 : 0.42,
     });
     const noise = new NoiseEffect({
       blendFunction: BlendFunction.SOFT_LIGHT,
     });
-    noise.blendMode.opacity.value = isToon ? 0 : 0.03;
+    noise.blendMode.opacity.value = isToon ? 0 : 0.025;
 
-    const effectPass = new EffectPass(camera, dof, bloom, vignette, noise);
+    const effectPass = new EffectPass(camera, bloom, toneMapping, vignette, noise);
     composer.addPass(renderPass);
     composer.addPass(effectPass);
     composerRef.current = composer;
 
     return () => {
       composerRef.current = null;
-      dofRef.current = null;
       effectPass.dispose();
       renderPass.dispose();
-      dof.dispose();
       bloom.dispose();
+      toneMapping.dispose();
       vignette.dispose();
       noise.dispose();
       composer.dispose();
     };
-    // targetPos is synced in the lightweight effect below to avoid rebuilding composer on desk drags
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, scene, camera, isToon]);
-
-  useEffect(() => {
-    dofRef.current?.target?.set(targetPos[0], targetPos[1], targetPos[2]);
-  }, [targetPos[0], targetPos[1], targetPos[2]]);
 
   useEffect(() => {
     composerRef.current?.setSize(size.width, size.height);
@@ -1826,7 +1815,7 @@ function DustMotes({ desk }: { desk: DeskSpec }) {
 
   return (
     <points ref={pointsRef} geometry={geometry}>
-      <pointsMaterial color="#ffe4bd" size={0.014} transparent opacity={0.32} depthWrite={false} />
+      <pointsMaterial color="#9e8f7a" size={0.011} transparent opacity={0.16} depthWrite={false} />
     </points>
   );
 }
@@ -1848,7 +1837,7 @@ function CameraRig({
   reducedMotion: boolean;
   hasSelection: boolean;
 }) {
-  const { camera, gl } = useThree();
+  const { camera, gl, size } = useThree();
   const controlsRef = useRef<OrbitControls | null>(null);
   const presetTransitionRef = useRef(true);
   const sweepPhaseRef = useRef(0);
@@ -1935,8 +1924,8 @@ function CameraRig({
           _targetLook.set(cx, deskTopY + 0.06, cz);
         }
       } else {
-        _targetPos.set(cx + deskSpan * 1.08, deskTopY + 0.64, cz + deskSpan * 1.34);
-        _targetLook.set(cx - 0.04, deskTopY + 0.14, cz + 0.08);
+        _targetPos.set(cx + deskSpan * 1.18, deskTopY + 0.92, cz + deskSpan * 1.48);
+        _targetLook.set(cx + 0.04, deskTopY + 0.16, cz + 0.06);
       }
 
       const dampSpeed = cameraMode === "sweep" && !reducedMotion ? 3.2 : 7;
@@ -1953,7 +1942,8 @@ function CameraRig({
     }
 
     if (camera instanceof THREE.PerspectiveCamera) {
-      const targetFov = hasSelection ? 33.2 : 35;
+      const baseFov = size.width < 640 ? 44 : 36;
+      const targetFov = hasSelection ? baseFov - 1.5 : baseFov;
       const nextFov = reducedMotion ? targetFov : THREE.MathUtils.damp(camera.fov, targetFov, 6, delta);
       if (Math.abs(camera.fov - nextFov) > 0.01) {
         camera.fov = nextFov;

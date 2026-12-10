@@ -131,14 +131,38 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
               zCm: parsed.desk.zCm ?? 0,
               rotationDeg: parsed.desk.rotationDeg ?? 0,
             },
-            items: parsed.items.map((it) =>
-              it.id === "item-drawer-1" &&
-              it.kind === "drawer_unit" &&
-              it.drawerStyle !== "under_tray" &&
-              it.heightCm <= 15
-                ? { ...it, heightCm: 60 }
-                : it,
-            ),
+            items: parsed.items.map((it) => {
+              let updated = it;
+              if (
+                it.id === "item-drawer-1" &&
+                it.kind === "drawer_unit" &&
+                it.drawerStyle !== "under_tray" &&
+                it.heightCm <= 15
+              ) {
+                updated = { ...updated, heightCm: 60 };
+              }
+              if (
+                (it.id === "item-shelf-1" || it.id === "item-wing-1" || it.id === "item-chair-1") &&
+                it.accentColor === "#38bdf8"
+              ) {
+                updated = {
+                  ...updated,
+                  accentColor:
+                    it.id === "item-chair-1"
+                      ? "#333b48"
+                      : it.id === "item-wing-1"
+                        ? "#1d222b"
+                        : "#1b1f26",
+                };
+              }
+              if (it.id === "item-wing-1" && it.xCm === 150 && it.zCm === 10) {
+                updated = { ...updated, xCm: 147.5, zCm: -10 };
+              }
+              if (it.id === "item-chair-1" && it.xCm === -14 && it.zCm === 118) {
+                updated = { ...updated, xCm: -8, zCm: 106 };
+              }
+              return updated;
+            }),
           };
         }
       }
@@ -153,14 +177,38 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
               zCm: parsed.desk.zCm ?? 0,
               rotationDeg: parsed.desk.rotationDeg ?? 0,
             },
-            items: parsed.items.map((it) =>
-              it.id === "item-drawer-1" &&
-              it.kind === "drawer_unit" &&
-              it.drawerStyle !== "under_tray" &&
-              it.heightCm <= 15
-                ? { ...it, heightCm: 60 }
-                : it,
-            ),
+            items: parsed.items.map((it) => {
+              let updated = it;
+              if (
+                it.id === "item-drawer-1" &&
+                it.kind === "drawer_unit" &&
+                it.drawerStyle !== "under_tray" &&
+                it.heightCm <= 15
+              ) {
+                updated = { ...updated, heightCm: 60 };
+              }
+              if (
+                (it.id === "item-shelf-1" || it.id === "item-wing-1" || it.id === "item-chair-1") &&
+                it.accentColor === "#38bdf8"
+              ) {
+                updated = {
+                  ...updated,
+                  accentColor:
+                    it.id === "item-chair-1"
+                      ? "#333b48"
+                      : it.id === "item-wing-1"
+                        ? "#1d222b"
+                        : "#1b1f26",
+                };
+              }
+              if (it.id === "item-wing-1" && it.xCm === 150 && it.zCm === 10) {
+                updated = { ...updated, xCm: 147.5, zCm: -10 };
+              }
+              if (it.id === "item-chair-1" && it.xCm === -14 && it.zCm === 118) {
+                updated = { ...updated, xCm: -8, zCm: 106 };
+              }
+              return updated;
+            }),
           };
         }
       }
@@ -788,6 +836,7 @@ export function DeskSpaceApp() {
               <button
                 type="button"
                 aria-expanded={adjustmentsOpen}
+                aria-label={fitReport.summary}
                 onClick={() => {
                   setAdjustmentsOpen((o) => !o);
                   setSceneMenuOpen(false);
@@ -803,7 +852,12 @@ export function DeskSpaceApp() {
                 ) : (
                   <AlertTriangle className="size-3 shrink-0 sm:size-3.5" aria-hidden="true" />
                 )}
-                <span className="max-w-[105px] truncate sm:max-w-none">{fitReport.summary}</span>
+                <span className="sm:hidden">
+                  {fitReport.allFit
+                    ? `${items.length} · ${fitReport.freeAreaPct}%`
+                    : `${adjustments.length} fix · ${fitReport.freeAreaPct}%`}
+                </span>
+                <span className="hidden sm:inline">{fitReport.summary}</span>
                 <ChevronDown
                   className={cx(
                     "size-3 shrink-0 opacity-75 transition-transform duration-200 sm:size-3.5",
@@ -895,7 +949,7 @@ export function DeskSpaceApp() {
                 key={actionPopup.seq}
                 className={cx(
                   panelSurface,
-                  "pointer-events-none animate-bounce rounded-full px-3 py-1 font-mono text-[10px] font-semibold tracking-[0.14em]",
+                  "pointer-events-none hidden animate-bounce rounded-full px-3 py-1 font-mono text-[10px] font-semibold tracking-[0.14em] min-[380px]:block",
                 )}
                 style={{ color: actionPopup.color }}
               >

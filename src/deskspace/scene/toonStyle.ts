@@ -34,7 +34,8 @@ function getHullScale(geometry: THREE.BufferGeometry): [number, number, number] 
     hullScaleCache.set(geometry, null);
     return null;
   }
-  const pad = 0.008;
+  const maxDim = Math.max(dx, dy, dz);
+  const pad = Math.min(0.036, Math.max(0.012, maxDim * 0.022));
   const scale: [number, number, number] = [
     1 + pad / Math.max(0.02, dx),
     1 + pad / Math.max(0.02, dy),
@@ -42,6 +43,35 @@ function getHullScale(geometry: THREE.BufferGeometry): [number, number, number] 
   ];
   hullScaleCache.set(geometry, scale);
   return scale;
+}
+
+function syncMaterialToonSurface(mat: THREE.Material, style: RenderStyle): void {
+  if (
+    !(mat instanceof THREE.MeshStandardMaterial) &&
+    !(mat instanceof THREE.MeshPhysicalMaterial)
+  ) {
+    return;
+  }
+  if (style === "toon") {
+    if (mat.userData._studioRoughness === undefined) {
+      mat.userData._studioRoughness = mat.roughness;
+      mat.userData._studioMetalness = mat.metalness;
+      if (mat instanceof THREE.MeshPhysicalMaterial) {
+        mat.userData._studioClearcoat = mat.clearcoat;
+      }
+    }
+    mat.roughness = 0.96;
+    mat.metalness = 0.02;
+    if (mat instanceof THREE.MeshPhysicalMaterial) {
+      mat.clearcoat = 0;
+    }
+  } else if (mat.userData._studioRoughness !== undefined) {
+    mat.roughness = mat.userData._studioRoughness as number;
+    mat.metalness = mat.userData._studioMetalness as number;
+    if (mat instanceof THREE.MeshPhysicalMaterial && mat.userData._studioClearcoat !== undefined) {
+      mat.clearcoat = mat.userData._studioClearcoat as number;
+    }
+  }
 }
 
 /**
@@ -64,6 +94,8 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
     ) {
       return;
     }
+
+    syncMaterialToonSurface(currentMat, style);
 
     let outline: THREE.LineSegments | null = null;
     let hull: THREE.Mesh | null = null;

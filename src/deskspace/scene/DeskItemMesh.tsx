@@ -1074,7 +1074,7 @@ function PcCaseModel({
       {/* Thicker, tasteful chassis glow accent */}
       <mesh position={[0, h * 0.5, d / 2 + 0.001]}>
         <boxGeometry args={[w * 0.76, 0.01, 0.005]} />
-        <meshStandardMaterial color={ledColor} emissive={ledColor} emissiveIntensity={ledIntensity * 1.45} />
+        <meshStandardMaterial color={ledColor} emissive={ledColor} emissiveIntensity={ledIntensity * 1.7} />
       </mesh>
       <MarkPlane
         item={item}
@@ -1272,7 +1272,7 @@ function DrawerUnitModel({ item, w, d, h }: { item: DeskItem; w: number; d: numb
 
 function SideExtensionModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
   const topColor = item.finishColor ?? "#2f231b";
-  const frameColor = item.accentColor ?? "#15181e";
+  const frameColor = item.accentColor ?? "#1d222b";
   const style = item.extensionStyle ?? "l_wing";
   const topT = 0.028;
 
@@ -1324,7 +1324,7 @@ function ChairModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h
   const style = item.chairStyle ?? "ergo";
   const bodyColor =
     item.finishColor ?? (style === "wooden" ? "#6e4e35" : style === "accent" ? "#3b4754" : "#1d222b");
-  const accentColor = item.accentColor ?? (style === "gaming" ? "#e58f3c" : "#8b95a5");
+  const accentColor = item.accentColor ?? (style === "gaming" ? "#333b48" : "#64748b");
   const hasArms = item.chairArmrests ?? style !== "stool";
   const hasHeadrest = item.chairHeadrest ?? (style === "gaming" || style === "ergo");
   const baseType = item.chairBase ?? (style === "wooden" ? "wooden_legs" : "casters");

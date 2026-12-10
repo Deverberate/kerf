@@ -120,7 +120,7 @@ export function ScreenSurface({
   const reducedMotion = useReducedMotion();
   const effectiveMode: ScreenModeKind = isOff ? "off" : screenMode;
   const glow =
-    lightingMood === "late_night" ? 1.38 : lightingMood === "golden_hour" ? 1.06 : 1.12;
+    lightingMood === "late_night" ? 1.85 : lightingMood === "golden_hour" ? 1.45 : 1.55;
 
   if (effectiveMode === "off") {
     return (
@@ -138,7 +138,7 @@ export function ScreenSurface({
         <meshPhysicalMaterial
           color={screenColor}
           emissive={screenColor}
-          emissiveIntensity={glow * 0.94}
+          emissiveIntensity={glow * 1.15}
           roughness={0.08}
           clearcoat={1}
         />
@@ -208,7 +208,7 @@ function StaticPatternScreen({
         map={tex}
         emissiveMap={tex}
         emissive="#ffffff"
-        emissiveIntensity={glow * 1.05}
+        emissiveIntensity={glow * 1.2}
         roughness={0.06}
         clearcoat={1}
       />
@@ -238,7 +238,7 @@ function AnimatedShaderScreen({
     () => ({
       uTime: { value: 2.4 },
       uColor: { value: new THREE.Color(colorHex) },
-      uBrightness: { value: brightness },
+      uBrightness: { value: brightness * 1.35 },
       uStyle: { value: STYLE_INDEX[style] },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -248,7 +248,7 @@ function AnimatedShaderScreen({
   useEffect(() => {
     if (!matRef.current) return;
     matRef.current.uniforms.uColor!.value.set(colorHex);
-    matRef.current.uniforms.uBrightness!.value = brightness;
+    matRef.current.uniforms.uBrightness!.value = brightness * 1.35;
     matRef.current.uniforms.uStyle!.value = STYLE_INDEX[style];
   }, [colorHex, brightness, style]);
 
@@ -329,7 +329,7 @@ function LocalMediaScreen({
         map={texture}
         emissiveMap={texture}
         emissive={texture ? "#ffffff" : "#0b111a"}
-        emissiveIntensity={texture ? glow * 0.72 : 0.2}
+        emissiveIntensity={texture ? glow * 1.15 : 0.2}
         roughness={0.08}
         clearcoat={1}
       />
