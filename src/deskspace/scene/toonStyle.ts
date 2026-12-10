@@ -3,23 +3,57 @@ import * as THREE from "three";
 import type { RenderStyle } from "../core/types";
 
 const edgeGeoCache = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
+const hullScaleCache = new WeakMap<THREE.BufferGeometry, [number, number, number] | null>();
+
 const outlineMaterial = new THREE.LineBasicMaterial({
-  color: "#090b10",
+  color: "#05070c",
   transparent: true,
-  opacity: 0.88,
+  opacity: 0.96,
 });
 
+const hullMaterial = new THREE.MeshBasicMaterial({
+  color: "#06080d",
+  side: THREE.BackSide,
+});
+
+function getHullScale(geometry: THREE.BufferGeometry): [number, number, number] | null {
+  if (hullScaleCache.has(geometry)) {
+    return hullScaleCache.get(geometry) ?? null;
+  }
+  geometry.computeBoundingBox();
+  const bb = geometry.boundingBox;
+  if (!bb) {
+    hullScaleCache.set(geometry, null);
+    return null;
+  }
+  const dx = bb.max.x - bb.min.x;
+  const dy = bb.max.y - bb.min.y;
+  const dz = bb.max.z - bb.min.z;
+  // Skip flat/paper-thin planes or tiny micro details
+  if (Math.min(dx, dy, dz) < 0.014 || Math.max(dx, dy, dz) > 4.5) {
+    hullScaleCache.set(geometry, null);
+    return null;
+  }
+  const pad = 0.008;
+  const scale: [number, number, number] = [
+    1 + pad / Math.max(0.02, dx),
+    1 + pad / Math.max(0.02, dy),
+    1 + pad / Math.max(0.02, dz),
+  ];
+  hullScaleCache.set(geometry, scale);
+  return scale;
+}
+
 /**
- * Adds/removes lightweight ink outlines for toon mode.
- * Intentionally does NOT swap materials because DeskSpace meshes are R3F-owned
- * declarative materials; swapping them at runtime can crash reconciliation.
+ * Adds/removes crisp ink edges + inverted-hull comic contours for toon mode.
+ * Intentionally does NOT swap R3F-owned declarative materials.
  */
 export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: RenderStyle): void {
   if (!root) return;
 
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
-    if (obj.userData.skipToon || obj.userData.isToonOutline) return;
+    if (obj.userData.skipToon || obj.userData.isToonOutline || obj.userData.isToonHull) return;
 
     const currentMat = obj.material;
     if (Array.isArray(currentMat)) return;
@@ -31,17 +65,19 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
       return;
     }
 
-    // Find existing outline child
     let outline: THREE.LineSegments | null = null;
+    let hull: THREE.Mesh | null = null;
     for (const child of obj.children) {
       if (child instanceof THREE.LineSegments && child.userData.isToonOutline) {
         outline = child;
-        break;
+      } else if (child instanceof THREE.Mesh && child.userData.isToonHull) {
+        hull = child;
       }
     }
 
     if (style !== "toon") {
       if (outline) outline.visible = false;
+      if (hull) hull.visible = false;
       return;
     }
 
@@ -53,10 +89,10 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
         const sharpSize = obj.geometry.userData?.sharpSize as [number, number, number] | undefined;
         if (sharpSize) {
           const boxGeo = new THREE.BoxGeometry(sharpSize[0], sharpSize[1], sharpSize[2]);
-          edgeGeo = new THREE.EdgesGeometry(boxGeo, 26);
+          edgeGeo = new THREE.EdgesGeometry(boxGeo, 20);
           boxGeo.dispose();
         } else {
-          edgeGeo = new THREE.EdgesGeometry(obj.geometry, 26);
+          edgeGeo = new THREE.EdgesGeometry(obj.geometry, 20);
         }
         edgeGeoCache.set(obj.geometry, edgeGeo);
       }
@@ -67,5 +103,19 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
       obj.add(outline);
     }
     outline.visible = true;
+
+    const hullScale = getHullScale(obj.geometry);
+    if (hullScale) {
+      if (!hull) {
+        hull = new THREE.Mesh(obj.geometry, hullMaterial);
+        hull.userData.isToonHull = true;
+        hull.scale.set(hullScale[0], hullScale[1], hullScale[2]);
+        hull.raycast = () => {};
+        hull.castShadow = false;
+        hull.receiveShadow = false;
+        obj.add(hull);
+      }
+      hull.visible = true;
+    }
   });
 }

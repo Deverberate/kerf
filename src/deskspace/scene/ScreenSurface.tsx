@@ -120,7 +120,7 @@ export function ScreenSurface({
   const reducedMotion = useReducedMotion();
   const effectiveMode: ScreenModeKind = isOff ? "off" : screenMode;
   const glow =
-    lightingMood === "late_night" ? 1.08 : lightingMood === "golden_hour" ? 0.76 : 0.88;
+    lightingMood === "late_night" ? 1.38 : lightingMood === "golden_hour" ? 1.06 : 1.12;
 
   if (effectiveMode === "off") {
     return (
@@ -138,7 +138,7 @@ export function ScreenSurface({
         <meshPhysicalMaterial
           color={screenColor}
           emissive={screenColor}
-          emissiveIntensity={glow * 0.65}
+          emissiveIntensity={glow * 0.94}
           roughness={0.08}
           clearcoat={1}
         />
@@ -208,7 +208,7 @@ function StaticPatternScreen({
         map={tex}
         emissiveMap={tex}
         emissive="#ffffff"
-        emissiveIntensity={glow * 0.75}
+        emissiveIntensity={glow * 1.05}
         roughness={0.06}
         clearcoat={1}
       />

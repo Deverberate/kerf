@@ -630,12 +630,12 @@ function MousepadModel({ item, w, d, h }: { item: DeskItem; w: number; d: number
   );
 }
 
-function ContactShadowPlane({ w, d }: { w: number; d: number }) {
+function ContactShadowPlane({ w, d, opacity = 0.78 }: { w: number; d: number; opacity?: number }) {
   const shadowTex = useMemo(() => getContactShadowTexture(), []);
   return (
-    <mesh position={[0, 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+    <mesh position={[0, 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]} userData={{ skipToon: true }}>
       <planeGeometry args={[w * 1.18, d * 1.18]} />
-      <meshBasicMaterial map={shadowTex} transparent opacity={0.72} depthWrite={false} />
+      <meshBasicMaterial map={shadowTex} transparent opacity={opacity} depthWrite={false} />
     </mesh>
   );
 }
@@ -730,22 +730,22 @@ function LampModel({
     if (!isOn || reducedMotion || !bulbMatRef.current) return;
     const t = clock.elapsedTime;
     const flicker = 1 + Math.sin(t * 17.3) * 0.002 + Math.sin(t * 29.7) * 0.0015;
-    bulbMatRef.current.emissiveIntensity = 2.0 * flicker;
+    bulbMatRef.current.emissiveIntensity = 2.35 * flicker;
   });
 
   return (
     <group>
       <mesh position={[0, 0.009, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[baseR, baseR * 1.04, 0.018, 28]} />
-        <meshPhysicalMaterial color={finish} metalness={0.78} roughness={0.3} clearcoat={0.2} />
+        <meshPhysicalMaterial color={finish} metalness={0.92} roughness={0.2} clearcoat={0.35} />
       </mesh>
       <mesh position={[0, h * 0.45, -baseR * 0.35]} rotation={[0.14, 0, 0]} castShadow>
         <cylinderGeometry args={[0.007, 0.009, h * 0.86, 12]} />
-        <meshPhysicalMaterial color="#2c333f" metalness={0.86} roughness={0.24} />
+        <meshPhysicalMaterial color="#3c4556" metalness={0.95} roughness={0.18} clearcoat={0.25} />
       </mesh>
       <mesh position={[0, h * 0.86, baseR * 0.12]} rotation={[0.3, 0, 0]} castShadow>
         <cylinderGeometry args={[0.032, 0.068, 0.075, 24]} />
-        <meshPhysicalMaterial color={finish} metalness={0.7} roughness={0.32} clearcoat={0.2} />
+        <meshPhysicalMaterial color={finish} metalness={0.88} roughness={0.22} clearcoat={0.35} />
       </mesh>
       {/* Warm Diffuser Bulb */}
       <mesh position={[0, h * 0.82, baseR * 0.14]}>
@@ -754,7 +754,7 @@ function LampModel({
           ref={bulbMatRef}
           color={isOn ? "#ffcf8c" : "#3a3d45"}
           emissive={isOn ? "#ffaa55" : "#000000"}
-          emissiveIntensity={isOn ? 2.0 : 0}
+          emissiveIntensity={isOn ? 2.35 : 0}
         />
       </mesh>
       {isOn && (
@@ -870,48 +870,48 @@ function ConsoleModel({ item, w, d, h }: { item: DeskItem; w: number; d: number;
 
 function MicrophoneModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
   const baseR = Math.min(w, d) * 0.46;
-  const color = item.finishColor ?? "#1e232b";
+  const color = item.finishColor ?? "#262c36";
   return (
     <group>
       <mesh position={[0, 0.01, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[baseR, baseR * 1.04, 0.02, 24]} />
-        <meshPhysicalMaterial color={color} metalness={0.82} roughness={0.28} />
+        <meshPhysicalMaterial color={color} metalness={0.9} roughness={0.2} clearcoat={0.28} />
       </mesh>
       <mesh position={[0, h * 0.32, 0]} castShadow>
         <cylinderGeometry args={[0.008, 0.01, h * 0.55, 14]} />
-        <meshPhysicalMaterial color="#2a313c" metalness={0.86} roughness={0.22} />
+        <meshPhysicalMaterial color="#3c4556" metalness={0.94} roughness={0.18} />
       </mesh>
       <mesh position={[0, h * 0.68, 0]} rotation={[0.15, 0, 0]} castShadow>
         <cylinderGeometry args={[0.024, 0.022, h * 0.36, 20]} />
-        <meshPhysicalMaterial color={color} metalness={0.75} roughness={0.32} />
+        <meshPhysicalMaterial color={color} metalness={0.88} roughness={0.22} clearcoat={0.25} />
       </mesh>
       <mesh position={[0, h * 0.86, 0.01]} rotation={[0.15, 0, 0]} castShadow>
         <cylinderGeometry args={[0.024, 0.024, h * 0.18, 20]} />
-        <meshPhysicalMaterial color="#3a4250" metalness={0.9} roughness={0.35} />
+        <meshPhysicalMaterial color="#586375" metalness={0.95} roughness={0.26} />
       </mesh>
     </group>
   );
 }
 
 function MicArmModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
-  const color = item.finishColor ?? "#222730";
+  const color = item.finishColor ?? "#2a313d";
   return (
     <group>
       <mesh position={[0, 0.018, -d * 0.4]} castShadow receiveShadow>
         <boxGeometry args={[Math.min(w, 0.07), 0.036, 0.07]} />
-        <meshPhysicalMaterial color={color} metalness={0.82} roughness={0.28} />
+        <meshPhysicalMaterial color={color} metalness={0.9} roughness={0.2} clearcoat={0.25} />
       </mesh>
       <mesh position={[0, h * 0.42, -d * 0.25]} rotation={[-0.48, 0, 0]} castShadow>
         <boxGeometry args={[0.022, h * 0.72, 0.022]} />
-        <meshPhysicalMaterial color={color} metalness={0.8} roughness={0.28} />
+        <meshPhysicalMaterial color={color} metalness={0.9} roughness={0.2} clearcoat={0.25} />
       </mesh>
       <mesh position={[0, h * 0.8, 0.02]} rotation={[1.18, 0, 0]} castShadow>
         <boxGeometry args={[0.018, d * 0.68, 0.018]} />
-        <meshPhysicalMaterial color={color} metalness={0.82} roughness={0.26} />
+        <meshPhysicalMaterial color={color} metalness={0.92} roughness={0.18} clearcoat={0.25} />
       </mesh>
       <mesh position={[0, h * 0.66, d * 0.32]} rotation={[0.4, 0, 0]} castShadow>
         <cylinderGeometry args={[0.025, 0.025, 0.13, 18]} />
-        <meshPhysicalMaterial color="#14181f" metalness={0.65} roughness={0.36} />
+        <meshPhysicalMaterial color="#181e27" metalness={0.78} roughness={0.28} />
       </mesh>
     </group>
   );
@@ -1321,10 +1321,15 @@ function ChairModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h
             [seatW * 0.4, seatD * 0.4],
           ] as const
         ).map(([lx, lz], i) => (
-          <mesh key={i} position={[lx, seatY / 2, lz]} castShadow receiveShadow>
-            <cylinderGeometry args={[0.018, 0.014, seatY, 10]} />
-            <meshPhysicalMaterial color={style === "wooden" ? bodyColor : "#20252e"} roughness={0.62} />
-          </mesh>
+          <group key={i} position={[lx, 0, lz]}>
+            <mesh position={[0, seatY / 2, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.018, 0.014, seatY, 10]} />
+              <meshPhysicalMaterial color={style === "wooden" ? bodyColor : "#20252e"} roughness={0.62} />
+            </mesh>
+            <group position={[0, 0.001, 0]}>
+              <ContactShadowPlane w={0.09} d={0.09} opacity={0.9} />
+            </group>
+          </group>
         ))
       ) : baseType === "sled" ? (
         <group>
@@ -1332,12 +1337,15 @@ function ChairModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h
             <group key={i}>
               <mesh position={[lx, 0.012, 0]} castShadow>
                 <boxGeometry args={[0.022, 0.02, seatD * 0.96]} />
-                <meshStandardMaterial color="#181c24" metalness={0.85} roughness={0.26} />
+                <meshStandardMaterial color="#181c24" metalness={0.88} roughness={0.22} />
               </mesh>
               <mesh position={[lx, seatY / 2, seatD * 0.36]} castShadow>
                 <boxGeometry args={[0.022, seatY, 0.022]} />
-                <meshStandardMaterial color="#181c24" metalness={0.85} roughness={0.26} />
+                <meshStandardMaterial color="#181c24" metalness={0.88} roughness={0.22} />
               </mesh>
+              <group position={[lx, 0.001, 0]}>
+                <ContactShadowPlane w={0.1} d={seatD * 0.98} opacity={0.88} />
+              </group>
             </group>
           ))}
         </group>

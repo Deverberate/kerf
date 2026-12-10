@@ -6,6 +6,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import {
   BlendFunction,
   BloomEffect,
+  DepthOfFieldEffect,
   EffectComposer,
   EffectPass,
   NoiseEffect,
@@ -26,6 +27,7 @@ import type {
 import { DeskItemMesh } from "./DeskItemMesh";
 import {
   getContactShadowTexture,
+  getPatternedRugTexture,
   getSteamPuffTexture,
   getToonHalftoneTexture,
   getWoodGrainTexture,
@@ -77,9 +79,9 @@ interface DeskStage3DProps {
 }
 
 const DESK_SURFACE_COLORS: Record<DeskSpec["material"], { color: string; roughness: number }> = {
-  walnut: { color: "#2b1b12", roughness: 0.76 },
-  matte_black: { color: "#14171c", roughness: 0.72 },
-  birch: { color: "#8f7456", roughness: 0.70 },
+  walnut: { color: "#2b1b12", roughness: 0.64 },
+  matte_black: { color: "#14171c", roughness: 0.58 },
+  birch: { color: "#8f7456", roughness: 0.62 },
 };
 
 const MOOD_BG: Record<LightingMood, string> = {
@@ -346,7 +348,7 @@ export function DeskStage3D({
       <Canvas
         shadows
         dpr={isLowEnd ? [1, 1.25] : [1, 1.75]}
-        camera={{ fov: 35, near: 0.05, far: 30, position: [1.05, 0.92, 1.32] }}
+        camera={{ fov: 36, near: 0.05, far: 30, position: [1.22, 0.88, 1.48] }}
         gl={{
           antialias: !isLowEnd,
           powerPreference: "high-performance",
@@ -380,7 +382,14 @@ export function DeskStage3D({
         />
 
         {!isLowEnd && !reducedMotion && (
-          <PostEffects isToon={renderStyle === "toon"} />
+          <PostEffects
+            isToon={renderStyle === "toon"}
+            targetPos={[
+              renderDesk.xCm * CM_TO_M,
+              renderDesk.heightCm * CM_TO_M + 0.08,
+              renderDesk.zCm * CM_TO_M,
+            ]}
+          />
         )}
         {!isLowEnd && !reducedMotion && renderStyle !== "toon" && (
           <DustMotes desk={renderDesk} />
@@ -574,46 +583,46 @@ const MOOD_LIGHT_SPEC: Record<
   }
 > = {
   golden_hour: {
-    ambientIntensity: 0.78,
-    ambientColor: "#e4ebf7",
-    hemiIntensity: 0.92,
+    ambientIntensity: 0.44,
+    ambientColor: "#dce4f2",
+    hemiIntensity: 0.54,
     hemiSky: "#f4f8ff",
-    hemiGround: "#5a4638",
+    hemiGround: "#3c2b21",
     keyPos: [-2.4, 1.85, 1.75],
-    keyIntensity: 2.95,
-    keyColor: "#ffc78f",
+    keyIntensity: 3.35,
+    keyColor: "#ffc587",
     fillPos: [2.15, 1.75, -1.85],
-    fillIntensity: 1.55,
+    fillIntensity: 1.85,
     rimColor: "#7dd3fc",
     spotIntensity: 0,
   },
   studio_overcast: {
-    ambientIntensity: 0.92,
+    ambientIntensity: 0.72,
     ambientColor: "#f7f9fd",
-    hemiIntensity: 1.1,
+    hemiIntensity: 0.88,
     hemiSky: "#ffffff",
-    hemiGround: "#4a5568",
+    hemiGround: "#3c4556",
     keyPos: [-1.8, 2.7, 1.85],
-    keyIntensity: 2.2,
+    keyIntensity: 2.55,
     keyColor: "#fff4e6",
     fillPos: [2.0, 1.9, -1.6],
-    fillIntensity: 1.45,
+    fillIntensity: 1.75,
     rimColor: "#bae6fd",
     spotIntensity: 0,
   },
   late_night: {
-    ambientIntensity: 0.68,
-    ambientColor: "#b4c8e6",
-    hemiIntensity: 0.85,
-    hemiSky: "#edf3ff",
-    hemiGround: "#2a3446",
+    ambientIntensity: 0.42,
+    ambientColor: "#a6bce0",
+    hemiIntensity: 0.52,
+    hemiSky: "#e6f0ff",
+    hemiGround: "#1e2636",
     keyPos: [-1.9, 2.1, 1.5],
-    keyIntensity: 1.85,
+    keyIntensity: 2.15,
     keyColor: "#ffd4a8",
     fillPos: [2.2, 1.85, -1.75],
-    fillIntensity: 1.65,
+    fillIntensity: 1.95,
     rimColor: "#7dd3fc",
-    spotIntensity: 2.1,
+    spotIntensity: 2.2,
   },
 };
 
@@ -796,13 +805,22 @@ function RoomArchitecture({
   const isToon = renderStyle === "toon";
 
   const toonFloorMap = useMemo(
-    () => (isToon ? getToonHalftoneTexture(roomTheme.floorColor, "rgba(8, 12, 20, 0.14)") : null),
+    () => (isToon ? getToonHalftoneTexture(roomTheme.floorColor, "rgba(8, 12, 20, 0.28)") : null),
     [isToon, roomTheme.floorColor],
   );
   const toonWallMap = useMemo(
-    () => (isToon ? getToonHalftoneTexture(roomTheme.wallColor, "rgba(8, 12, 20, 0.11)") : null),
+    () => (isToon ? getToonHalftoneTexture(roomTheme.wallColor, "rgba(8, 12, 20, 0.24)") : null),
     [isToon, roomTheme.wallColor],
   );
+  const rugMap = useMemo(() => {
+    if (roomTheme.mood === "golden_hour") {
+      return getPatternedRugTexture("#6e4333", "#9b5e47", "#efc08e");
+    }
+    if (roomTheme.mood === "studio_overcast") {
+      return getPatternedRugTexture("#3d4656", "#546075", "#bae6fd");
+    }
+    return getPatternedRugTexture("#1e2431", "#2c3648", "#38bdf8");
+  }, [roomTheme.mood]);
 
   useLayoutEffect(() => {
     applyRenderStyleToGroup(propsGroupRef.current, renderStyle);
@@ -957,58 +975,118 @@ function RoomArchitecture({
       )}
       {/* Procedural Room Props (Area Rug, Back-Wall Shelf + Planter/Books, Pegboard, Framed Prints) */}
       <group ref={propsGroupRef}>
-        {/* Under-Desk Woven Area Rug */}
-        <mesh position={[0.08, 0.0025, 0.22]} receiveShadow>
-          <boxGeometry args={[2.25, 0.005, 1.55]} />
+        {/* Under-Desk Woven Patterned Area Rug */}
+        <mesh position={[0.08, 0.0025, 0.24]} receiveShadow>
+          <boxGeometry args={[2.35, 0.005, 1.72]} />
           <meshStandardMaterial
-            color={roomTheme.mood === "studio_overcast" ? "#3b4352" : "#1c222d"}
-            roughness={0.92}
-            metalness={0.02}
-          />
-        </mesh>
-        <mesh position={[0.08, 0.0055, 0.22]} receiveShadow>
-          <boxGeometry args={[2.12, 0.002, 1.42]} />
-          <meshStandardMaterial
-            color={roomTheme.mood === "studio_overcast" ? "#475163" : "#252c3a"}
+            color={roomTheme.mood === "golden_hour" ? "#543225" : roomTheme.mood === "studio_overcast" ? "#323947" : "#151a24"}
             roughness={0.94}
             metalness={0.02}
           />
         </mesh>
+        <mesh position={[0.08, 0.0055, 0.24]} receiveShadow>
+          <boxGeometry args={[2.22, 0.002, 1.58]} />
+          <meshStandardMaterial
+            map={rugMap}
+            color="#ffffff"
+            roughness={0.95}
+            metalness={0.02}
+          />
+        </mesh>
 
-        {/* Cozy Bedroom Corner cues (warm mood only) */}
+        {/* Cozy Bedroom In-Frame Window, Linen Curtains, Bedside Table & Floor Spill (warm mood only) */}
         {roomTheme.mood === "golden_hour" && (
           <group>
-            {/* Bedside table */}
-            <mesh position={[wallLeftX + 0.22, 0.22, wallBackZ + 0.42]} castShadow receiveShadow>
+            {/* Left-wall Window with golden hour pane & linen curtains (clearly visible in Hero frame) */}
+            <group position={[wallLeftX + 0.022, 1.48, 0.14]} rotation={[0, Math.PI / 2, 0]}>
+              {/* Dark timber frame */}
+              <mesh castShadow>
+                <boxGeometry args={[0.96, 0.88, 0.036]} />
+                <meshStandardMaterial color="#3c2a1f" roughness={0.68} />
+              </mesh>
+              {/* Warm sunlit glass panes */}
+              <mesh position={[0, 0, 0.015]}>
+                <planeGeometry args={[0.84, 0.76]} />
+                <meshBasicMaterial color="#ffe1b0" />
+              </mesh>
+              {/* Window muntin mullions */}
+              <mesh position={[0, 0, 0.022]}>
+                <boxGeometry args={[0.03, 0.78, 0.02]} />
+                <meshStandardMaterial color="#3c2a1f" roughness={0.65} />
+              </mesh>
+              <mesh position={[0, 0, 0.022]}>
+                <boxGeometry args={[0.86, 0.03, 0.02]} />
+                <meshStandardMaterial color="#3c2a1f" roughness={0.65} />
+              </mesh>
+              {/* Draped linen curtains flanking the window */}
+              <mesh position={[-0.46, -0.14, 0.045]} castShadow>
+                <boxGeometry args={[0.22, 1.24, 0.045]} />
+                <meshStandardMaterial color="#b98b70" roughness={0.9} />
+              </mesh>
+              <mesh position={[0.46, -0.14, 0.045]} castShadow>
+                <boxGeometry args={[0.22, 1.24, 0.045]} />
+                <meshStandardMaterial color="#b98b70" roughness={0.9} />
+              </mesh>
+              {/* Wooden curtain rod */}
+              <mesh position={[0, 0.5, 0.045]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.014, 0.014, 1.26, 10]} />
+                <meshStandardMaterial color="#4a3325" roughness={0.55} />
+              </mesh>
+              {/* Sill & tiny potted succulent */}
+              <mesh position={[0, -0.45, 0.05]} castShadow>
+                <boxGeometry args={[0.98, 0.03, 0.11]} />
+                <meshStandardMaterial color="#4e3729" roughness={0.65} />
+              </mesh>
+              <mesh position={[0.22, -0.4, 0.06]} castShadow>
+                <cylinderGeometry args={[0.035, 0.026, 0.07, 10]} />
+                <meshStandardMaterial color="#d4845a" roughness={0.7} />
+              </mesh>
+              <mesh position={[0.22, -0.34, 0.06]}>
+                <coneGeometry args={[0.038, 0.07, 6]} />
+                <meshStandardMaterial color="#42b883" roughness={0.68} />
+              </mesh>
+            </group>
+            {/* Soft warm sunlight spill patch on the floor beside left desk leg */}
+            <mesh position={[wallLeftX + 0.52, 0.008, 0.14]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[0.72, 0.86]} />
+              <meshBasicMaterial color="#ffd79e" transparent opacity={0.12} depthWrite={false} />
+            </mesh>
+            {/* Bedside table + lamp */}
+            <mesh position={[wallLeftX + 0.24, 0.22, wallBackZ + 0.44]} castShadow receiveShadow>
               <boxGeometry args={[0.4, 0.44, 0.34]} />
               <meshStandardMaterial color="#4a3428" roughness={0.72} metalness={0.08} />
             </mesh>
-            <mesh position={[wallLeftX + 0.22, 0.445, wallBackZ + 0.42]} castShadow receiveShadow>
+            <mesh position={[wallLeftX + 0.24, 0.445, wallBackZ + 0.44]} castShadow receiveShadow>
               <boxGeometry args={[0.42, 0.03, 0.36]} />
               <meshStandardMaterial color="#5a3f31" roughness={0.65} metalness={0.08} />
             </mesh>
-            {/* Bedside lamp glow */}
-            <mesh position={[wallLeftX + 0.22, 0.5, wallBackZ + 0.42]} castShadow>
+            <mesh position={[wallLeftX + 0.24, 0.5, wallBackZ + 0.44]} castShadow>
               <cylinderGeometry args={[0.035, 0.045, 0.08, 14]} />
               <meshStandardMaterial color="#d8c7ad" roughness={0.6} />
             </mesh>
-            <pointLight position={[wallLeftX + 0.22, 0.62, wallBackZ + 0.42]} intensity={0.5} distance={2.4} color="#ffcc8a" />
-            {/* Wall frame */}
-            <mesh position={[wallLeftX + 0.02, 1.4, wallBackZ + 0.98]} rotation={[0, Math.PI / 2, 0]}>
-              <boxGeometry args={[0.62, 0.42, 0.02]} />
-              <meshStandardMaterial color="#3a2b22" roughness={0.7} />
-            </mesh>
-            <mesh position={[wallLeftX + 0.032, 1.4, wallBackZ + 0.98]} rotation={[0, Math.PI / 2, 0]}>
-              <planeGeometry args={[0.54, 0.34]} />
-              <meshStandardMaterial color="#d8b48a" roughness={0.85} />
-            </mesh>
-            {/* Area rug */}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0.08, 0.004, (desk.zCm + 72) * CM_TO_M]} receiveShadow>
-              <planeGeometry args={[Math.max(1.4, desk.widthCm * CM_TO_M * 0.95), 1.2]} />
-              <meshStandardMaterial color="#7a4f3f" roughness={0.96} metalness={0.02} />
-            </mesh>
+            <pointLight position={[wallLeftX + 0.24, 0.62, wallBackZ + 0.44]} intensity={0.75} distance={2.6} color="#ffcb85" />
           </group>
         )}
+
+        {/* Right Back-Wall Warm Framed Art (balances empty upper wall in Hero view) */}
+        <group position={[0.96, 1.44, wallBackZ + 0.018]}>
+          <mesh castShadow>
+            <boxGeometry args={[0.44, 0.54, 0.022]} />
+            <meshStandardMaterial color="#181c24" roughness={0.45} />
+          </mesh>
+          <mesh position={[0, 0, 0.013]}>
+            <planeGeometry args={[0.37, 0.47]} />
+            <meshStandardMaterial color="#efe9df" roughness={0.85} />
+          </mesh>
+          <mesh position={[0, 0.05, 0.016]}>
+            <circleGeometry args={[0.09, 24]} />
+            <meshStandardMaterial color="#e58f3c" roughness={0.6} />
+          </mesh>
+          <mesh position={[0, -0.1, 0.016]}>
+            <planeGeometry args={[0.24, 0.09]} />
+            <meshStandardMaterial color="#2a3548" roughness={0.75} />
+          </mesh>
+        </group>
 
         {/* Back-Wall Floating Shelf + Books + Geometric Planter */}
         <group position={[0.14, 1.46, wallBackZ + 0.11]}>
@@ -1099,11 +1177,11 @@ function RoomArchitecture({
       {/* Screen-to-Wall Bias Glow */}
       <pointLight
         ref={biasLightRef}
-        position={[desk.xCm * CM_TO_M, desk.heightCm * CM_TO_M + 0.34, wallBackZ + 0.28]}
+        position={[desk.xCm * CM_TO_M, desk.heightCm * CM_TO_M + 0.36, wallBackZ + 0.26]}
         color={biasGlowColor}
-        intensity={1.25}
-        distance={3.2}
-        decay={2}
+        intensity={2.15}
+        distance={3.6}
+        decay={1.8}
       />
     </group>
   );
@@ -1492,9 +1570,9 @@ function DeskMesh({
           color={woodMap ? (desk.material === "walnut" ? "#d9c9bd" : "#e8dfd2") : mat.color}
           map={woodMap}
           roughness={mat.roughness}
-          metalness={desk.material === "matte_black" ? 0.22 : 0.02}
-          clearcoat={desk.material === "matte_black" ? 0.14 : 0.06}
-          clearcoatRoughness={0.72}
+          metalness={desk.material === "matte_black" ? 0.24 : 0.03}
+          clearcoat={0.16}
+          clearcoatRoughness={0.55}
         />
       </mesh>
       {/* Chamfer / darker underside bevel lip */}
@@ -1619,9 +1697,16 @@ function DeskMesh({
   );
 }
 
-function PostEffects({ isToon }: { isToon: boolean }) {
+function PostEffects({
+  isToon,
+  targetPos,
+}: {
+  isToon: boolean;
+  targetPos: readonly [number, number, number];
+}) {
   const { gl, scene, camera, size } = useThree();
   const composerRef = useRef<EffectComposer | null>(null);
+  const dofRef = useRef<DepthOfFieldEffect | null>(null);
 
   useEffect(() => {
     if (!gl || !scene || !camera || typeof gl.getContextAttributes !== "function") {
@@ -1629,37 +1714,54 @@ function PostEffects({ isToon }: { isToon: boolean }) {
     }
     const composer = new EffectComposer(gl, { frameBufferType: THREE.HalfFloatType });
     const renderPass = new RenderPass(scene, camera);
+    const dof = new DepthOfFieldEffect(camera, {
+      focusDistance: 0,
+      focusRange: 1.35,
+      bokehScale: isToon ? 1.0 : 2.45,
+      resolutionScale: 0.5,
+    });
+    dof.target = new THREE.Vector3(targetPos[0], targetPos[1], targetPos[2]);
+    dofRef.current = dof;
+
     const bloom = new BloomEffect({
       mipmapBlur: true,
-      luminanceThreshold: 1.05,
-      luminanceSmoothing: 0.08,
-      intensity: isToon ? 0.36 : 0.54,
-      radius: 0.5,
+      luminanceThreshold: 0.86,
+      luminanceSmoothing: 0.12,
+      intensity: isToon ? 0.44 : 0.72,
+      radius: 0.58,
     });
     const vignette = new VignetteEffect({
       offset: 0.34,
-      darkness: isToon ? 0.18 : 0.42,
+      darkness: isToon ? 0.2 : 0.44,
     });
     const noise = new NoiseEffect({
       blendFunction: BlendFunction.SOFT_LIGHT,
     });
     noise.blendMode.opacity.value = isToon ? 0 : 0.03;
 
-    const effectPass = new EffectPass(camera, bloom, vignette, noise);
+    const effectPass = new EffectPass(camera, dof, bloom, vignette, noise);
     composer.addPass(renderPass);
     composer.addPass(effectPass);
     composerRef.current = composer;
 
     return () => {
       composerRef.current = null;
+      dofRef.current = null;
       effectPass.dispose();
       renderPass.dispose();
+      dof.dispose();
       bloom.dispose();
       vignette.dispose();
       noise.dispose();
       composer.dispose();
     };
+    // targetPos is synced in the lightweight effect below to avoid rebuilding composer on desk drags
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, scene, camera, isToon]);
+
+  useEffect(() => {
+    dofRef.current?.target?.set(targetPos[0], targetPos[1], targetPos[2]);
+  }, [targetPos[0], targetPos[1], targetPos[2]]);
 
   useEffect(() => {
     composerRef.current?.setSize(size.width, size.height);
@@ -1810,8 +1912,8 @@ function CameraRig({
           _targetLook.set(cx, deskTopY + 0.06, cz);
         }
       } else {
-        _targetPos.set(cx + deskSpan * 0.96, deskTopY + 0.68, cz + deskSpan * 1.18);
-        _targetLook.set(cx, deskTopY + 0.05, cz);
+        _targetPos.set(cx + deskSpan * 1.08, deskTopY + 0.64, cz + deskSpan * 1.34);
+        _targetLook.set(cx - 0.04, deskTopY + 0.14, cz + 0.08);
       }
 
       const dampSpeed = cameraMode === "sweep" && !reducedMotion ? 3.2 : 7;

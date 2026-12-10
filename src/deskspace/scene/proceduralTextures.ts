@@ -16,17 +16,23 @@ export function getWoodGrainTexture(baseHex: string, grainHex: string): THREE.Ca
     ctx.fillRect(0, 0, 512, 512);
 
     ctx.strokeStyle = grainHex;
-    ctx.globalAlpha = 0.22;
-    for (let i = 0; i < 140; i++) {
-      const y = (i / 140) * 512;
-      ctx.lineWidth = 1 + (i % 3);
+    ctx.globalAlpha = 0.4;
+    for (let i = 0; i < 160; i++) {
+      const y = (i / 160) * 512;
+      ctx.lineWidth = 1.2 + (i % 3);
       ctx.beginPath();
       ctx.moveTo(0, y);
       for (let x = 0; x <= 512; x += 32) {
-        const wave = Math.sin(x * 0.015 + i * 0.7) * 3.5;
+        const wave = Math.sin(x * 0.015 + i * 0.7) * 4.2;
         ctx.lineTo(x, y + wave);
       }
       ctx.stroke();
+    }
+    // Subtle dark wood pore striations & plank bands
+    ctx.globalAlpha = 0.16;
+    for (let b = 0; b < 6; b++) {
+      ctx.fillStyle = grainHex;
+      ctx.fillRect(0, b * 85, 512, 24);
     }
   }
 
@@ -80,9 +86,9 @@ export function getContactShadowTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
-    grad.addColorStop(0, "rgba(0, 0, 0, 0.55)");
-    grad.addColorStop(0.55, "rgba(0, 0, 0, 0.22)");
+    const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
+    grad.addColorStop(0, "rgba(0, 0, 0, 0.72)");
+    grad.addColorStop(0.55, "rgba(0, 0, 0, 0.30)");
     grad.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 128, 128);
@@ -392,9 +398,9 @@ export function getNotebookCoverTexture(
 
 export function getToonHalftoneTexture(
   baseHex: string,
-  dotHex = "rgba(8, 12, 20, 0.14)",
+  dotHex = "rgba(8, 12, 20, 0.28)",
 ): THREE.CanvasTexture {
-  const key = `halftone:${baseHex}:${dotHex}`;
+  const key = `halftone:v2:${baseHex}:${dotHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -411,7 +417,7 @@ export function getToonHalftoneTexture(
       const rowOffset = (y / step) % 2 === 0 ? 0 : step / 2;
       for (let x = 0; x < 128; x += step) {
         ctx.beginPath();
-        ctx.arc((x + rowOffset) % 128, y + step * 0.5, 1.8, 0, Math.PI * 2);
+        ctx.arc((x + rowOffset) % 128, y + step * 0.5, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -421,6 +427,58 @@ export function getToonHalftoneTexture(
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(16, 16);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getPatternedRugTexture(
+  baseHex: string,
+  borderHex: string,
+  accentHex: string,
+): THREE.CanvasTexture {
+  const key = `rug:${baseHex}:${borderHex}:${accentHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle woven horizontal threads
+    ctx.fillStyle = "rgba(255,255,255,0.04)";
+    for (let y = 0; y < 256; y += 6) {
+      ctx.fillRect(0, y, 256, 2);
+    }
+
+    // Outer frame border
+    ctx.strokeStyle = borderHex;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(14, 14, 228, 228);
+
+    // Inner geometric diamond lattice
+    ctx.strokeStyle = accentHex;
+    ctx.globalAlpha = 0.38;
+    ctx.lineWidth = 2;
+    const step = 48;
+    for (let y = 32; y < 224; y += step) {
+      for (let x = 32; x < 224; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x + 24, y);
+        ctx.lineTo(x + 48, y + 24);
+        ctx.lineTo(x + 24, y + 48);
+        ctx.lineTo(x, y + 24);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   cache.set(key, tex);
   return tex;

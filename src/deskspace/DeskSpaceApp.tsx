@@ -37,6 +37,7 @@ import {
   Unlock,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 
 import { CopyActionButton } from "@/components/ui/TactileControls";
@@ -177,8 +178,17 @@ export function DeskSpaceApp() {
   const initial = useMemo(loadInitialState, []);
   const [desk, setDesk] = useState<DeskSpec>(initial.desk);
   const [items, setItems] = useState<DeskItem[]>(initial.items);
-  const [selectedId, setSelectedId] = useState<string | null>(initial.items[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    typeof window !== "undefined" && window.innerWidth < 640
+      ? null
+      : initial.items[0]?.id ?? null,
+  );
+  const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<"size" | "mods" | "mark">("size");
+
+  useEffect(() => {
+    setMobileSheetExpanded(false);
+  }, [selectedId]);
   const [cameraMode, setCameraMode] = useState<CameraMode>("hero");
   const [roomTheme, setRoomTheme] = useState<RoomThemeSpec>(() => ({
     mood: ROOM_MOOD_PRESETS.late_night.mood,
@@ -763,18 +773,18 @@ export function DeskSpaceApp() {
           onDragMotion={handleDragMotion}
         />
 
-        {/* Top HUD Bar — Clean Single-Row Controls */}
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-start justify-between gap-3 p-4 sm:p-5">
-          <div className="pointer-events-auto relative flex flex-wrap items-center gap-2">
-            <div className={cx(panelSurface, "flex items-center gap-2 rounded-full px-3.5 py-1.5")}>
-              <span className="size-2 rounded-full bg-[#e58f3c]" />
-              <span className="font-mono text-xs font-semibold tracking-[0.2em] text-white">
+        {/* Top HUD Bar — Single-Row Responsive Controls */}
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-1.5 p-2.5 sm:gap-3 sm:p-5">
+          <div className="pointer-events-auto relative flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <div className={cx(panelSurface, "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 sm:gap-2 sm:px-3.5 sm:py-1.5")}>
+              <span className="size-1.5 rounded-full bg-[#e58f3c] sm:size-2" />
+              <span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-white sm:text-xs sm:tracking-[0.2em]">
                 DESKSPACE
               </span>
             </div>
 
             {/* Interactive Fit Status Pill + Animated Adjustments Dropdown */}
-            <div className="relative">
+            <div className="relative min-w-0">
               <button
                 type="button"
                 aria-expanded={adjustmentsOpen}
@@ -784,19 +794,19 @@ export function DeskSpaceApp() {
                 }}
                 className={cx(
                   panelSurface,
-                  "spring-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] transition-colors hover:border-white/30",
+                  "spring-pill flex max-w-full items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:border-white/30 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]",
                   fitReport.allFit ? "text-[#5ec79a]" : "text-[#eb7366]",
                 )}
               >
                 {fitReport.allFit ? (
-                  <Check className="size-3.5" aria-hidden="true" />
+                  <Check className="size-3 shrink-0 sm:size-3.5" aria-hidden="true" />
                 ) : (
-                  <AlertTriangle className="size-3.5" aria-hidden="true" />
+                  <AlertTriangle className="size-3 shrink-0 sm:size-3.5" aria-hidden="true" />
                 )}
-                <span>{fitReport.summary}</span>
+                <span className="max-w-[105px] truncate sm:max-w-none">{fitReport.summary}</span>
                 <ChevronDown
                   className={cx(
-                    "size-3.5 opacity-75 transition-transform duration-200",
+                    "size-3 shrink-0 opacity-75 transition-transform duration-200 sm:size-3.5",
                     adjustmentsOpen ? "rotate-180" : "",
                   )}
                 />
@@ -807,7 +817,7 @@ export function DeskSpaceApp() {
                 aria-hidden={!adjustmentsOpen}
                 className={cx(
                   panelSurface,
-                  "absolute left-0 top-full z-40 mt-2 w-[310px] origin-top-left rounded-2xl p-3 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] sm:w-[340px]",
+                  "absolute left-0 top-full z-40 mt-2 w-[min(310px,calc(100vw-1.25rem))] origin-top-left rounded-2xl p-3 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] sm:w-[340px]",
                   adjustmentsOpen
                     ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
                     : "pointer-events-none -translate-y-2 scale-95 opacity-0",
@@ -907,15 +917,15 @@ export function DeskSpaceApp() {
                 }}
                 className={cx(
                   panelSurface,
-                  "spring-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-[11px] text-white/85 hover:text-white",
+                  "spring-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/85 hover:text-white sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[11px]",
                 )}
               >
-                <SlidersHorizontal className="size-3.5 text-[#38bdf8]" aria-hidden="true" />
+                <SlidersHorizontal className="size-3 text-[#38bdf8] sm:size-3.5" aria-hidden="true" />
                 <span>Scene</span>
                 <span className="hidden text-white/45 sm:inline">· {renderStyle === "toon" ? "Toon" : "Studio"} · {ROOM_MOOD_PRESETS[roomTheme.mood].label}</span>
                 <ChevronDown
                   className={cx(
-                    "size-3.5 opacity-75 transition-transform duration-200",
+                    "size-3 opacity-75 transition-transform duration-200 sm:size-3.5",
                     sceneMenuOpen ? "rotate-180" : "",
                   )}
                 />
@@ -930,7 +940,7 @@ export function DeskSpaceApp() {
                   onPointerCancel={onPanelDragEnd}
                   className={cx(
                     panelSurface,
-                    "absolute right-0 top-full z-40 mt-2 flex w-[320px] cursor-grab flex-col gap-3 rounded-2xl p-3.5 active:cursor-grabbing",
+                    "absolute right-0 top-full z-40 mt-2 flex w-[min(310px,calc(100vw-1.25rem))] cursor-grab flex-col gap-3 rounded-2xl p-3.5 active:cursor-grabbing sm:w-[320px]",
                   )}
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
@@ -1196,8 +1206,8 @@ export function DeskSpaceApp() {
             <>
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/45">
-                    Example size — editable
+                  <p className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-white/45">
+                    Example · Editable
                   </p>
                   <h2 className="truncate text-sm font-semibold text-white">
                     {selectedItem.label}
@@ -1318,8 +1328,8 @@ export function DeskSpaceApp() {
               {inspectorTab === "size" && (
                 <div className="flex flex-col gap-2.5">
                   <div>
-                    <span className="font-mono text-[9px] uppercase text-white/50">
-                      Presets (Example — Editable)
+                    <span className="whitespace-nowrap font-mono text-[9px] uppercase text-white/50">
+                      Presets · Editable
                     </span>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {CATEGORY_SIZE_PRESETS[selectedItem.kind].map((p) => (
@@ -1344,7 +1354,7 @@ export function DeskSpaceApp() {
 
                   <div className="grid grid-cols-3 gap-1.5">
                     <StepperNumberInput
-                      label="W (cm)"
+                      label="W · cm"
                       value={selectedItem.widthCm}
                       min={0.4}
                       max={300}
@@ -1352,7 +1362,7 @@ export function DeskSpaceApp() {
                       onChange={(v) => handleUpdateSelected({ widthCm: v })}
                     />
                     <StepperNumberInput
-                      label="D (cm)"
+                      label="D · cm"
                       value={selectedItem.depthCm}
                       min={0.4}
                       max={300}
@@ -1360,7 +1370,7 @@ export function DeskSpaceApp() {
                       onChange={(v) => handleUpdateSelected({ depthCm: v })}
                     />
                     <StepperNumberInput
-                      label="H (cm)"
+                      label="H · cm"
                       value={selectedItem.heightCm}
                       min={0.4}
                       max={300}
@@ -2367,7 +2377,7 @@ export function DeskSpaceApp() {
               </div>
               <div className="grid grid-cols-3 gap-1.5 pt-1">
                 <StepperNumberInput
-                  label="W (cm)"
+                  label="W · cm"
                   value={desk.widthCm}
                   min={60}
                   max={300}
@@ -2382,7 +2392,7 @@ export function DeskSpaceApp() {
                   }
                 />
                 <StepperNumberInput
-                  label="D (cm)"
+                  label="D · cm"
                   value={desk.depthCm}
                   min={40}
                   max={150}
@@ -2441,36 +2451,38 @@ export function DeskSpaceApp() {
           )}
         </aside>
 
-        {/* Mobile Bottom-Sheet Inspector */}
+        {/* Mobile Collapsible Bottom-Sheet Inspector (only appears when an item is tapped) */}
         {selectedItem && (
           <div
             className={cx(
               panelSurface,
-              "pointer-events-auto absolute inset-x-3 bottom-24 z-20 flex flex-col gap-2 rounded-2xl p-3.5 sm:hidden",
+              "pointer-events-auto absolute inset-x-2.5 bottom-16 z-20 flex flex-col gap-2 rounded-2xl p-2.5 sm:hidden",
             )}
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <span className="font-mono text-[10px] uppercase text-white/50">
-                  {selectedItem.widthCm}×{selectedItem.depthCm}×{selectedItem.heightCm} cm · Example
-                </span>
-                <h3 className="truncate text-sm font-semibold text-white">{selectedItem.label}</h3>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <StepperNumberInput
-                  label="Tilt°"
-                  value={selectedItem.rotationDeg}
-                  min={-180}
-                  max={180}
-                  step={5}
-                  onChange={handleSetTiltDeg}
-                  className="w-24"
-                />
+            <div className="flex items-center justify-between gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMobileSheetExpanded((v) => !v)}
+                className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+              >
+                {mobileSheetExpanded ? (
+                  <ChevronDown className="size-3.5 shrink-0 text-[#e58f3c]" />
+                ) : (
+                  <ChevronUp className="size-3.5 shrink-0 text-[#e58f3c]" />
+                )}
+                <div className="min-w-0">
+                  <h3 className="truncate text-xs font-semibold text-white">{selectedItem.label}</h3>
+                  <span className="block truncate font-mono text-[9px] text-white/50">
+                    {selectedItem.widthCm}×{selectedItem.depthCm}×{selectedItem.heightCm} cm
+                  </span>
+                </div>
+              </button>
+              <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   onClick={() => handleUpdateSelected({ locked: !selectedItem.locked })}
                   className={cx(
-                    "rounded-full border p-2",
+                    "rounded-full border p-1.5",
                     selectedItem.locked
                       ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
                       : "border-white/15 bg-white/5 text-white",
@@ -2478,30 +2490,77 @@ export function DeskSpaceApp() {
                   aria-label={selectedItem.locked ? "Unlock item position" : "Lock item position"}
                 >
                   {selectedItem.locked ? (
-                    <Lock className="size-3.5" />
+                    <Lock className="size-3" />
                   ) : (
-                    <Unlock className="size-3.5" />
+                    <Unlock className="size-3" />
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={handleRotateSelected}
-                  className="rounded-full border border-white/15 bg-white/5 p-2 text-white"
+                  className="rounded-full border border-white/15 bg-white/5 p-1.5 text-white"
                   aria-label="Rotate 90 degrees"
                 >
-                  <RotateCw className="size-3.5" />
+                  <RotateCw className="size-3" />
                 </button>
                 <button
                   type="button"
                   onClick={handleDeleteSelected}
-                  className="rounded-full border border-white/15 bg-white/5 p-2 text-[#eb7366]"
+                  className="rounded-full border border-white/15 bg-white/5 p-1.5 text-[#eb7366]"
                   aria-label="Remove item"
                 >
-                  <Trash2 className="size-3.5" />
+                  <Trash2 className="size-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(null)}
+                  className="rounded-full border border-white/15 bg-white/5 p-1.5 text-white/70"
+                  aria-label="Close item sheet"
+                >
+                  <X className="size-3" />
                 </button>
               </div>
             </div>
-            <p className="font-mono text-[10px] text-white/70">{typedPurpose}</p>
+
+            {mobileSheetExpanded && (
+              <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
+                <div className="grid grid-cols-4 gap-1">
+                  <StepperNumberInput
+                    label="W·cm"
+                    value={selectedItem.widthCm}
+                    min={0.4}
+                    max={300}
+                    step={1}
+                    onChange={(v) => handleUpdateSelected({ widthCm: v })}
+                  />
+                  <StepperNumberInput
+                    label="D·cm"
+                    value={selectedItem.depthCm}
+                    min={0.4}
+                    max={300}
+                    step={1}
+                    onChange={(v) => handleUpdateSelected({ depthCm: v })}
+                  />
+                  <StepperNumberInput
+                    label="H·cm"
+                    value={selectedItem.heightCm}
+                    min={0.4}
+                    max={300}
+                    step={1}
+                    onChange={(v) => handleUpdateSelected({ heightCm: v })}
+                  />
+                  <StepperNumberInput
+                    label="Tilt°"
+                    value={selectedItem.rotationDeg}
+                    min={-180}
+                    max={180}
+                    step={5}
+                    onChange={handleSetTiltDeg}
+                  />
+                </div>
+                <p className="font-mono text-[10px] leading-snug text-white/70">{typedPurpose}</p>
+              </div>
+            )}
           </div>
         )}
 
@@ -2635,13 +2694,13 @@ export function DeskSpaceApp() {
           style={{
             transform: `translate3d(${dockOffset.x}px, ${dockOffset.y}px, 0)`,
           }}
-          className="pointer-events-none absolute inset-x-0 bottom-3.5 z-20 flex flex-col items-center gap-2 px-4"
+          className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex flex-col items-center gap-1.5 px-2.5 sm:bottom-3.5 sm:gap-2 sm:px-4"
         >
           {dockOpen ? (
             <div
               className={cx(
                 panelSurface,
-                "pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl p-2 transition-all duration-200",
+                "pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1.5 transition-all duration-200 sm:gap-1.5 sm:p-2",
               )}
             >
               <div
@@ -2666,7 +2725,7 @@ export function DeskSpaceApp() {
                       handleDragMotion();
                     }}
                     className={cx(
-                      "group flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-all",
+                      "group flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-left transition-all sm:gap-2 sm:rounded-xl sm:px-2.5 sm:py-1.5",
                       renderStyle === "toon"
                         ? "border-2 border-[#080a0f] bg-[#212d42] shadow-[0_3px_0_#080a0f] hover:-translate-y-0.5 hover:bg-[#2a3852] active:translate-y-[2px] active:shadow-none"
                         : "border border-white/10 bg-white/[0.04] hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.09]",
@@ -2674,17 +2733,17 @@ export function DeskSpaceApp() {
                   >
                     <span
                       className={cx(
-                        "flex size-7 shrink-0 items-center justify-center rounded-lg",
+                        "flex size-5 shrink-0 items-center justify-center rounded-md sm:size-7 sm:rounded-lg",
                         renderStyle === "toon"
                           ? "border border-[#080a0f] bg-[#38bdf8]/20 text-[#7dd3fc]"
                           : "bg-white/[0.07] text-[#e58f3c] group-hover:bg-[#e58f3c]/15",
                       )}
                     >
-                      <Icon className="size-3.5" />
+                      <Icon className="size-3 sm:size-3.5" />
                     </span>
                     <span className="flex flex-col leading-tight">
-                      <span className="text-[11px] font-semibold text-white">{tpl.label}</span>
-                      <span className="font-mono text-[9px] tabular-nums text-white/50">
+                      <span className="whitespace-nowrap text-[10px] font-semibold text-white sm:text-[11px]">{tpl.label}</span>
+                      <span className="hidden font-mono text-[9px] tabular-nums text-white/50 sm:block">
                         {tpl.widthCm}×{tpl.depthCm} cm
                       </span>
                     </span>
@@ -2753,9 +2812,9 @@ function StepperNumberInput({
 }) {
   const clamp = (n: number) => Math.max(min, Math.min(max, n));
   return (
-    <div className={cx("flex flex-col gap-1", className)}>
-      <span className="font-mono text-[9px] uppercase text-white/50">{label}</span>
-      <div className="flex h-[30px] items-center overflow-hidden rounded-lg border border-white/15 bg-black/30">
+    <div className={cx("flex min-w-0 flex-col gap-1", className)}>
+      <span className="whitespace-nowrap font-mono text-[9px] uppercase text-white/50">{label}</span>
+      <div className="flex h-[28px] items-center overflow-hidden rounded-lg border border-white/15 bg-black/30 sm:h-[30px]">
         <input
           type="number"
           min={min}
@@ -2766,7 +2825,7 @@ function StepperNumberInput({
             const parsed = Number(e.target.value);
             if (Number.isFinite(parsed)) onChange(clamp(parsed));
           }}
-          className="min-w-0 flex-1 bg-transparent px-1.5 font-mono text-xs text-white focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="min-w-0 flex-1 bg-transparent px-1 font-mono text-[11px] text-white focus:outline-none sm:px-1.5 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
         <div className="flex h-full flex-col border-l border-white/10">
           <button
