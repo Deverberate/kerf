@@ -95,10 +95,11 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   const z = item.zCm * CM_TO_M;
   const deskTopY = deskHeightCm * CM_TO_M;
   const onLaptopStand = item.kind === "laptop" && standKind === "laptop_stand" && standElevationCm > 0;
+  const isUnderTray = item.kind === "drawer_unit" && item.drawerStyle === "under_tray";
   const baseY =
     item.placement === "under_desk"
-      ? item.kind === "drawer_unit" && item.drawerStyle === "under_tray"
-        ? Math.max(0.05, deskTopY - 0.028 - h)
+      ? isUnderTray
+        ? Math.max(0.05, deskTopY - 0.032 - h)
         : 0.002
       : onLaptopStand
         ? deskTopY + standElevationCm * CM_TO_M * 0.55
@@ -110,7 +111,11 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   const animStateRef = useRef({
     elapsed: 0,
     settled: reducedMotion,
-    currentY: reducedMotion ? targetY : baseY + (item.placement === "under_desk" ? 0.18 : 0.48),
+    currentY: reducedMotion
+      ? targetY
+      : isUnderTray
+        ? Math.max(0.05, baseY - 0.14)
+        : baseY + (item.placement === "under_desk" ? 0.18 : 0.48),
     currentScale: reducedMotion ? 1 : 0.86,
   });
 
@@ -128,7 +133,9 @@ export const DeskItemMesh = memo(function DeskItemMesh({
     }
     st.elapsed = 0;
     st.settled = false;
-    st.currentY = baseY + (item.placement === "under_desk" ? 0.18 : 0.48);
+    st.currentY = isUnderTray
+      ? Math.max(0.05, baseY - 0.14)
+      : baseY + (item.placement === "under_desk" ? 0.18 : 0.48);
     st.currentScale = 0.86;
     if (groupRef.current) {
       groupRef.current.position.y = st.currentY;
@@ -245,11 +252,12 @@ export const DeskItemMesh = memo(function DeskItemMesh({
       </group>
       </group>
 
-      {standElevationCm === 0 && <ContactShadowPlane w={w} d={d} />}
+      {!isUnderTray && standElevationCm === 0 && <ContactShadowPlane w={w} d={d} />}
 
       <LaserFootprintOverlay
         w={w}
         d={d}
+        y={isUnderTray ? h : 0.003}
         kind={item.kind}
         active={showOutline}
         fits={fits}
@@ -643,6 +651,7 @@ function ContactShadowPlane({ w, d, opacity = 0.78 }: { w: number; d: number; op
 function LaserFootprintOverlay({
   w,
   d,
+  y = 0.003,
   kind,
   active,
   fits,
@@ -650,6 +659,7 @@ function LaserFootprintOverlay({
 }: {
   w: number;
   d: number;
+  y?: number;
   kind: DeskItem["kind"];
   active: boolean;
   fits: boolean;
@@ -674,7 +684,7 @@ function LaserFootprintOverlay({
   const lineT = 0.0035;
 
   return (
-    <group position={[0, 0.003, 0]}>
+    <group position={[0, y, 0]}>
       <mesh position={[0, 0, -padD / 2]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[padW, lineT]} />
         <meshBasicMaterial ref={matRef} color={color} transparent opacity={0} depthWrite={false} />
@@ -1226,6 +1236,21 @@ function DrawerUnitModel({ item, w, d, h }: { item: DeskItem; w: number; d: numb
           </group>
         );
       })}
+      {/* Mounting brackets locking flush to table underside for Hanging Tray */}
+      {style === "under_tray" && (
+        <group>
+          <mesh position={[0, bodyH + 0.004, 0]}>
+            <boxGeometry args={[w * 0.96, 0.008, d * 0.88]} />
+            <meshStandardMaterial color="#141820" metalness={0.85} roughness={0.3} />
+          </mesh>
+          {[-w * 0.48, w * 0.48].map((bx, i) => (
+            <mesh key={i} position={[bx, bodyH + 0.008, 0]} castShadow>
+              <boxGeometry args={[0.014, 0.022, d * 0.84]} />
+              <meshStandardMaterial color="#1c222d" metalness={0.88} roughness={0.26} />
+            </mesh>
+          ))}
+        </group>
+      )}
       {/* Casters for floor pedestals */}
       {style !== "under_tray" &&
         (

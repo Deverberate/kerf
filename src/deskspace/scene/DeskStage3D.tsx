@@ -236,10 +236,20 @@ export function DeskStage3D({
     };
   };
 
+  const getDragPlaneForItem = (item: DeskItem | null | undefined) => {
+    if (!item || item.placement !== "under_desk") return itemPlane;
+    if (item.kind === "drawer_unit" && item.drawerStyle === "under_tray") {
+      const trayY = Math.max(0.05, (desk.heightCm - 3.2 - item.heightCm) * CM_TO_M);
+      return new THREE.Plane(new THREE.Vector3(0, 1, 0), -trayY);
+    }
+    return floorPlane;
+  };
+
   const handleItemDragStart = (id: string, e: ThreeEvent<PointerEvent>) => {
     const item = itemsById.get(id);
     if (!item || item.locked) return;
-    const plane = item.placement === "under_desk" ? floorPlane : itemPlane;
+    const isTray = item.kind === "drawer_unit" && item.drawerStyle === "under_tray";
+    const plane = getDragPlaneForItem(item);
     if (e.ray.intersectPlane(plane, _dragHit)) {
       const local = toDeskLocalCm(_dragHit.x, _dragHit.z);
       dragOffsetRef.current = {
@@ -260,7 +270,11 @@ export function DeskStage3D({
       setPuffBurst((prev) => ({
         xCm: item.xCm,
         zCm: item.zCm,
-        yCm: item.placement === "under_desk" ? 6 : desk.heightCm + 4,
+        yCm: isTray
+          ? Math.max(6, desk.heightCm - 3.2 - item.heightCm)
+          : item.placement === "under_desk"
+            ? 6
+            : desk.heightCm + 4,
         color: "#eef6ff",
         seq: (prev?.seq ?? 0) + 1,
       }));
@@ -279,7 +293,7 @@ export function DeskStage3D({
     if (isDesk && desk.locked) return;
     if (!isDesk && (!item || item.locked)) return;
 
-    const plane = !isDesk && item?.placement === "under_desk" ? floorPlane : itemPlane;
+    const plane = isDesk ? floorPlane : getDragPlaneForItem(item);
     let startX = 0;
     let startZ = 0;
     if (e.ray.intersectPlane(plane, _dragHit)) {
@@ -473,13 +487,19 @@ export function DeskStage3D({
           <mesh
             position={[
               0,
-              draggingTarget === "__desk__" ||
-              itemsById.get(draggingTarget)?.placement === "under_desk" ||
-              (draggingTarget === "__resize__" &&
-                resizeStateRef.current?.targetId !== "__desk__" &&
-                itemsById.get(resizeStateRef.current?.targetId ?? "")?.placement === "under_desk")
-                ? 0.002
-                : desk.heightCm * CM_TO_M + 0.001,
+              (() => {
+                const activeId =
+                  draggingTarget === "__resize__" ? resizeStateRef.current?.targetId : draggingTarget;
+                if (activeId === "__desk__") return 0.002;
+                const activeItem = activeId ? itemsById.get(activeId) : undefined;
+                if (activeItem?.placement === "under_desk") {
+                  if (activeItem.kind === "drawer_unit" && activeItem.drawerStyle === "under_tray") {
+                    return Math.max(0.05, (desk.heightCm - 3.2 - activeItem.heightCm) * CM_TO_M);
+                  }
+                  return 0.002;
+                }
+                return desk.heightCm * CM_TO_M + 0.001;
+              })(),
               0,
             ]}
             rotation={[-Math.PI / 2, 0, 0]}
@@ -1255,7 +1275,10 @@ function DragTrailAndSparks({
     if (!draggedItem) return;
     const x = draggedItem.xCm * CM_TO_M;
     const z = draggedItem.zCm * CM_TO_M;
-    const y = (draggedItem.placement === "under_desk" ? 2 : deskHeightCm + 2.2) * CM_TO_M;
+    const y =
+      draggedItem.kind === "drawer_unit" && draggedItem.drawerStyle === "under_tray"
+        ? Math.max(0.05, (deskHeightCm - 3.2 - draggedItem.heightCm * 0.5) * CM_TO_M)
+        : (draggedItem.placement === "under_desk" ? 2 : deskHeightCm + 2.2) * CM_TO_M;
     const arr = trailPtsRef.current;
     const arrB = trailPtsBRef.current;
     if (!trailActiveRef.current) {

@@ -1342,6 +1342,12 @@ export function DeskSpaceApp() {
                               widthCm: p.widthCm,
                               depthCm: p.depthCm,
                               heightCm: p.heightCm,
+                              ...(selectedItem.kind === "drawer_unit"
+                                ? {
+                                    drawerStyle: p.id === "tray" ? "under_tray" : "3_drawer",
+                                    placement: "under_desk",
+                                  }
+                                : {}),
                             })
                           }
                           className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-white/80 hover:border-[#e58f3c] hover:text-white"
