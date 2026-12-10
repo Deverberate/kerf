@@ -197,7 +197,13 @@ export function evaluateDeskFit(desk: DeskSpec, items: readonly DeskItem[]): Des
     for (let j = i + 1; j < items.length; j++) {
       const b = items[j];
       if (!b || b.kind === "mousepad") continue;
-      if (a.placement !== b.placement) continue;
+      const placementMismatch = a.placement !== b.placement;
+      // Desk wings/extensions can support on-desk items even if stored as under_desk furniture.
+      const crossPlacementSupport =
+        placementMismatch &&
+        ((a.kind === "side_extension" && b.placement === "on_desk") ||
+         (b.kind === "side_extension" && a.placement === "on_desk"));
+      if (placementMismatch && !crossPlacementSupport) continue;
 
       const overlap = obbOverlapCm(a, b);
       if (overlap > 0.1) {
@@ -214,7 +220,7 @@ export function evaluateDeskFit(desk: DeskSpec, items: readonly DeskItem[]): Des
           continue;
         }
 
-        // Allow monitor, speaker, lamp, audio_interface, notebook, or laptop to sit on a desk_shelf
+        // Allow common desk gear to sit on a desk_shelf / desk wing (side extension)
         const shelfStackKinds = new Set([
           "monitor",
           "speaker",
@@ -223,12 +229,14 @@ export function evaluateDeskFit(desk: DeskSpec, items: readonly DeskItem[]): Des
           "notebook",
           "laptop",
         ]);
+        const supportKinds = new Set(["desk_shelf", "side_extension"]);
         if (
-          (a.kind === "desk_shelf" && shelfStackKinds.has(b.kind)) ||
-          (b.kind === "desk_shelf" && shelfStackKinds.has(a.kind))
+          (supportKinds.has(a.kind) && shelfStackKinds.has(b.kind)) ||
+          (supportKinds.has(b.kind) && shelfStackKinds.has(a.kind))
         ) {
-          const topId = a.kind === "desk_shelf" ? b.id : a.id;
-          const shelfId = a.kind === "desk_shelf" ? a.id : b.id;
+          const aIsSupport = supportKinds.has(a.kind);
+          const topId = aIsSupport ? b.id : a.id;
+          const shelfId = aIsSupport ? a.id : b.id;
           if (statuses[topId]) {
             statuses[topId]!.onStandId = shelfId;
           }
@@ -255,9 +263,28 @@ export function evaluateDeskFit(desk: DeskSpec, items: readonly DeskItem[]): Des
   let usedArea = 0;
   for (const item of items) {
     if (item.placement !== "on_desk" || item.kind === "mousepad") continue;
-    if (item.kind === "laptop" && statuses[item.id]?.onStandId) continue;
+    if (statuses[item.id]?.onStandId) continue;
     const { w, d } = effectiveBaseDimensions(item);
     usedArea += w * d;
+  }
+
+  // 4. Under-desk chassis shelf support: PC case can be placed on an enabled shelf.
+  for (const pc of items) {
+    if (pc.kind !== "pc_case" || pc.placement !== "under_desk") continue;
+    if (pc.caseShelfEnabled) {
+      const st = statuses[pc.id];
+      if (st) st.onStandId = `shelf:${pc.id}`;
+      continue;
+    }
+    // Without a shelf, a floor-standing PC case should be treated as supported by floor (no overhang issues).
+    // Overlaps are still reported by OBB checks.
+    const st = statuses[pc.id];
+    if (st) {
+      st.overhangCm = 0;
+      st.overhangEdges = [];
+      // keep overlaps as-is; if only overhang was causing failure, clear it
+      if (st.overlapsWithIds.length === 0) st.fits = true;
+    }
   }
   const freeAreaPct = Math.max(
     0,

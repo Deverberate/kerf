@@ -9,7 +9,10 @@ describe("DeskSpace App", () => {
     render(<App />);
 
     expect(screen.getByText(/DESKSPACE/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Reset View/i })).toBeTruthy();
+    const sceneBtn = screen.getByRole("button", { name: /Scene/i });
+    expect(sceneBtn).toBeTruthy();
+    fireEvent.click(sceneBtn);
+    expect(screen.getByRole("button", { name: /Reset/i })).toBeTruthy();
   });
 
   it("opens the animated adjustments dropdown when clicking the fit status pill", () => {

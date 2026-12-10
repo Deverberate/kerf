@@ -2,19 +2,34 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  Archive,
+  Armchair,
+  BookOpen,
+  Box,
   Check,
   ChevronDown,
   ChevronUp,
+  Cpu,
+  Gamepad2,
   GripVertical,
+  Headphones,
+  Keyboard,
+  Laptop,
   Layers,
   Lightbulb,
   LocateFixed,
   Lock,
+  Mic,
+  Monitor,
+  Mouse,
   Palette,
-  Plus,
+  PanelLeft,
   RotateCcw,
   RotateCw,
+  SlidersHorizontal,
   Sparkles,
+  Speaker,
+  Square,
   Trash2,
   Unlock,
   Volume2,
@@ -36,6 +51,7 @@ import {
   ITEM_PURPOSE,
   ITEM_TEMPLATES,
   LID_MARK_OPTIONS,
+  MARK_COLOR_OPTIONS,
   ROOM_MOOD_PRESETS,
   SCREEN_PATTERNS,
 } from "./core/presets";
@@ -43,6 +59,7 @@ import type {
   AnimatedWallpaperKind,
   CameraMode,
   DeskItem,
+  DeskItemKind,
   DeskSpec,
   LidMarkKind,
   LightingMood,
@@ -53,12 +70,36 @@ import type {
   ScreenPatternKind,
   SurfaceFinishStyle,
 } from "./core/types";
-import { useTypewriterText } from "./core/typewriterAudio";
+import { playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
 import { DeskStage3D, type SnapBurstSpec } from "./scene/DeskStage3D";
 
 const STORAGE_KEY = "deskspace.layout.v6";
-const GLASS_DARK =
-  "bg-[#0d1118]/50 backdrop-blur-xl border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.45)] text-[#edf1f5]";
+const GLASS_STUDIO =
+  "bg-[#0b0e14]/42 backdrop-blur-xl border border-white/12 shadow-[0_16px_48px_rgba(0,0,0,0.35)] text-[#edf1f5]";
+const TOON_SURFACE =
+  "bg-[#172030]/72 backdrop-blur-md border-2 border-[#080a0f]/80 shadow-[0_4px_0_rgba(8,10,15,0.75)] text-[#edf1f5]";
+
+const KIND_ICONS: Record<DeskItemKind, typeof Monitor> = {
+  monitor: Monitor,
+  laptop: Laptop,
+  laptop_stand: Layers,
+  keyboard: Keyboard,
+  mouse: Mouse,
+  mousepad: Square,
+  lamp: Lightbulb,
+  speaker: Speaker,
+  console: Gamepad2,
+  microphone: Mic,
+  mic_arm: Mic,
+  audio_interface: SlidersHorizontal,
+  headphone_stand: Headphones,
+  notebook: BookOpen,
+  pc_case: Cpu,
+  desk_shelf: Layers,
+  drawer_unit: Archive,
+  side_extension: PanelLeft,
+  chair: Armchair,
+};
 
 const MARKABLE_KINDS = new Set<DeskItem["kind"]>([
   "laptop",
@@ -128,6 +169,7 @@ export function DeskSpaceApp() {
     accentColor: ROOM_MOOD_PRESETS.late_night.accentColor,
   }));
   const [roomPanelOpen, setRoomPanelOpen] = useState(false);
+  const [sceneMenuOpen, setSceneMenuOpen] = useState(false);
   const [resetRevision, setResetRevision] = useState(0);
   const [renderStyle, setRenderStyle] = useState<RenderStyle>("toon");
   const [explodeMode, setExplodeMode] = useState(false);
@@ -135,8 +177,33 @@ export function DeskSpaceApp() {
   const [snapBurst, setSnapBurst] = useState<SnapBurstSpec | null>(null);
   const [actionPopup, setActionPopup] = useState<{ label: string; color: string; seq: number } | null>(null);
   const [soundMuted, setSoundMuted] = useState(false);
+
+  // Feedback (local, no login). Name persists for 2 days.
+  type FeedbackItem = { id: string; name: string; message: string; at: number };
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackName, setFeedbackName] = useState("");
+  const [feedbackMsg, setFeedbackMsg] = useState("");
+  const [feedbackItems, setFeedbackItems] = useState<FeedbackItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try { return JSON.parse(localStorage.getItem("deskspace-feedback-v1") || "[]") as FeedbackItem[]; } catch { return []; }
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const raw = localStorage.getItem("deskspace-feedback-name-v1");
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { name: string; expiresAt: number };
+      if (parsed?.name && parsed?.expiresAt && Date.now() < parsed.expiresAt) {
+        setFeedbackName(parsed.name);
+      } else {
+        localStorage.removeItem("deskspace-feedback-name-v1");
+      }
+    } catch {}
+  }, []);
   const reducedMotion = useReducedMotion();
   const popupTimerRef = useRef<number | null>(null);
+  const panelSurface = renderStyle === "toon" ? TOON_SURFACE : GLASS_STUDIO;
 
   const triggerActionPopup = useCallback((label: string, color = "#e58f3c") => {
     if (popupTimerRef.current !== null) {
@@ -167,6 +234,30 @@ export function DeskSpaceApp() {
   const [adjustmentsOpen, setAdjustmentsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
+
+  // Draggable HUD panels (Scene + Inspect)
+  const [sceneOffset, setSceneOffset] = useState({ x: 0, y: 0 });
+  const [inspectOffset, setInspectOffset] = useState({ x: 0, y: 0 });
+  const panelDragRef = useRef<{
+    kind: "scene" | "inspect" | null;
+    startX: number; startY: number; origX: number; origY: number;
+  }>({ kind: null, startX: 0, startY: 0, origX: 0, origY: 0 });
+
+  const onPanelDragStart = (kind: "scene" | "inspect") => (e: React.PointerEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, input, select, textarea, label, a")) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const current = kind === "scene" ? sceneOffset : inspectOffset;
+    panelDragRef.current = { kind, startX: e.clientX, startY: e.clientY, origX: current.x, origY: current.y };
+  };
+  const onPanelDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = panelDragRef.current;
+    if (!drag.kind) return;
+    const next = { x: drag.origX + (e.clientX - drag.startX), y: drag.origY + (e.clientY - drag.startY) };
+    if (drag.kind === "scene") setSceneOffset(next);
+    else setInspectOffset(next);
+  };
+  const onPanelDragEnd = () => { panelDragRef.current.kind = null; };
 
   const fitReport = useMemo(() => evaluateDeskFit(desk, items), [desk, items]);
   const adjustments = useMemo(
@@ -212,6 +303,8 @@ export function DeskSpaceApp() {
       } else if (e.key === "Escape") {
         setPaletteOpen(false);
         setAdjustmentsOpen(false);
+        setSceneMenuOpen(false);
+        setRoomPanelOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -220,6 +313,29 @@ export function DeskSpaceApp() {
 
   const fitItemsRef = useRef(fitReport.items);
   fitItemsRef.current = fitReport.items;
+
+  // Keep laptop tilt attached to the stand it sits on.
+  useEffect(() => {
+    setItems((prev) => {
+      let changed = false;
+      const next = prev.map((it) => {
+        if (it.kind !== "laptop") return it;
+        const standId = fitReport.items[it.id]?.onStandId;
+        const stand = standId ? prev.find((p) => p.id === standId && p.kind === "laptop_stand") : null;
+        if (!stand) return it;
+        const desiredTilt = stand.standAngleDeg ?? 18;
+        const updates: Partial<DeskItem> = {};
+        if (it.rotationDeg !== stand.rotationDeg) updates.rotationDeg = stand.rotationDeg;
+        if ((it.laptopTiltDeg ?? -1) !== desiredTilt) updates.laptopTiltDeg = desiredTilt;
+        // Snap laptop onto stand center when attached
+        if (it.xCm !== stand.xCm || it.zCm !== stand.zCm) { updates.xCm = stand.xCm; updates.zCm = stand.zCm; }
+        if (Object.keys(updates).length === 0) return it;
+        changed = true;
+        return { ...it, ...updates };
+      });
+      return changed ? next : prev;
+    });
+  }, [fitReport, desk.heightCm]);
 
   const handleMoveItem = useCallback((id: string, xCm: number, zCm: number) => {
     setItems((prev) => {
@@ -256,9 +372,9 @@ export function DeskSpaceApp() {
       const fitItems = fitItemsRef.current;
       return prev.map((it) => {
         if (it.id === id) return { ...it, xCm: nextX, zCm: nextZ };
-        // If moving a laptop_stand or desk_shelf, carry any items currently stacked on it
+        // If moving a support surface, carry items stacked on it
         if (
-          (moving.kind === "laptop_stand" || moving.kind === "desk_shelf") &&
+          (moving.kind === "laptop_stand" || moving.kind === "desk_shelf" || moving.kind === "side_extension") &&
           fitItems[it.id]?.onStandId === moving.id &&
           !it.locked
         ) {
@@ -272,6 +388,33 @@ export function DeskSpaceApp() {
   const handleMoveDesk = useCallback((xCm: number, zCm: number) => {
     setDesk((d) => (d.locked || (d.xCm === xCm && d.zCm === zCm) ? d : { ...d, xCm, zCm }));
   }, []);
+
+  const handleResizeItem = useCallback((id: string, widthCm: number, depthCm: number) => {
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === id && !it.locked ? { ...it, widthCm, depthCm } : it,
+      ),
+    );
+  }, []);
+
+  const handleResizeDesk = useCallback((widthCm: number, depthCm: number) => {
+    setDesk((d) =>
+      d.locked
+        ? d
+        : {
+            ...d,
+            id: "custom",
+            label: `Custom · ${widthCm}×${depthCm}`,
+            widthCm,
+            depthCm,
+          },
+    );
+  }, []);
+
+  const handleDragMotion = useCallback(() => {
+    // Sound is user-feedback (not motion) — respect mute, not reduced-motion.
+    playWooshSound(soundMuted);
+  }, [soundMuted]);
 
   const handleRotateSelected = () => {
     if (!selectedItem) return;
@@ -461,6 +604,22 @@ export function DeskSpaceApp() {
     }
   };
 
+  const submitFeedback = () => {
+    const name = (feedbackName.trim() || "Anonymous").slice(0, 24);
+    const message = feedbackMsg.trim().slice(0, 280);
+    if (!message) { toast("Write a short review first"); return; }
+    const entry: FeedbackItem = { id: crypto.randomUUID(), name, message, at: Date.now() };
+    const next = [entry, ...feedbackItems].slice(0, 20);
+    setFeedbackItems(next);
+    setFeedbackMsg("");
+    try {
+      localStorage.setItem("deskspace-feedback-v1", JSON.stringify(next));
+      localStorage.setItem("deskspace-feedback-name-v1", JSON.stringify({ name, expiresAt: Date.now() + (2 * 24 * 60 * 60 * 1000) }));
+    } catch {}
+    setFeedbackName(name);
+    toast("Thanks for the feedback");
+  };
+
   const onDockDragStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     dockDragRef.current = {
@@ -487,7 +646,7 @@ export function DeskSpaceApp() {
   const dockMoved = Math.abs(dockOffset.x) > 8 || Math.abs(dockOffset.y) > 8;
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#07090d] text-[#edf1f5]">
+    <div className="relative h-dvh w-full overflow-hidden bg-[#07090d] text-[#edf1f5]" onPointerDown={() => unlockAudioFromGesture()}>
       <div className="relative h-full w-full overflow-hidden">
         <DeskStage3D
           desk={desk}
@@ -505,12 +664,15 @@ export function DeskSpaceApp() {
           onSelectItem={setSelectedId}
           onMoveItem={handleMoveItem}
           onMoveDesk={handleMoveDesk}
+          onResizeItem={handleResizeItem}
+          onResizeDesk={handleResizeDesk}
+          onDragMotion={handleDragMotion}
         />
 
-        {/* Top HUD Bar */}
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start justify-between gap-3 p-4 sm:p-6">
-          <div className="pointer-events-auto relative flex flex-wrap items-center gap-2.5">
-            <div className={cx(GLASS_DARK, "flex items-center gap-2 rounded-full px-3.5 py-1.5")}>
+        {/* Top HUD Bar — Clean Single-Row Controls */}
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-start justify-between gap-3 p-4 sm:p-5">
+          <div className="pointer-events-auto relative flex flex-wrap items-center gap-2">
+            <div className={cx(panelSurface, "flex items-center gap-2 rounded-full px-3.5 py-1.5")}>
               <span className="size-2 rounded-full bg-[#e58f3c]" />
               <span className="font-mono text-xs font-semibold tracking-[0.2em] text-white">
                 DESKSPACE
@@ -522,9 +684,12 @@ export function DeskSpaceApp() {
               <button
                 type="button"
                 aria-expanded={adjustmentsOpen}
-                onClick={() => setAdjustmentsOpen((o) => !o)}
+                onClick={() => {
+                  setAdjustmentsOpen((o) => !o);
+                  setSceneMenuOpen(false);
+                }}
                 className={cx(
-                  GLASS_DARK,
+                  panelSurface,
                   "spring-pill flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] transition-colors hover:border-white/30",
                   fitReport.allFit ? "text-[#5ec79a]" : "text-[#eb7366]",
                 )}
@@ -547,7 +712,7 @@ export function DeskSpaceApp() {
                 aria-label="Suggested Adjustments"
                 aria-hidden={!adjustmentsOpen}
                 className={cx(
-                  GLASS_DARK,
+                  panelSurface,
                   "absolute left-0 top-full z-40 mt-2 w-[310px] origin-top-left rounded-2xl p-3 transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] sm:w-[340px]",
                   adjustmentsOpen
                     ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
@@ -621,84 +786,13 @@ export function DeskSpaceApp() {
               </section>
             </div>
 
-            <button
-              type="button"
-              aria-pressed={explodeMode}
-              onClick={() => {
-                setExplodeMode((v) => {
-                  const next = !v;
-                  triggerActionPopup(next ? "EXPLODE VIEW" : "COLLAPSED", "#e58f3c");
-                  return next;
-                });
-              }}
-              className={cx(
-                GLASS_DARK,
-                "spring-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] transition-colors",
-                explodeMode
-                  ? "border-[#e58f3c]/60 bg-[#e58f3c]/20 text-[#fbbf77]"
-                  : "text-white/80 hover:text-white",
-              )}
-              title="Toggle vertical explode view"
-            >
-              <Layers className="size-3.5" aria-hidden="true" />
-              <span>Explode</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setExplodeMode(false);
-                setAssembleRevision((n) => n + 1);
-                triggerActionPopup("ASSEMBLED", "#38bdf8");
-              }}
-              className={cx(
-                GLASS_DARK,
-                "spring-pill inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] text-white/80 hover:text-white",
-              )}
-              title="Replay staggered desk assembly animation"
-            >
-              <RotateCcw className="size-3.5" aria-hidden="true" />
-              <span>Assemble</span>
-            </button>
-
-            <div
-              role="group"
-              aria-label="Render style"
-              className={cx(GLASS_DARK, "inline-flex items-center gap-0.5 rounded-full p-0.5")}
-            >
-              {(
-                [
-                  { id: "toon", label: "Toon" },
-                  { id: "studio", label: "Studio" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={renderStyle === opt.id}
-                  onClick={() => {
-                    setRenderStyle(opt.id);
-                    triggerActionPopup(
-                      opt.id === "toon" ? "TOON DIORAMA" : "STUDIO PBR",
-                      opt.id === "toon" ? "#ff85b3" : "#38bdf8",
-                    );
-                  }}
-                  className={cx(
-                    "spring-pill rounded-full px-2.5 py-1 font-mono text-[11px] font-medium transition-colors",
-                    renderStyle === opt.id
-                      ? "bg-white text-[#090b0e]"
-                      : "text-white/70 hover:text-white",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
             {actionPopup && (
               <div
                 key={actionPopup.seq}
-                className="pointer-events-none animate-bounce rounded-full border border-white/25 bg-[#090b10]/85 px-3 py-1 font-mono text-[10px] font-semibold tracking-[0.14em] shadow-lg backdrop-blur-md"
+                className={cx(
+                  panelSurface,
+                  "pointer-events-none animate-bounce rounded-full px-3 py-1 font-mono text-[10px] font-semibold tracking-[0.14em]",
+                )}
                 style={{ color: actionPopup.color }}
               >
                 + {actionPopup.label}
@@ -707,159 +801,275 @@ export function DeskSpaceApp() {
           </div>
 
           <div className="pointer-events-auto relative flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label="Room mood preset"
-              className={cx(GLASS_DARK, "inline-flex items-center gap-0.5 rounded-full p-1")}
-            >
-              {(["late_night", "golden_hour", "studio_overcast"] as LightingMood[]).map((m) => {
-                const preset = ROOM_MOOD_PRESETS[m];
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={roomTheme.mood === m}
-                    onClick={() =>
-                      setRoomTheme({
-                        mood: preset.mood,
-                        wallColor: preset.wallColor,
-                        floorColor: preset.floorColor,
-                        accentColor: preset.accentColor,
-                      })
-                    }
-                    className={cx(
-                      "spring-pill rounded-full px-3 py-1.5 text-[11px] font-medium transition-colors",
-                      roomTheme.mood === m
-                        ? "bg-white text-[#090b0e]"
-                        : "text-white/70 hover:text-white",
-                    )}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
+            {/* Clean Scene Drawer Pill (Style, Mood, Tone, Camera, Actions, Share) */}
+            <div className="relative">
               <button
                 type="button"
-                aria-expanded={roomPanelOpen}
-                onClick={() => setRoomPanelOpen((o) => !o)}
-                title="Customize wall, floor, and accent tones"
+                aria-expanded={sceneMenuOpen}
+                onClick={() => {
+                  setSceneMenuOpen((o) => !o);
+                  setAdjustmentsOpen(false);
+                  setRoomPanelOpen(false);
+                }}
                 className={cx(
-                  "spring-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-mono text-[10px]",
-                  roomPanelOpen ? "bg-white/20 text-white" : "text-white/70 hover:text-white",
+                  panelSurface,
+                  "spring-pill inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-[11px] text-white/85 hover:text-white",
                 )}
               >
-                <Palette className="size-3" />
-                <span>Tone</span>
-              </button>
-            </div>
-
-            {roomPanelOpen && (
-              <div
-                className={cx(
-                  GLASS_DARK,
-                  "absolute left-0 top-full z-40 mt-2 flex w-60 flex-col gap-2 rounded-2xl p-3",
-                )}
-              >
-                <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/55">
-                  Room Surface Tones
-                </span>
-                {(
-                  [
-                    { key: "wallColor", label: "Wall Tone" },
-                    { key: "floorColor", label: "Floor Tone" },
-                    { key: "accentColor", label: "Room Accent" },
-                  ] as const
-                ).map((c) => (
-                  <label
-                    key={c.key}
-                    className="flex items-center justify-between font-mono text-[11px] text-white/80"
-                  >
-                    <span>{c.label}</span>
-                    <input
-                      type="color"
-                      value={roomTheme[c.key]}
-                      onChange={(e) =>
-                        setRoomTheme((prev) => ({ ...prev, [c.key]: e.target.value }))
-                      }
-                      className="size-5 cursor-pointer rounded border border-white/20 bg-transparent p-0"
-                    />
-                  </label>
-                ))}
-              </div>
-            )}
-
-            <div
-              role="group"
-              aria-label="Camera preset"
-              className={cx(GLASS_DARK, "inline-flex items-center gap-0.5 rounded-full p-1")}
-            >
-              {(
-                [
-                  { id: "hero", label: "Hero" },
-                  { id: "top", label: "Top-Down" },
-                  { id: "seated", label: "Seated 120cm" },
-                  { id: "sweep", label: "Sweep" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={cameraMode === opt.id}
-                  onClick={() => {
-                    setCameraMode(opt.id);
-                    setResetRevision((n) => n + 1);
-                  }}
+                <SlidersHorizontal className="size-3.5 text-[#38bdf8]" aria-hidden="true" />
+                <span>Scene</span>
+                <span className="hidden text-white/45 sm:inline">· {renderStyle === "toon" ? "Toon" : "Studio"} · {ROOM_MOOD_PRESETS[roomTheme.mood].label}</span>
+                <ChevronDown
                   className={cx(
-                    "spring-pill rounded-full px-3 py-1.5 text-[11px] font-medium transition-colors",
-                    cameraMode === opt.id
-                      ? "bg-white text-[#090b0e]"
-                      : "text-white/70 hover:text-white",
+                    "size-3.5 opacity-75 transition-transform duration-200",
+                    sceneMenuOpen ? "rotate-180" : "",
+                  )}
+                />
+              </button>
+
+              {sceneMenuOpen && (
+                <div
+                  style={{ transform: `translate3d(${sceneOffset.x}px, ${sceneOffset.y}px, 0)` }}
+                  onPointerDown={onPanelDragStart("scene")}
+                  onPointerMove={onPanelDragMove}
+                  onPointerUp={onPanelDragEnd}
+                  onPointerCancel={onPanelDragEnd}
+                  className={cx(
+                    panelSurface,
+                    "absolute right-0 top-full z-40 mt-2 flex w-[320px] cursor-grab flex-col gap-3 rounded-2xl p-3.5 active:cursor-grabbing",
                   )}
                 >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+                  <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                    <div className="flex items-center gap-1.5 text-white/55">
+                      <GripVertical className="size-3.5" />
+                      <span className="font-mono text-[9px] uppercase tracking-[0.14em]">Drag Scene HUD</span>
+                    </div>
+                    { (sceneOffset.x !== 0 || sceneOffset.y !== 0) && (
+                      <button type="button" onClick={() => setSceneOffset({x:0,y:0})} className="font-mono text-[9px] text-[#e58f3c] hover:text-white">Reset</button>
+                    )}
+                  </div>
+                  <div>
+                    <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">Style</span>
+                    <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+                      {([{ id: "toon", label: "Toon" }, { id: "studio", label: "Studio" }] as const).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={renderStyle === opt.id}
+                          onClick={() => {
+                            setRenderStyle(opt.id);
+                            triggerActionPopup(opt.id === "toon" ? "TOON DIORAMA" : "STUDIO PBR", opt.id === "toon" ? "#ff85b3" : "#38bdf8");
+                          }}
+                          className={cx("rounded-lg py-1.5 text-[10px] font-medium transition-colors", renderStyle === opt.id ? "bg-white text-[#090b0e]" : "text-white/70 hover:text-white")}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
+                        Lighting Mood
+                      </span>
+                      <button
+                        type="button"
+                        aria-expanded={roomPanelOpen}
+                        onClick={() => setRoomPanelOpen((o) => !o)}
+                        className={cx(
+                          "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[9px] transition-colors",
+                          roomPanelOpen ? "bg-white/20 text-white" : "text-white/60 hover:text-white",
+                        )}
+                      >
+                        <Palette className="size-2.5" />
+                        <span>Tone</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+                      {(["late_night", "golden_hour", "studio_overcast"] as LightingMood[]).map((m) => {
+                        const preset = ROOM_MOOD_PRESETS[m];
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            aria-pressed={roomTheme.mood === m}
+                            onClick={() =>
+                              setRoomTheme({
+                                mood: preset.mood,
+                                wallColor: preset.wallColor,
+                                floorColor: preset.floorColor,
+                                accentColor: preset.accentColor,
+                              })
+                            }
+                            className={cx(
+                              "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
+                              roomTheme.mood === m
+                                ? "bg-white text-[#090b0e]"
+                                : "text-white/70 hover:text-white",
+                            )}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCameraMode("hero");
-                setResetRevision((n) => n + 1);
-              }}
-              className={cx(
-                GLASS_DARK,
-                "spring-pill rounded-full px-3 py-1.5 font-mono text-[11px] text-white/80 hover:text-white",
+                    {roomPanelOpen && (
+                      <div className="mt-2 flex flex-col gap-1.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
+                        {(
+                          [
+                            { key: "wallColor", label: "Wall Tone" },
+                            { key: "floorColor", label: "Floor Tone" },
+                            { key: "accentColor", label: "Room Accent" },
+                          ] as const
+                        ).map((c) => (
+                          <label
+                            key={c.key}
+                            className="flex items-center justify-between font-mono text-[10px] text-white/80"
+                          >
+                            <span>{c.label}</span>
+                            <input
+                              type="color"
+                              value={roomTheme[c.key]}
+                              onChange={(e) =>
+                                setRoomTheme((prev) => ({ ...prev, [c.key]: e.target.value }))
+                              }
+                              className="size-4 cursor-pointer rounded border border-white/20 bg-transparent p-0"
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div>
+                    <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
+                      Camera Angle
+                    </span>
+                    <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+                      {(
+                        [
+                          { id: "hero", label: "Hero" },
+                          { id: "top", label: "Top" },
+                          { id: "seated", label: "Seated" },
+                          { id: "sweep", label: "Sweep" },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={cameraMode === opt.id}
+                          onClick={() => {
+                            setCameraMode(opt.id);
+                            setResetRevision((n) => n + 1);
+                          }}
+                          className={cx(
+                            "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
+                            cameraMode === opt.id
+                              ? "bg-white text-[#090b0e]"
+                              : "text-white/70 hover:text-white",
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5 border-t border-white/10 pt-2.5">
+                    <button
+                      type="button"
+                      aria-pressed={explodeMode}
+                      onClick={() => {
+                        setExplodeMode((v) => {
+                          const next = !v;
+                          triggerActionPopup(next ? "EXPLODE VIEW" : "COLLAPSED", "#e58f3c");
+                          return next;
+                        });
+                      }}
+                      className={cx(
+                        "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                        explodeMode
+                          ? "border-[#e58f3c]/60 bg-[#e58f3c]/20 text-[#fbbf77]"
+                          : "border-white/15 bg-black/25 text-white/80 hover:text-white",
+                      )}
+                    >
+                      <Layers className="size-3" />
+                      <span>Explode</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExplodeMode(false);
+                        setAssembleRevision((n) => n + 1);
+                        triggerActionPopup("ASSEMBLED", "#38bdf8");
+                      }}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-black/25 py-1.5 font-mono text-[10px] text-white/80 hover:text-white"
+                    >
+                      <RotateCcw className="size-3" />
+                      <span>Assemble</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCameraMode("hero");
+                        setResetRevision((n) => n + 1);
+                      }}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-black/25 py-1.5 font-mono text-[10px] text-white/80 hover:text-white"
+                    >
+                      <span>Reset</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2 border-t border-white/10 pt-2.5">
+                    <CopyActionButton
+                      label="Share Layout"
+                      copiedLabel="Copied"
+                      onCopy={handleCopyShareLink}
+                      className={cx("flex-1 justify-center", renderStyle === "toon" ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]" : "border border-white/15 bg-white/10 text-white/85")}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => { setSceneMenuOpen(false); setFeedbackOpen(true); }}
+                      className={cx("spring-pill inline-flex items-center gap-1 rounded-xl px-3 py-2 font-mono text-[10px]", renderStyle === "toon" ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]" : "border border-white/15 bg-white/10 text-white/80")}
+                    >
+                      <span>Feedback</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setPaletteOpen(true); setSceneMenuOpen(false); }}
+                      className={cx("spring-pill inline-flex items-center gap-1 rounded-xl px-3 py-2 font-mono text-[10px]", renderStyle === "toon" ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]" : "border border-white/15 bg-white/10 text-white/80")}
+                    >
+                      <span>⌘K</span>
+                    </button>
+                  </div>
+                </div>
               )}
-            >
-              Reset View
-            </button>
-            <CopyActionButton
-              label="Share"
-              copiedLabel="Copied"
-              onCopy={handleCopyShareLink}
-              className="border-white/15 bg-[#0d1118]/50 text-white/85 backdrop-blur-xl hover:border-white/30 hover:text-white"
-            />
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              className={cx(
-                GLASS_DARK,
-                "spring-pill inline-flex items-center gap-1 rounded-full px-3 py-1.5 font-mono text-[11px] text-white/80 hover:text-white",
-              )}
-            >
-              <span>⌘K</span>
-            </button>
+            </div>
           </div>
         </header>
 
         {/* Right Floating Unified Inspect / Modify HUD */}
         <aside
+          style={{ transform: `translate3d(${inspectOffset.x}px, ${inspectOffset.y}px, 0)` }}
+          onPointerDown={onPanelDragStart("inspect")}
+          onPointerMove={onPanelDragMove}
+          onPointerUp={onPanelDragEnd}
+          onPointerCancel={onPanelDragEnd}
           className={cx(
-            GLASS_DARK,
-            "pointer-events-auto absolute right-4 top-20 z-20 hidden max-h-[calc(100dvh-160px)] w-72 flex-col gap-3 overflow-y-auto rounded-2xl p-4 sm:flex",
+            panelSurface,
+            "pointer-events-auto absolute right-4 top-20 z-20 hidden max-h-[calc(100dvh-175px)] w-72 cursor-grab flex-col gap-3 overflow-y-auto rounded-2xl p-4 active:cursor-grabbing sm:flex",
           )}
         >
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+            <div className="flex items-center gap-1.5 text-white/55">
+              <GripVertical className="size-3.5" />
+              <span className="font-mono text-[9px] uppercase tracking-[0.14em]">Drag Inspector</span>
+            </div>
+            {(inspectOffset.x !== 0 || inspectOffset.y !== 0) && (
+              <button type="button" onClick={() => setInspectOffset({x:0,y:0})} className="font-mono text-[9px] text-[#e58f3c] hover:text-white">Reset</button>
+            )}
+          </div>
           {selectedItem ? (
             <>
               <div className="flex items-start justify-between gap-2">
@@ -880,7 +1090,7 @@ export function DeskSpaceApp() {
                     className={cx(
                       "rounded-full p-1.5 transition-colors",
                       selectedItem.locked
-                        ? "bg-[#e58f3c]/20 text-[#e58f3c] hover:bg-[#e58f3c]/30"
+                        ? "bg-[#22c55e]/20 text-[#4ade80] hover:bg-[#22c55e]/30"
                         : "text-white/50 hover:bg-white/10 hover:text-white",
                     )}
                   >
@@ -892,7 +1102,14 @@ export function DeskSpaceApp() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSoundMuted((m) => !m)}
+                    onClick={() => {
+                      unlockAudioFromGesture();
+                      setSoundMuted((m) => {
+                        const next = !m;
+                        if (!next) playWooshSound(false);
+                        return next;
+                      });
+                    }}
                     aria-label={soundMuted ? "Unmute typing sound" : "Mute typing sound"}
                     title={soundMuted ? "Unmute typing sound" : "Mute typing sound"}
                     className="rounded-full p-1.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white"
@@ -935,7 +1152,7 @@ export function DeskSpaceApp() {
               )}
 
               {selectedItem.locked && (
-                <div className="flex items-center justify-between rounded-xl border border-[#e58f3c]/35 bg-[#e58f3c]/10 px-2.5 py-1.5 text-[11px] text-[#e58f3c]">
+                <div className="flex items-center justify-between rounded-xl border border-[#22c55e]/45 bg-[#22c55e]/15 px-2.5 py-1.5 text-[11px] text-[#4ade80]">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px]">
                     <Lock className="size-3" /> Position locked
                   </span>
@@ -1299,6 +1516,47 @@ export function DeskSpaceApp() {
                     </div>
                   )}
 
+                  {selectedItem.kind === "laptop_stand" && (
+                    <label className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-wider text-white/60">
+                      <span>Stand tilt</span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range" min={0} max={45} step={1}
+                          value={selectedItem.standAngleDeg ?? 18}
+                          onChange={(e) => handleUpdateSelected({ standAngleDeg: Number(e.target.value) })}
+                          className="w-24 accent-[#e58f3c]"
+                        />
+                        <span className="w-8 text-right text-[10px] text-white">{Math.round(selectedItem.standAngleDeg ?? 18)}°</span>
+                      </div>
+                    </label>
+                  )}
+
+                  {selectedItem.kind === "pc_case" && selectedItem.placement === "under_desk" && (
+                    <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
+                      <label className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-wider text-white/60">
+                        <span>Chassis shelf (under desk)</span>
+                        <button type="button" onClick={() => handleUpdateSelected({ caseShelfEnabled: !selectedItem.caseShelfEnabled })} className={cx("rounded-full border px-2 py-0.5 text-[9px]", selectedItem.caseShelfEnabled ? "border-[#4ade80] bg-[#4ade80]/15 text-[#86efac]" : "border-white/15 text-white/55")}>
+                          {selectedItem.caseShelfEnabled ? "On" : "Off"}
+                        </button>
+                      </label>
+                      {selectedItem.caseShelfEnabled && (
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {([
+                            ["caseShelfWidthCm","W", Math.max(selectedItem.widthCm + 10, 30)],
+                            ["caseShelfDepthCm","D", Math.max(selectedItem.depthCm + 10, 35)],
+                            ["caseShelfHeightCm","H", 8],
+                          ] as const).map(([k,label,def]) => (
+                            <label key={k} className="flex flex-col gap-0.5">
+                              <span className="font-mono text-[8px] uppercase text-white/35">{label} cm</span>
+                              <input type="number" min={10} max={180} value={Math.round((selectedItem[k] as number | undefined) ?? def)} onChange={(e)=>handleUpdateSelected({ [k]: Number(e.target.value) } as Partial<DeskItem>)} className="rounded-md border border-white/10 bg-black/35 px-1.5 py-1 font-mono text-[10px] text-white" />
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      <p className="text-[9px] text-white/35">Shelf mounts the chassis under the desk. Size it to your case (mATX / mid tower etc.).</p>
+                    </div>
+                  )}
+
                   {/* PC Case & Console Orientation + Placement */}
                   {(selectedItem.kind === "pc_case" || selectedItem.kind === "console") && (
                     <>
@@ -1416,39 +1674,67 @@ export function DeskSpaceApp() {
                         </div>
                       )}
                       {selectedItem.kind === "drawer_unit" && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[9px] uppercase text-white/50">
-                            Drawer
-                          </span>
-                          <div className="flex gap-1">
-                            {(
-                              [
-                                { id: "3_drawer", label: "3-Drw" },
-                                { id: "2_drawer_file", label: "File" },
-                                { id: "under_tray", label: "Tray" },
-                              ] as const
-                            ).map((st) => (
-                              <button
-                                key={st.id}
-                                type="button"
-                                onClick={() =>
-                                  handleUpdateSelected({
-                                    drawerStyle: st.id,
-                                    heightCm: st.id === "under_tray" ? 10 : 62,
-                                  })
-                                }
-                                className={cx(
-                                  "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                  (selectedItem.drawerStyle ?? "3_drawer") === st.id
-                                    ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                    : "border-white/15 text-white/60",
-                                )}
-                              >
-                                {st.label}
-                              </button>
-                            ))}
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[9px] uppercase text-white/50">
+                              Drawer
+                            </span>
+                            <div className="flex gap-1">
+                              {(
+                                [
+                                  { id: "3_drawer", label: "3-Drw" },
+                                  { id: "2_drawer_file", label: "File" },
+                                  { id: "under_tray", label: "Tray" },
+                                ] as const
+                              ).map((st) => (
+                                <button
+                                  key={st.id}
+                                  type="button"
+                                  onClick={() =>
+                                    handleUpdateSelected({
+                                      drawerStyle: st.id,
+                                      heightCm: st.id === "under_tray" ? 10 : 62,
+                                    })
+                                  }
+                                  className={cx(
+                                    "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                                    (selectedItem.drawerStyle ?? "3_drawer") === st.id
+                                      ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                                      : "border-white/15 text-white/60",
+                                  )}
+                                >
+                                  {st.label}
+                                </button>
+                              ))}
+                            </div>
                           </div>
-                        </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[9px] uppercase text-white/50">
+                              Drawers
+                            </span>
+                            <button
+                              type="button"
+                              aria-pressed={Boolean(selectedItem.drawersOpen)}
+                              onClick={() => {
+                                const nextOpen = !selectedItem.drawersOpen;
+                                handleUpdateSelected({ drawersOpen: nextOpen });
+                                handleDragMotion();
+                                triggerActionPopup(
+                                  nextOpen ? "DRAWERS OPEN" : "DRAWERS CLOSED",
+                                  "#38bdf8",
+                                );
+                              }}
+                              className={cx(
+                                "rounded-full border px-3 py-1 font-mono text-[10px] transition-colors",
+                                selectedItem.drawersOpen
+                                  ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#7dd3fc]"
+                                  : "border-white/15 text-white/75 hover:border-white/30 hover:text-white",
+                              )}
+                            >
+                              {selectedItem.drawersOpen ? "Close Drawers" : "Open Drawers"}
+                            </button>
+                          </div>
+                        </>
                       )}
                       {selectedItem.kind === "side_extension" && (
                         <div className="flex items-center justify-between gap-2">
@@ -1804,6 +2090,27 @@ export function DeskSpaceApp() {
                         className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/40 px-2 py-1 font-mono text-[11px] uppercase text-white"
                       />
                     )}
+
+                    {(selectedItem.markShape ?? "none") !== "none" && (
+                      <div className="mt-2">
+                        <span className="mb-1 block font-mono text-[8px] uppercase tracking-wider text-white/45">Mark color</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {MARK_COLOR_OPTIONS.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              title={c.label}
+                              onClick={() => handleUpdateSelected({ markColor: c.hex })}
+                              className={cx(
+                                "size-5 rounded-full border transition-transform hover:scale-110",
+                                (selectedItem.markColor ?? "#eef2f7") === c.hex ? "border-white ring-1 ring-[#e58f3c]" : "border-white/20",
+                              )}
+                              style={{ backgroundColor: c.hex }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {(selectedItem.markShape ?? "none") !== "none" && (
@@ -1873,8 +2180,13 @@ export function DeskSpaceApp() {
             <>
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/50">
-                    Desk Dimensions · {desk.locked ? "Locked" : "Drag Desk to Move"}
+                  <p
+                    className={cx(
+                      "font-mono text-[10px] uppercase tracking-[0.14em]",
+                      desk.locked ? "text-[#4ade80]" : "text-white/50",
+                    )}
+                  >
+                    Desk Dimensions · {desk.locked ? "Locked" : "Drag Green Arrows"}
                   </p>
                   <h2 className="text-sm font-semibold text-white">{desk.label}</h2>
                 </div>
@@ -1886,13 +2198,27 @@ export function DeskSpaceApp() {
                   className={cx(
                     "rounded-full p-1.5 transition-colors",
                     desk.locked
-                      ? "bg-[#e58f3c]/20 text-[#e58f3c] hover:bg-[#e58f3c]/30"
+                      ? "bg-[#22c55e]/20 text-[#4ade80] hover:bg-[#22c55e]/30"
                       : "text-white/50 hover:bg-white/10 hover:text-white",
                   )}
                 >
                   {desk.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
                 </button>
               </div>
+              {desk.locked && (
+                <div className="flex items-center justify-between rounded-xl border border-[#22c55e]/45 bg-[#22c55e]/15 px-2.5 py-1.5 text-[11px] text-[#4ade80]">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px]">
+                    <Lock className="size-3" /> Desk locked
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setDesk((d) => ({ ...d, locked: false }))}
+                    className="font-mono text-[10px] underline hover:text-white"
+                  >
+                    Unlock
+                  </button>
+                </div>
+              )}
               <div className="flex flex-col gap-1.5">
                 {DESK_PRESETS.map((preset) => (
                   <button
@@ -1997,8 +2323,8 @@ export function DeskSpaceApp() {
         {selectedItem && (
           <div
             className={cx(
-              GLASS_DARK,
-              "pointer-events-auto absolute inset-x-3 bottom-20 z-20 flex flex-col gap-2 rounded-2xl p-3.5 sm:hidden",
+              panelSurface,
+              "pointer-events-auto absolute inset-x-3 bottom-24 z-20 flex flex-col gap-2 rounded-2xl p-3.5 sm:hidden",
             )}
           >
             <div className="flex items-center justify-between gap-2">
@@ -2024,7 +2350,7 @@ export function DeskSpaceApp() {
                   className={cx(
                     "rounded-full border p-2",
                     selectedItem.locked
-                      ? "border-[#e58f3c] bg-[#e58f3c]/20 text-[#e58f3c]"
+                      ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
                       : "border-white/15 bg-white/5 text-white",
                   )}
                   aria-label={selectedItem.locked ? "Unlock item position" : "Lock item position"}
@@ -2065,7 +2391,7 @@ export function DeskSpaceApp() {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className={cx(GLASS_DARK, "w-full max-w-md overflow-hidden rounded-2xl p-3")}
+              className={cx(panelSurface, "w-full max-w-md overflow-hidden rounded-2xl p-3")}
             >
               <input
                 type="text"
@@ -2122,18 +2448,78 @@ export function DeskSpaceApp() {
           </div>
         )}
 
-        {/* Draggable + Retractable Glassmorphic Bottom Dock */}
+        {/* Local Feedback Modal (no login, anonymous/custom name, 2-day name expiry) */}
+        {feedbackOpen && (
+          <div
+            onClick={() => setFeedbackOpen(false)}
+            className="pointer-events-auto fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-24 backdrop-blur-xs"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className={cx(panelSurface, "w-full max-w-md overflow-hidden rounded-2xl p-3")}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
+                  Feedback · DeskSpace
+                </span>
+                <button type="button" onClick={() => setFeedbackOpen(false)} className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Close feedback">
+                  ✕
+                </button>
+              </div>
+              <p className="mt-2 text-[10px] text-white/55">
+                Local-only · no login required · your chosen name holds for 2 days.
+              </p>
+              <input
+                type="text"
+                value={feedbackName}
+                onChange={(e) => setFeedbackName(e.target.value)}
+                placeholder="Anonymous"
+                maxLength={24}
+                className="mt-2 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:outline-none"
+              />
+              <textarea
+                value={feedbackMsg}
+                onChange={(e) => setFeedbackMsg(e.target.value)}
+                placeholder="What should DeskSpace do better?"
+                maxLength={280}
+                rows={3}
+                className="mt-2 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={submitFeedback}
+                className="mt-3 w-full rounded-xl border border-[#e58f3c]/60 bg-[#e58f3c]/15 py-2 font-mono text-[10px] tracking-[0.14em] text-[#e58f3c] hover:bg-[#e58f3c]/25"
+              >
+                SEND FEEDBACK
+              </button>
+              {feedbackItems.length > 0 && (
+                <div className="mt-3 max-h-40 flex flex-col gap-1 overflow-y-auto">
+                  {feedbackItems.slice(0, 10).map((f) => (
+                    <div key={f.id} className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
+                      <p className="text-[10px] text-white/80">{f.message}</p>
+                      <p className="mt-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-white/40">
+                        {f.name} · {new Date(f.at).toLocaleDateString()}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Draggable + Retractable Dual-Styled Component Dock (Studio Glass vs. Toon Tactile) */}
         <div
           style={{
             transform: `translate3d(${dockOffset.x}px, ${dockOffset.y}px, 0)`,
           }}
-          className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-4"
+          className="pointer-events-none absolute inset-x-0 bottom-3.5 z-20 flex flex-col items-center gap-2 px-4"
         >
           {dockOpen ? (
             <div
               className={cx(
-                GLASS_DARK,
-                "pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1.5 transition-opacity duration-200",
+                panelSurface,
+                "pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-2xl p-2 transition-all duration-200",
               )}
             >
               <div
@@ -2142,29 +2528,54 @@ export function DeskSpaceApp() {
                 onPointerUp={onDockDragEnd}
                 onPointerCancel={onDockDragEnd}
                 title="Drag dock anywhere"
-                className="flex shrink-0 cursor-grab items-center px-1.5 text-white/40 hover:text-white/80 active:cursor-grabbing"
+                className="flex shrink-0 cursor-grab items-center px-1 text-white/40 hover:text-white/80 active:cursor-grabbing"
               >
-                <GripVertical className="size-3.5" />
+                <GripVertical className="size-4" />
               </div>
 
-              {ITEM_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.kind}
-                  type="button"
-                  onClick={() => handleAddItem(tpl.kind)}
-                  className="spring-pill inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white"
-                >
-                  <Plus className="size-3 text-[#e58f3c]" />
-                  <span>{tpl.label}</span>
-                </button>
-              ))}
+              {ITEM_TEMPLATES.map((tpl) => {
+                const Icon = KIND_ICONS[tpl.kind] ?? Box;
+                return (
+                  <button
+                    key={tpl.kind}
+                    type="button"
+                    onClick={() => {
+                      handleAddItem(tpl.kind);
+                      handleDragMotion();
+                    }}
+                    className={cx(
+                      "group flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-all",
+                      renderStyle === "toon"
+                        ? "border-2 border-[#080a0f] bg-[#212d42] shadow-[0_3px_0_#080a0f] hover:-translate-y-0.5 hover:bg-[#2a3852] active:translate-y-[2px] active:shadow-none"
+                        : "border border-white/10 bg-white/[0.04] hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.09]",
+                    )}
+                  >
+                    <span
+                      className={cx(
+                        "flex size-7 shrink-0 items-center justify-center rounded-lg",
+                        renderStyle === "toon"
+                          ? "border border-[#080a0f] bg-[#38bdf8]/20 text-[#7dd3fc]"
+                          : "bg-white/[0.07] text-[#e58f3c] group-hover:bg-[#e58f3c]/15",
+                      )}
+                    >
+                      <Icon className="size-3.5" />
+                    </span>
+                    <span className="flex flex-col leading-tight">
+                      <span className="text-[11px] font-semibold text-white">{tpl.label}</span>
+                      <span className="font-mono text-[9px] tabular-nums text-white/50">
+                        {tpl.widthCm}×{tpl.depthCm} cm
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
 
               {dockMoved && (
                 <button
                   type="button"
                   onClick={() => setDockOffset({ x: 0, y: 0 })}
                   title="Snap dock back to bottom"
-                  className="spring-pill ml-1 inline-flex shrink-0 items-center gap-1 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 font-mono text-[10px] text-white"
+                  className="spring-pill ml-1 inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-2 font-mono text-[10px] text-white"
                 >
                   <LocateFixed className="size-3 text-[#e58f3c]" />
                   <span>Snap</span>
@@ -2176,7 +2587,7 @@ export function DeskSpaceApp() {
                 onClick={() => setDockOpen(false)}
                 aria-label="Retract item dock"
                 title="Hide dock"
-                className="spring-pill ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/70 hover:bg-white/15 hover:text-white"
+                className="spring-pill ml-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 hover:bg-white/15 hover:text-white"
               >
                 <ChevronDown className="size-3.5" />
               </button>
@@ -2187,7 +2598,7 @@ export function DeskSpaceApp() {
               onClick={() => setDockOpen(true)}
               aria-label="Expand item dock"
               className={cx(
-                GLASS_DARK,
+                panelSurface,
                 "pointer-events-auto spring-pill inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-[11px] text-white/80 hover:text-white",
               )}
             >

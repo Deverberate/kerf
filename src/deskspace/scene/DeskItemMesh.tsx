@@ -45,6 +45,7 @@ interface DeskItemMeshProps {
   item: DeskItem;
   deskHeightCm: number;
   standElevationCm?: number;
+  standTiltDeg?: number;
   fitStatus: ItemFitStatus | undefined;
   selected: boolean;
   lightingMood: LightingMood;
@@ -67,6 +68,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   item,
   deskHeightCm,
   standElevationCm = 0,
+  standTiltDeg = 0,
   fitStatus,
   selected,
   lightingMood,
@@ -171,8 +173,18 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   });
 
   const fits = fitStatus?.fits ?? true;
-  const highlightColor = !fits ? "#eb7366" : selected ? "#e58f3c" : "#5ec79a";
+  const highlightColor = !fits
+    ? "#eb7366"
+    : selected
+      ? item.locked
+        ? "#4ade80"
+        : "#e58f3c"
+      : "#5ec79a";
   const showOutline = !fits || selected;
+
+  // Positive standTiltDeg tilts screen back (away from user) like a real stand.
+  const tiltRad = item.kind === "laptop" ? (-(standTiltDeg) * Math.PI) / 180 : 0;
+  const tiltLift = item.kind === "laptop" ? Math.abs(Math.sin(tiltRad)) * (d * 0.18) : 0;
 
   return (
     <group
@@ -186,6 +198,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
         onDragStart(item.id, e);
       }}
     >
+      <group position={[0, tiltLift, 0]} rotation={[-tiltRad, 0, 0]}>
       {item.kind === "monitor" && (
         <MonitorModel item={item} w={w} d={d} h={h} lightingMood={lightingMood} />
       )}
@@ -209,6 +222,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
       {item.kind === "drawer_unit" && <DrawerUnitModel item={item} w={w} d={d} h={h} />}
       {item.kind === "side_extension" && <SideExtensionModel item={item} w={w} d={d} h={h} />}
       {item.kind === "chair" && <ChairModel item={item} w={w} d={d} h={h} />}
+      </group>
 
       {standElevationCm === 0 && <ContactShadowPlane w={w} d={d} />}
 
@@ -237,8 +251,8 @@ function MarkPlane({
 }) {
   const shape = item.markShape ?? "none";
   const tex = useMemo(
-    () => (shape !== "none" ? getLidMarkTexture(shape, item.markInitials) : null),
-    [shape, item.markInitials],
+    () => (shape !== "none" ? getLidMarkTexture(shape, item.markInitials, item.markColor) : null),
+    [shape, item.markInitials, item.markColor],
   );
   if (!tex) return null;
 
@@ -453,27 +467,37 @@ function LaptopModel({
 
 function LaptopStandModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
   const color = item.finishColor ?? "#2c333f";
+  const angleDeg = Math.max(0, Math.min(45, item.standAngleDeg ?? 18));
+  const angle = (angleDeg * Math.PI) / 180;
+  const hingeY = h * 0.55;
   return (
     <group>
       {/* Base Foot */}
-      <mesh position={[0, 0.005, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w * 0.9, 0.01, d * 0.85]} />
+      <mesh position={[0, 0.006, 0]} castShadow receiveShadow>
+        <boxGeometry args={[w * 0.92, 0.012, d * 0.9]} />
         <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.26} />
       </mesh>
       {/* Support Arms */}
-      <mesh position={[-w * 0.32, h * 0.5, -d * 0.1]} rotation={[-0.25, 0, 0]} castShadow>
-        <boxGeometry args={[0.022, h * 0.95, 0.028]} />
+      <mesh position={[-w * 0.32, hingeY * 0.5, -d * 0.05]} rotation={[-0.12, 0, 0]} castShadow>
+        <boxGeometry args={[0.022, hingeY, 0.028]} />
         <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} />
       </mesh>
-      <mesh position={[w * 0.32, h * 0.5, -d * 0.1]} rotation={[-0.25, 0, 0]} castShadow>
-        <boxGeometry args={[0.022, h * 0.95, 0.028]} />
+      <mesh position={[w * 0.32, hingeY * 0.5, -d * 0.05]} rotation={[-0.12, 0, 0]} castShadow>
+        <boxGeometry args={[0.022, hingeY, 0.028]} />
         <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} />
       </mesh>
-      {/* Top Cradle Plate */}
-      <mesh position={[0, h - 0.006, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w * 0.94, 0.008, d * 0.92]} />
-        <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} clearcoat={0.2} />
-      </mesh>
+      {/* Tilt platform (editable angle) */}
+      <group position={[0, hingeY, -d * 0.12]} rotation={[angle, 0, 0]}>
+        <mesh position={[0, 0, d * 0.18]} castShadow receiveShadow>
+          <boxGeometry args={[w * 0.94, 0.01, d * 0.92]} />
+          <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} clearcoat={0.2} />
+        </mesh>
+        {/* Front lip */}
+        <mesh position={[0, 0.012, d * 0.6]} castShadow>
+          <boxGeometry args={[w * 0.72, 0.014, 0.02]} />
+          <meshPhysicalMaterial color="#11161d" metalness={0.4} roughness={0.35} />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -924,9 +948,31 @@ function PcCaseModel({
   const panelLook = item.panelLook ?? "smoked_glass";
   const ledColor = !fits ? "#eb7366" : (item.accentColor ?? "#34d399");
   const ledIntensity = item.accentIntensity ?? 1.4;
+  const shelfEnabled = Boolean(item.caseShelfEnabled) && item.placement === "under_desk";
+  const shelfW = ((item.caseShelfWidthCm ?? Math.max(item.widthCm + 10, 30)) * CM_TO_M);
+  const shelfD = ((item.caseShelfDepthCm ?? Math.max(item.depthCm + 10, 35)) * CM_TO_M);
+  const shelfH = ((item.caseShelfHeightCm ?? 8) * CM_TO_M);
 
   return (
     <group>
+      {shelfEnabled && (
+        <group position={[0, -shelfH - 0.01, 0]}>
+          <mesh position={[0, shelfH - 0.008, 0]} castShadow receiveShadow>
+            <boxGeometry args={[shelfW, 0.016, shelfD]} />
+            <meshPhysicalMaterial color="#2a2f39" roughness={0.42} metalness={0.35} />
+          </mesh>
+          {([[-1,-1],[1,-1],[-1,1],[1,1]] as const).map(([sx,sz],i)=>(
+            <mesh key={i} position={[sx*(shelfW/2-0.02), (shelfH-0.016)/2, sz*(shelfD/2-0.02)]} castShadow>
+              <boxGeometry args={[0.02, shelfH - 0.016, 0.02]} />
+              <meshPhysicalMaterial color="#6b7280" roughness={0.35} metalness={0.7} />
+            </mesh>
+          ))}
+          <mesh position={[0, shelfH + 0.001, shelfD/2 - 0.01]} castShadow>
+            <boxGeometry args={[shelfW * 0.7, 0.01, 0.02]} />
+            <meshPhysicalMaterial color="#11151c" roughness={0.5} metalness={0.2} />
+          </mesh>
+        </group>
+      )}
       <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[w, h, d]} />
         <meshPhysicalMaterial color={finishColor} metalness={0.62} roughness={0.34} clearcoat={0.25} />
@@ -1013,28 +1059,91 @@ function DrawerUnitModel({ item, w, d, h }: { item: DeskItem; w: number; d: numb
   const casterH = style === "under_tray" ? 0 : 0.04;
   const bodyH = h - casterH;
   const drawerCount = style === "under_tray" ? 1 : style === "2_drawer_file" ? 2 : 3;
+  const isOpen = Boolean(item.drawersOpen);
+
+  const drawerRefs = useRef<Array<THREE.Group | null>>([]);
+  const drawerOffsetsRef = useRef<number[]>([0, 0, 0]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    for (let idx = 0; idx < drawerCount; idx++) {
+      const grp = drawerRefs.current[idx];
+      if (!grp) continue;
+      // Top drawer (highest idx) slides out furthest for a natural staggered look
+      const openRatio = drawerCount === 1 ? 0.44 : idx === drawerCount - 1 ? 0.48 : idx === 1 ? 0.28 : 0.14;
+      const targetZ = isOpen ? d * openRatio : 0;
+      const cur = drawerOffsetsRef.current[idx] ?? 0;
+      if (Math.abs(cur - targetZ) > 0.0004) {
+        const next = THREE.MathUtils.damp(cur, targetZ, 9.5, dt);
+        drawerOffsetsRef.current[idx] = next;
+        grp.position.z = d / 2 + 0.005 + next;
+      } else if (cur !== targetZ) {
+        drawerOffsetsRef.current[idx] = targetZ;
+        grp.position.z = d / 2 + 0.005 + targetZ;
+      }
+    }
+  });
+
+  const boxDepth = d * 0.72;
 
   return (
     <group>
-      {/* Main cabinet box */}
-      <mesh position={[0, casterH + bodyH / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, bodyH, d]} />
+      {/* Main cabinet shell */}
+      <mesh position={[0, casterH + bodyH / 2, -0.004]} castShadow receiveShadow>
+        <boxGeometry args={[w, bodyH, d - 0.008]} />
         <meshPhysicalMaterial color={bodyColor} roughness={0.5} metalness={0.2} />
       </mesh>
-      {/* Drawer fronts + handles */}
+      {/* Dark interior shadow face behind sliding drawers */}
+      <mesh position={[0, casterH + bodyH / 2, d / 2 - 0.004]}>
+        <planeGeometry args={[w * 0.88, bodyH * 0.9]} />
+        <meshBasicMaterial color="#090b10" />
+      </mesh>
+      {/* Sliding Drawer Boxes + Fronts + Handles */}
       {Array.from({ length: drawerCount }).map((_, idx) => {
         const slotH = (bodyH - 0.02) / drawerCount;
         const cy = casterH + 0.01 + slotH * (idx + 0.5);
+        const trayH = slotH * 0.62;
+        const trayW = w * 0.84;
         return (
-          <group key={idx} position={[0, cy, d / 2 + 0.005]}>
+          <group
+            key={idx}
+            ref={(el) => {
+              drawerRefs.current[idx] = el;
+            }}
+            position={[0, cy, d / 2 + 0.005]}
+          >
+            {/* Front face */}
             <mesh castShadow>
-              <boxGeometry args={[w * 0.92, slotH * 0.88, 0.012]} />
+              <boxGeometry args={[w * 0.92, slotH * 0.88, 0.014]} />
               <meshPhysicalMaterial color={bodyColor} roughness={0.42} metalness={0.25} />
             </mesh>
-            <mesh position={[0, slotH * 0.22, 0.012]}>
-              <boxGeometry args={[w * 0.36, 0.01, 0.012]} />
+            {/* Metallic Handle */}
+            <mesh position={[0, slotH * 0.22, 0.013]}>
+              <boxGeometry args={[w * 0.36, 0.011, 0.012]} />
               <meshStandardMaterial color={accent} metalness={0.75} roughness={0.28} />
             </mesh>
+            {/* Hollow Drawer Tray Body (visible when slid open) */}
+            <group position={[0, -slotH * 0.1, -boxDepth / 2 - 0.006]}>
+              {/* Bottom */}
+              <mesh position={[0, -trayH / 2 + 0.005, 0]}>
+                <boxGeometry args={[trayW, 0.01, boxDepth]} />
+                <meshStandardMaterial color="#181d26" roughness={0.65} />
+              </mesh>
+              {/* Left & right drawer walls */}
+              <mesh position={[-trayW / 2 + 0.006, 0, 0]}>
+                <boxGeometry args={[0.012, trayH, boxDepth]} />
+                <meshStandardMaterial color="#212733" roughness={0.6} />
+              </mesh>
+              <mesh position={[trayW / 2 - 0.006, 0, 0]}>
+                <boxGeometry args={[0.012, trayH, boxDepth]} />
+                <meshStandardMaterial color="#212733" roughness={0.6} />
+              </mesh>
+              {/* Back wall */}
+              <mesh position={[0, 0, -boxDepth / 2 + 0.006]}>
+                <boxGeometry args={[trayW, trayH, 0.012]} />
+                <meshStandardMaterial color="#212733" roughness={0.6} />
+              </mesh>
+            </group>
           </group>
         );
       })}

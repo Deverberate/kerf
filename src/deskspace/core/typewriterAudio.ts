@@ -51,6 +51,53 @@ export function playTypewriterTick(muted: boolean) {
   }
 }
 
+let cachedNoiseBuf: AudioBuffer | null = null;
+
+/**
+ * Generates a subtle, non-copyrighted cartoon "woosh" sound using filtered noise.
+ */
+export function playWooshSound(muted: boolean) {
+  if (muted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    const duration = 0.16;
+    if (!cachedNoiseBuf || cachedNoiseBuf.sampleRate !== ctx.sampleRate) {
+      const length = Math.floor(ctx.sampleRate * duration);
+      const buf = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      cachedNoiseBuf = buf;
+    }
+
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = cachedNoiseBuf;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.setValueAtTime(1.8, now);
+    filter.frequency.setValueAtTime(920, now);
+    filter.frequency.exponentialRampToValueAtTime(220, now + duration);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + duration);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
 export function useTypewriterText(
   fullText: string,
   triggerKey: string | null,
@@ -78,6 +125,7 @@ export function useTypewriterText(
       }
       setCount(i);
       if (i % 4 === 0) {
+        // Sound is feedback, not motion: respect mute only.
         playTypewriterTick(mutedRef.current);
       }
     }, 22);
@@ -89,4 +137,13 @@ export function useTypewriterText(
     displayText: fullText.slice(0, count),
     isTyping: count < fullText.length,
   };
+}
+
+// Unlock WebAudio on first user gesture (some browsers suspend until gesture).
+export function unlockAudioFromGesture() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  if (ctx.state === "suspended") {
+    void ctx.resume().catch(() => {});
+  }
 }

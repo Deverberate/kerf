@@ -7,22 +7,22 @@ export const ROOM_MOOD_PRESETS: Record<
   late_night: {
     mood: "late_night",
     label: "Dark Studio",
-    wallColor: "#0a0c11",
-    floorColor: "#07090d",
-    accentColor: "#2580c2",
+    wallColor: "#1b2230",
+    floorColor: "#111620",
+    accentColor: "#38bdf8",
   },
   golden_hour: {
     mood: "golden_hour",
-    label: "Warm Evening",
-    wallColor: "#161111",
-    floorColor: "#0f0b0b",
-    accentColor: "#ffb774",
+    label: "Cozy Bedroom",
+    wallColor: "#3a2a24",
+    floorColor: "#2a1f1a",
+    accentColor: "#ffbf7a",
   },
   studio_overcast: {
     mood: "studio_overcast",
     label: "Daylight",
-    wallColor: "#20252f",
-    floorColor: "#151921",
+    wallColor: "#31394a",
+    floorColor: "#1e2430",
     accentColor: "#dbe6f5",
   },
 };
@@ -245,6 +245,16 @@ export const LID_MARK_OPTIONS = [
   { id: "stripe", label: "Stripe" },
   { id: "grid", label: "Grid" },
   { id: "initials", label: "Initials" },
+] as const;
+
+export const MARK_COLOR_OPTIONS = [
+  { id: "paper", label: "Paper", hex: "#eef2f7" },
+  { id: "amber", label: "Amber", hex: "#f5a45a" },
+  { id: "sky", label: "Sky", hex: "#7dd3fc" },
+  { id: "mint", label: "Mint", hex: "#6ee7b7" },
+  { id: "rose", label: "Rose", hex: "#fda4af" },
+  { id: "violet", label: "Violet", hex: "#c4b5fd" },
+  { id: "graphite", label: "Graphite", hex: "#a1aab8" },
 ] as const;
 
 export const SCREEN_PATTERNS = [

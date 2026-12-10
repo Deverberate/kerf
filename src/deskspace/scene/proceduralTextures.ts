@@ -207,9 +207,10 @@ export function getKeyboardTexture(variant: "tkl" | "laptop"): THREE.CanvasTextu
 export function getLidMarkTexture(
   mark: "dot" | "ring" | "stripe" | "grid" | "initials",
   initials = "",
+  color = "#eef2f7",
 ): THREE.CanvasTexture {
   const cleanInitials = initials.trim().slice(0, 4).toUpperCase() || "DS";
-  const key = `lidmark:${mark}:${cleanInitials}`;
+  const key = `lidmark:${mark}:${cleanInitials}:${color}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -220,8 +221,9 @@ export function getLidMarkTexture(
 
   if (ctx) {
     ctx.clearRect(0, 0, 256, 256);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.92;
     ctx.lineWidth = 6;
 
     if (mark === "dot") {

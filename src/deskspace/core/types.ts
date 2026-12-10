@@ -85,6 +85,7 @@ export interface DeskItem {
   /** Original geometric mark / user initials */
   markShape?: LidMarkKind;
   markInitials?: string;
+  markColor?: string;
   markSize?: number; // 0.3 .. 1.2 scale
   markOpacity?: number; // 0.1 .. 1.0
   markOffsetX?: number; // -0.3 .. 0.3
@@ -100,6 +101,8 @@ export interface DeskItem {
 
   /** Laptop specific */
   lidOpen?: boolean;
+  /** Laptop tilt in degrees (used when placed on a stand) */
+  laptopTiltDeg?: number;
 
   /** Monitor specific */
   standType?: "center_foot" | "wide_legs" | "arm_plate";
@@ -129,8 +132,18 @@ export interface DeskItem {
   /** Desk shelf / riser options */
   shelfStyle?: "riser" | "dual_tier" | "cubby";
 
+  /** Laptop stand platform tilt (0 = flat) */
+  standAngleDeg?: number;
+
+  /** Under-desk chassis shelf (PC case support) */
+  caseShelfEnabled?: boolean;
+  caseShelfWidthCm?: number;
+  caseShelfDepthCm?: number;
+  caseShelfHeightCm?: number;
+
   /** Drawer pedestal / under-desk tray options */
   drawerStyle?: "3_drawer" | "2_drawer_file" | "under_tray";
+  drawersOpen?: boolean;
 
   /** Side extension / desk wing options */
   extensionStyle?: "l_wing" | "open_shelf" | "peg_frame";
