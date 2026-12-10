@@ -45,6 +45,7 @@ import {
   ACCENT_GLOW_OPTIONS,
   ANIMATED_WALLPAPERS,
   CATEGORY_SIZE_PRESETS,
+  DEFAULT_DEMO_DESK,
   DEFAULT_DEMO_ITEMS,
   DESK_PRESETS,
   HARDWARE_FINISHES,
@@ -73,7 +74,7 @@ import type {
 import { playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
 import { DeskStage3D, type SnapBurstSpec } from "./scene/DeskStage3D";
 
-const STORAGE_KEY = "deskspace.layout.v6";
+const STORAGE_KEY = "deskspace.layout.v7";
 const GLASS_STUDIO =
   "bg-[#0b0e14]/42 backdrop-blur-xl border border-white/12 shadow-[0_16px_48px_rgba(0,0,0,0.35)] text-[#edf1f5]";
 const TOON_SURFACE =
@@ -150,7 +151,7 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
     }
   }
   return {
-    desk: DESK_PRESETS[2]!,
+    desk: DEFAULT_DEMO_DESK,
     items: [...DEFAULT_DEMO_ITEMS],
   };
 }

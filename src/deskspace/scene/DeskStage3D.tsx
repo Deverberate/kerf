@@ -407,6 +407,8 @@ export function DeskStage3D({
                 item={item}
                 deskHeightCm={renderDesk.heightCm}
                 standElevationCm={standElev}
+                standKind={stand?.kind}
+                standDepthCm={stand?.depthCm ?? 0}
                 standTiltDeg={standTiltDeg}
                 fitStatus={fit}
                 selected={item.id === selectedId}

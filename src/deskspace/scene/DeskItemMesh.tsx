@@ -45,6 +45,8 @@ interface DeskItemMeshProps {
   item: DeskItem;
   deskHeightCm: number;
   standElevationCm?: number;
+  standKind?: DeskItem["kind"];
+  standDepthCm?: number;
   standTiltDeg?: number;
   fitStatus: ItemFitStatus | undefined;
   selected: boolean;
@@ -68,6 +70,8 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   item,
   deskHeightCm,
   standElevationCm = 0,
+  standKind,
+  standDepthCm = 0,
   standTiltDeg = 0,
   fitStatus,
   selected,
@@ -89,12 +93,15 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   const x = item.xCm * CM_TO_M;
   const z = item.zCm * CM_TO_M;
   const deskTopY = deskHeightCm * CM_TO_M;
+  const onLaptopStand = item.kind === "laptop" && standKind === "laptop_stand" && standElevationCm > 0;
   const baseY =
     item.placement === "under_desk"
       ? item.kind === "drawer_unit" && item.drawerStyle === "under_tray"
         ? Math.max(0.05, deskTopY - 0.028 - h)
         : 0.002
-      : deskTopY + standElevationCm * CM_TO_M;
+      : onLaptopStand
+        ? deskTopY + standElevationCm * CM_TO_M * 0.55
+        : deskTopY + standElevationCm * CM_TO_M;
   const explodeOffsetM = explodeMode ? (EXPLODE_ELEVATION_M[item.kind] ?? 0) : 0;
   const targetY = baseY + explodeOffsetM;
   const rotY = (-item.rotationDeg * Math.PI) / 180;
@@ -182,9 +189,11 @@ export const DeskItemMesh = memo(function DeskItemMesh({
       : "#5ec79a";
   const showOutline = !fits || selected;
 
-  // Positive standTiltDeg tilts screen back (away from user) like a real stand.
-  const tiltRad = item.kind === "laptop" ? (-(standTiltDeg) * Math.PI) / 180 : 0;
-  const tiltLift = item.kind === "laptop" ? Math.abs(Math.sin(tiltRad)) * (d * 0.18) : 0;
+  // Match LaptopStandModel's exact hinge pivot & tilted cradle surface when stacked.
+  const standAngleRad = onLaptopStand
+    ? (Math.max(0, Math.min(45, standTiltDeg)) * Math.PI) / 180
+    : 0;
+  const standDs = onLaptopStand ? standDepthCm * CM_TO_M : 0;
 
   return (
     <group
@@ -198,7 +207,11 @@ export const DeskItemMesh = memo(function DeskItemMesh({
         onDragStart(item.id, e);
       }}
     >
-      <group position={[0, tiltLift, 0]} rotation={[-tiltRad, 0, 0]}>
+      <group
+        position={onLaptopStand ? [0, 0, -standDs * 0.12] : [0, 0, 0]}
+        rotation={[standAngleRad, 0, 0]}
+      >
+      <group position={onLaptopStand ? [0, 0.005, standDs * 0.18] : [0, 0, 0]}>
       {item.kind === "monitor" && (
         <MonitorModel item={item} w={w} d={d} h={h} lightingMood={lightingMood} />
       )}
@@ -222,6 +235,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
       {item.kind === "drawer_unit" && <DrawerUnitModel item={item} w={w} d={d} h={h} />}
       {item.kind === "side_extension" && <SideExtensionModel item={item} w={w} d={d} h={h} />}
       {item.kind === "chair" && <ChairModel item={item} w={w} d={d} h={h} />}
+      </group>
       </group>
 
       {standElevationCm === 0 && <ContactShadowPlane w={w} d={d} />}
