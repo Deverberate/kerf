@@ -51,6 +51,8 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 import { evaluateClearances, type ClearanceZoneResult } from "./core/clearanceMath";
 import { evaluateDeskFit, getAdjustmentSuggestions } from "./core/fitMath";
 import { findBestFitSpot } from "./core/fitSolver";
+import { LAYOUT_TEMPLATES, type DeskLayoutTemplate } from "./core/layoutTemplates";
+import { exportPlanSheetPng } from "./core/planSheetExport";
 import {
   ACCENT_GLOW_OPTIONS,
   ANIMATED_WALLPAPERS,
@@ -107,6 +109,53 @@ function formatRenderStyleLabel(style: RenderStyle): string {
   if (style === "blueprint") return "Blueprint";
   return "Studio";
 }
+
+const GUIDED_TOUR_STEPS: readonly {
+  title: string;
+  body: string;
+  camera: CameraMode;
+  rulers: boolean;
+  clearances: boolean;
+  style?: RenderStyle;
+}[] = [
+  {
+    title: "1 / 5 · Size Your Desk",
+    body: "Drag green handles directly on the desk edges or pick cm / inch presets in the Inspector.",
+    camera: "hero",
+    rulers: false,
+    clearances: false,
+  },
+  {
+    title: "2 / 5 · Plan View & Rulers",
+    body: "Switch to Plan view for 10 cm / 50 cm perimeter ticks and live margin badges to neighbors.",
+    camera: "top",
+    rulers: true,
+    clearances: false,
+  },
+  {
+    title: "3 / 5 · Live Clearances",
+    body: "Clearances animate drawer pull-outs, laptop lids, and chair pull-back — clamping at obstructions.",
+    camera: "hero",
+    rulers: false,
+    clearances: true,
+  },
+  {
+    title: "4 / 5 · Sun Arc & Blueprint CAD",
+    body: "Sweep the Sun / Time slider from Dawn to Late Night, or toggle Toon, Studio, and Blueprint styles.",
+    camera: "sweep",
+    rulers: true,
+    clearances: false,
+    style: "blueprint",
+  },
+  {
+    title: "5 / 5 · Export Spec Sheet",
+    body: "Download a 1920×1080 Plan Sheet with Hero 3D, scaled 2D plan, inventory, and scannable QR link.",
+    camera: "hero",
+    rulers: false,
+    clearances: false,
+    style: "studio",
+  },
+];
 
 const KIND_ICONS: Record<DeskItemKind, typeof Monitor> = {
   monitor: Monitor,
@@ -365,6 +414,7 @@ export function DeskSpaceApp() {
   const [fitQueryW, setFitQueryW] = useState(61);
   const [fitQueryD, setFitQueryD] = useState(21);
   const [fitQueryH, setFitQueryH] = useState(44);
+  const [tourStep, setTourStep] = useState<number | null>(null);
   const [pulseItemId, setPulseItemId] = useState<string | null>(null);
   const [focusItemSignal, setFocusItemSignal] = useState<{ itemId: string; seq: number } | null>(null);
   const [assembleRevision, setAssembleRevision] = useState(0);
@@ -1007,6 +1057,73 @@ export function DeskSpaceApp() {
     triggerActionPopup("POSTER SAVED", "#e58f3c");
   };
 
+  const handleExportPlanSheet = () => {
+    const srcCanvas = canvasElementRef.current;
+    if (!srcCanvas) {
+      toast("3D canvas not ready yet");
+      return;
+    }
+    const lightingLabel =
+      timeOfDay !== null ? formatSunClock(timeOfDay) : ROOM_MOOD_PRESETS[roomTheme.mood].label;
+    const shareUrl =
+      typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "https://deskspace.embarko.app";
+    exportPlanSheetPng({
+      srcCanvas,
+      desk,
+      items,
+      fitReport,
+      clearanceReport,
+      renderStyle,
+      lightingLabel,
+      unit,
+      shareUrl,
+    });
+    toast.success("Full Plan Sheet exported (1920×1080)");
+    triggerActionPopup("PLAN SHEET SAVED", "#7dd3fc");
+  };
+
+  const handleApplyTemplate = (tpl: DeskLayoutTemplate) => {
+    setDesk({ ...tpl.desk });
+    setItems(tpl.items.map((it) => ({ ...it })));
+    const moodPreset = ROOM_MOOD_PRESETS[tpl.mood];
+    setTimeOfDay(null);
+    setRoomTheme({
+      mood: moodPreset.mood,
+      wallColor: moodPreset.wallColor,
+      floorColor: moodPreset.floorColor,
+      accentColor: moodPreset.accentColor,
+    });
+    setSelectedId(null);
+    setExplodeMode(false);
+    setHideItems(false);
+    setAssembleRevision((n) => n + 1);
+    setSceneMenuOpen(false);
+    toast.success(`Loaded "${tpl.name}" (Example layout — editable)`);
+    triggerActionPopup(tpl.name.toUpperCase(), "#5ec79a");
+  };
+
+  const goToTourStep = (stepIndex: number | null) => {
+    setTourStep(stepIndex);
+    if (stepIndex === null) return;
+    const step = GUIDED_TOUR_STEPS[stepIndex];
+    if (!step) return;
+    setCameraMode(step.camera);
+    setResetRevision((n) => n + 1);
+    setShowDimensions(step.rulers);
+    setShowClearances(step.clearances);
+    if (step.style) setRenderStyle(step.style);
+    if (step.clearances) {
+      const target =
+        items.find((it) => it.kind === "drawer_unit") ??
+        items.find((it) => it.kind === "laptop") ??
+        items[0];
+      if (target) setSelectedId(target.id);
+    } else if (stepIndex === 0) {
+      setSelectedId(null);
+    }
+    setSceneMenuOpen(false);
+  };
+
   const submitFeedback = () => {
     const name = (feedbackName.trim() || "Anonymous").slice(0, 24);
     const message = feedbackMsg.trim().slice(0, 280);
@@ -1610,6 +1727,14 @@ export function DeskSpaceApp() {
                     </button>
                     <button
                       type="button"
+                      onClick={handleExportPlanSheet}
+                      className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#7dd3fc]/40 bg-[#7dd3fc]/12 py-1.5 font-mono text-[10px] text-[#e0f2fe] hover:bg-[#7dd3fc]/20"
+                    >
+                      <Download className="size-3 text-[#7dd3fc]" />
+                      <span>Export Full Plan Sheet + QR</span>
+                    </button>
+                    <button
+                      type="button"
                       aria-pressed={showClearances}
                       onClick={() => {
                         setShowClearances((v) => {
@@ -1648,6 +1773,34 @@ export function DeskSpaceApp() {
                       <Square className="size-3" />
                       <span>Rulers</span>
                     </button>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
+                        Templates (Example · Editable)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => goToTourStep(0)}
+                        className="font-mono text-[9px] text-[#5ec79a] hover:underline"
+                      >
+                        20s Tour →
+                      </button>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {LAYOUT_TEMPLATES.map((tpl) => (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => handleApplyTemplate(tpl)}
+                          title={tpl.tagline}
+                          className="rounded-lg border border-white/15 bg-black/25 px-2 py-1 font-mono text-[9.5px] text-white/80 transition-colors hover:border-[#5ec79a]/60 hover:text-white"
+                        >
+                          {tpl.name}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 border-t border-white/10 pt-2.5">
@@ -3485,6 +3638,86 @@ export function DeskSpaceApp() {
                     <span className="font-mono text-[10px] text-[#e58f3c]">Preset</span>
                   </button>
                 ))}
+                {LAYOUT_TEMPLATES.filter((t) =>
+                  `${t.name} ${t.tagline}`.toLowerCase().includes(paletteQuery.toLowerCase()),
+                ).map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => {
+                      handleApplyTemplate(tpl);
+                      setPaletteOpen(false);
+                      setPaletteQuery("");
+                    }}
+                    className="flex items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-white/85 hover:bg-white/10"
+                  >
+                    <span>Template: {tpl.name}</span>
+                    <span className="font-mono text-[10px] text-[#5ec79a]">Example</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Interactive 5-Step Guided Tour Floating Bar */}
+        {tourStep !== null && GUIDED_TOUR_STEPS[tourStep] && (
+          <div className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-3">
+            <div
+              className={cx(
+                panelSurface,
+                "pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-2xl p-3.5 shadow-2xl",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5ec79a]">
+                  {GUIDED_TOUR_STEPS[tourStep]!.title}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => goToTourStep(null)}
+                  className="font-mono text-[10px] text-white/55 hover:text-white"
+                >
+                  Skip Tour
+                </button>
+              </div>
+              <p className="text-xs leading-relaxed text-white/85">
+                {GUIDED_TOUR_STEPS[tourStep]!.body}
+              </p>
+              <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center gap-1">
+                  {GUIDED_TOUR_STEPS.map((_, idx) => (
+                    <span
+                      key={idx}
+                      className={cx(
+                        "h-1.5 rounded-full transition-all",
+                        idx === tourStep ? "w-5 bg-[#5ec79a]" : "w-1.5 bg-white/25",
+                      )}
+                    />
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {tourStep > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => goToTourStep(tourStep - 1)}
+                      className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[10px] text-white/80 hover:text-white"
+                    >
+                      Back
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      tourStep < GUIDED_TOUR_STEPS.length - 1
+                        ? goToTourStep(tourStep + 1)
+                        : goToTourStep(null)
+                    }
+                    className="spring-pill rounded-lg bg-[#5ec79a] px-3 py-1 font-mono text-[10px] font-semibold text-[#090b0e]"
+                  >
+                    {tourStep < GUIDED_TOUR_STEPS.length - 1 ? "Next Step →" : "Done"}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
