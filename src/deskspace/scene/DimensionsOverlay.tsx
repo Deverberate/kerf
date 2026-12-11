@@ -30,6 +30,8 @@ export function buildDimensionLabels(params: {
   tightestMargin: TightestMarginInfo | null;
   unit: LengthUnit;
   showDimensions: boolean;
+  /** Phones: at most one projected tag so the small viewport stays readable. */
+  compact?: boolean;
 }): ProjectedLabelSpec[] {
   const {
     desk,
@@ -42,13 +44,14 @@ export function buildDimensionLabels(params: {
     tightestMargin,
     unit,
     showDimensions,
+    compact = false,
   } = params;
   if (!showDimensions && !selectedItem && !hoveredItem && !activeSuggestion) return [];
 
   const labels: ProjectedLabelSpec[] = [];
   const topY = desk.heightCm;
 
-  if (showDimensions) {
+  if (showDimensions && !compact) {
     labels.push({
       id: "desk-w",
       text: `W ${formatLen(desk.widthCm, unit)}`,
@@ -63,7 +66,7 @@ export function buildDimensionLabels(params: {
     });
   }
 
-  if (hoveredItem && hoveredItem.id !== selectedItem?.id) {
+  if (hoveredItem && !compact && hoveredItem.id !== selectedItem?.id) {
     const hoverY =
       hoveredItem.placement === "under_desk"
         ? hoveredItem.heightCm
@@ -83,43 +86,43 @@ export function buildDimensionLabels(params: {
 
   if (selectedItem) {
     const baseY = selectedItem.placement === "under_desk" ? selectedItem.heightCm : topY + selectedItem.heightCm;
-    const dimsText = formatDims(
-      selectedItem.widthCm,
-      selectedItem.depthCm,
-      selectedItem.heightCm,
-      unit,
-    );
-    labels.push({
-      id: "sel-dims",
-      text: `${selectedItem.label} · ${dimsText}`,
-      tone: "neutral",
-      localCm: [selectedItem.xCm, baseY + 12, selectedItem.zCm],
-    });
-
     const selClr = clearanceReport?.items[selectedItem.id];
-    if (selClr?.mechanismLabel) {
+
+    if (!compact) {
+      const dimsText = formatDims(
+        selectedItem.widthCm,
+        selectedItem.depthCm,
+        selectedItem.heightCm,
+        unit,
+      );
+      // Fold the mechanism number into the same tag instead of stacking a second bubble.
+      const mechText = selClr?.hasConflict && selClr.mechanismLabel ? ` · ${selClr.mechanismLabel}` : "";
       labels.push({
-        id: "sel-mech",
-        text: selClr.mechanismLabel,
-        tone: selClr.hasConflict ? "warn" : "accent",
-        localCm: [selectedItem.xCm, baseY + 22, selectedItem.zCm],
+        id: "sel-dims",
+        text: `${selectedItem.label} · ${dimsText}${mechText}`,
+        tone: "neutral",
+        localCm: [selectedItem.xCm, baseY + 12, selectedItem.zCm],
       });
     }
 
     if (tightestMargin) {
-      labels.push({
-        id: "sel-margin",
-        text:
-          tightestMargin.distanceCm < 0
-            ? `Overhang ${Math.abs(tightestMargin.distanceCm)} cm`
-            : `${formatLen(tightestMargin.distanceCm, unit)} to ${tightestMargin.targetLabel}`,
-        tone: tightestMargin.distanceCm <= 2 ? "warn" : "good",
-        localCm: [selectedItem.xCm, Math.max(8, topY + 3), selectedItem.zCm + effectiveBaseDimensions(selectedItem).d / 2 + 8],
-      });
+      const isTight = tightestMargin.distanceCm <= 2;
+      // On phones only surface the tag when it is actually a warning.
+      if (!compact || isTight) {
+        labels.push({
+          id: "sel-margin",
+          text:
+            tightestMargin.distanceCm < 0
+              ? `Overhang ${Math.abs(tightestMargin.distanceCm)} cm`
+              : `${formatLen(tightestMargin.distanceCm, unit)} to ${tightestMargin.targetLabel}`,
+          tone: isTight ? "warn" : "good",
+          localCm: [selectedItem.xCm, Math.max(8, topY + 3), selectedItem.zCm + effectiveBaseDimensions(selectedItem).d / 2 + 8],
+        });
+      }
     }
   }
 
-  if (activeSuggestion && activeSuggestion.suggestedXCm !== null && activeSuggestion.suggestedZCm !== null) {
+  if (activeSuggestion && activeSuggestion.suggestedXCm !== null && activeSuggestion.suggestedZCm !== null && !compact) {
     const target = items.find((it) => it.id === activeSuggestion.itemId);
     if (target) {
       const midX = (target.xCm + activeSuggestion.suggestedXCm) * 0.5;
@@ -134,10 +137,10 @@ export function buildDimensionLabels(params: {
     }
   }
 
-  if (showDimensions) {
+  if (showDimensions && !compact) {
     let warnShown = 0;
     for (const item of items) {
-      if (warnShown >= 3) break;
+      if (warnShown >= 1) break;
       const st = fitReport.items[item.id];
       const clr = clearanceReport?.items[item.id];
       const hasIssue = (st && !st.fits) || Boolean(clr?.hasConflict);
@@ -246,16 +249,16 @@ export function DeskRulers3D({
           {[1, -1].map((side) => (
             <group key={`wrail-${side}`}>
               <mesh position={[0, topY, side * (hd + 0.055)]}>
-                <boxGeometry args={[wM, 0.003, 0.004]} />
-                <meshBasicMaterial color={lineColor} transparent opacity={side === 1 ? 0.85 : 0.45} />
+                <boxGeometry args={[wM, 0.004, 0.006]} />
+                <meshBasicMaterial color={lineColor} transparent opacity={side === 1 ? 0.92 : 0.55} />
               </mesh>
               {widthTicks.map((t) => (
                 <mesh
                   key={`wt-${side}-${t.x.toFixed(3)}`}
-                  position={[t.x, topY, side * (hd + (t.major ? 0.044 : 0.05))]}
+                  position={[t.x, topY, side * (hd + (t.major ? 0.04 : 0.048))]}
                 >
-                  <boxGeometry args={[t.major ? 0.004 : 0.002, 0.003, t.major ? 0.026 : 0.014]} />
-                  <meshBasicMaterial color={tickColor} transparent opacity={t.major ? 0.85 : 0.45} />
+                  <boxGeometry args={[t.major ? 0.007 : 0.004, 0.004, t.major ? 0.038 : 0.022]} />
+                  <meshBasicMaterial color={tickColor} transparent opacity={t.major ? 0.95 : 0.68} />
                 </mesh>
               ))}
             </group>
@@ -265,16 +268,16 @@ export function DeskRulers3D({
           {[1, -1].map((side) => (
             <group key={`drail-${side}`}>
               <mesh position={[side * (hw + 0.055), topY, 0]}>
-                <boxGeometry args={[0.004, 0.003, dM]} />
-                <meshBasicMaterial color={lineColor} transparent opacity={side === 1 ? 0.85 : 0.45} />
+                <boxGeometry args={[0.006, 0.004, dM]} />
+                <meshBasicMaterial color={lineColor} transparent opacity={side === 1 ? 0.92 : 0.55} />
               </mesh>
               {depthTicks.map((t) => (
                 <mesh
                   key={`dt-${side}-${t.z.toFixed(3)}`}
-                  position={[side * (hw + (t.major ? 0.044 : 0.05)), topY, t.z]}
+                  position={[side * (hw + (t.major ? 0.04 : 0.048)), topY, t.z]}
                 >
-                  <boxGeometry args={[t.major ? 0.026 : 0.014, 0.003, t.major ? 0.004 : 0.002]} />
-                  <meshBasicMaterial color={tickColor} transparent opacity={t.major ? 0.85 : 0.45} />
+                  <boxGeometry args={[t.major ? 0.038 : 0.022, 0.004, t.major ? 0.007 : 0.004]} />
+                  <meshBasicMaterial color={tickColor} transparent opacity={t.major ? 0.95 : 0.68} />
                 </mesh>
               ))}
             </group>
@@ -360,7 +363,13 @@ export function FitPreviewGhostMesh({
     >
       <mesh>
         <boxGeometry args={[w * CM_TO_M, h * CM_TO_M, d * CM_TO_M]} />
-        <meshBasicMaterial color={color} transparent opacity={0.22} depthWrite={false} />
+        <meshBasicMaterial
+          color={color}
+          transparent
+          opacity={0.12}
+          depthWrite={false}
+          toneMapped={false}
+        />
       </mesh>
       <lineSegments geometry={edgesGeo}>
         <lineBasicMaterial color={color} transparent opacity={0.95} />

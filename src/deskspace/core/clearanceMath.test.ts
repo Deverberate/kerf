@@ -11,6 +11,9 @@ describe("clearanceMath", () => {
     const evalRes = evaluateClearances(DEFAULT_DEMO_DESK, DEFAULT_DEMO_ITEMS, fit);
     expect(evalRes.kneeZone.comfortable).toBe(true);
     expect(evalRes.items["item-drawer-1"]?.mechanismMaxRatio).toBe(1);
+    // The demo layout is the first impression: it must open with zero clearance
+    // alerts, or the status pill contradicts the scene on load.
+    expect(evalRes.conflictCount).toBe(0);
   });
 
   it("clamps drawer pull-out ratio when an obstacle blocks its front axis", () => {

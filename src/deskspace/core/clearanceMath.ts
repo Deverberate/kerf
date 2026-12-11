@@ -13,6 +13,8 @@ export interface ClearanceZoneResult {
   centerCm: [number, number, number];
   /** Box dimensions in world-aligned/item-aligned cm [w, h, d] */
   sizeCm: [number, number, number];
+  /** Bottom of the zone in desk-local cm (floor for under-desk, desk top for on-desk) */
+  bottomYCm: number;
   /** Rotation around Y in degrees for rendering the box */
   rotationDeg: number;
 }
@@ -68,8 +70,17 @@ function sweepAvailableAlongDir(
   dirZ: number,
   halfWidthSpan: number,
   requiredCm: number,
-  blockers: Array<{ id: string; label: string; aabb: ReturnType<typeof getWorldAabb2D> }>,
+  blockers: Array<{
+    id: string;
+    label: string;
+    aabb: ReturnType<typeof getWorldAabb2D>;
+    bottomYCm: number;
+    topYCm: number;
+  }>,
   backWallZCm: number | null,
+  /** Vertical band the sweep cares about: taller/lower obstacles outside it are ignored. */
+  zoneBottomCm = 0,
+  zoneTopCm = Number.POSITIVE_INFINITY,
 ): { availableCm: number; blockedById?: string; blockedByLabel?: string } {
   let availableCm = requiredCm;
   let blockedById: string | undefined;
@@ -88,6 +99,8 @@ function sweepAvailableAlongDir(
   const orthoZ = dirX;
 
   for (const b of blockers) {
+    // Items entirely below or above the swept band cannot physically block it.
+    if (b.topYCm <= zoneBottomCm + 0.5 || b.bottomYCm >= zoneTopCm - 0.5) continue;
     const bcx = (b.aabb.minX + b.aabb.maxX) * 0.5;
     const bcz = (b.aabb.minZ + b.aabb.maxZ) * 0.5;
     const bHalfW = (b.aabb.maxX - b.aabb.minX) * 0.5;
@@ -189,6 +202,12 @@ export function evaluateClearances(
           : 0
         : desk.heightCm + (stand ? stand.heightCm : 0);
 
+    // A laptop with its lid open occupies far more vertical space than its closed body.
+    // Using the closed height made the lid sweep graze low risers/shelves behind it.
+    const clearanceH = item.kind === "laptop" && item.lidOpen ? Math.max(h, 24) : h;
+    const bandBottomCm = baseYCm;
+    const bandTopCm = baseYCm + Math.max(8, clearanceH * 0.85);
+
     // Collect relevant 2D blockers on same height horizon
     const blockers = items
       .filter((other) => {
@@ -206,12 +225,22 @@ export function evaluateClearances(
         if (other.kind === "pen" || other.kind === "phone") return false;
         return true;
       })
-      .map((other) => ({
-        id: other.id,
-        label: other.label,
-        aabb: getWorldAabb2D(other),
-        topYCm: desk.heightCm + effectiveBaseDimensions(other).h,
-      }));
+      .map((other) => {
+        const otherH = effectiveBaseDimensions(other).h;
+        const otherBottom =
+          other.placement === "under_desk"
+            ? other.kind === "drawer_unit" && other.drawerStyle === "under_tray"
+              ? Math.max(0, desk.heightCm - 3.2 - otherH)
+              : 0
+            : desk.heightCm;
+        return {
+          id: other.id,
+          label: other.label,
+          aabb: getWorldAabb2D(other),
+          bottomYCm: otherBottom,
+          topYCm: otherBottom + otherH,
+        };
+      });
 
     let mechanismMaxRatio = 1;
     let mechanismLabel: string | undefined;
@@ -228,6 +257,8 @@ export function evaluateClearances(
         spec.frontCm,
         blockers,
         null,
+        bandBottomCm,
+        bandTopCm,
       );
       const zoneLen = spec.frontCm;
       const blocked = sweep.availableCm < spec.frontCm - 0.5;
@@ -240,10 +271,11 @@ export function evaluateClearances(
         blockedByLabel: sweep.blockedByLabel,
         centerCm: [
           item.xCm + frontX * (d * 0.5 + zoneLen * 0.5),
-          baseYCm + h * 0.5,
+          baseYCm + clearanceH * 0.5,
           item.zCm + frontZ * (d * 0.5 + zoneLen * 0.5),
         ],
-        sizeCm: [Math.max(8, w * 0.9), Math.max(8, h * 0.85), zoneLen],
+        sizeCm: [Math.max(8, w * 0.9), Math.max(8, clearanceH * 0.85), zoneLen],
+        bottomYCm: baseYCm,
         rotationDeg: item.rotationDeg,
       });
       if (item.kind === "drawer_unit") {
@@ -264,6 +296,8 @@ export function evaluateClearances(
         spec.rearCm,
         blockers,
         backWallZCm,
+        bandBottomCm,
+        bandTopCm,
       );
       const blocked = sweep.availableCm < spec.rearCm - 0.5;
       zones.push({
@@ -275,10 +309,11 @@ export function evaluateClearances(
         blockedByLabel: sweep.blockedByLabel,
         centerCm: [
           item.xCm + rearX * (d * 0.5 + spec.rearCm * 0.5),
-          baseYCm + h * 0.5,
+          baseYCm + clearanceH * 0.5,
           item.zCm + rearZ * (d * 0.5 + spec.rearCm * 0.5),
         ],
-        sizeCm: [Math.max(8, w * 0.9), Math.max(8, h * 0.85), spec.rearCm],
+        sizeCm: [Math.max(8, w * 0.9), Math.max(8, clearanceH * 0.85), spec.rearCm],
+        bottomYCm: baseYCm,
         rotationDeg: item.rotationDeg,
       });
       if (item.kind === "laptop" || item.kind === "chair") {
@@ -289,12 +324,29 @@ export function evaluateClearances(
     }
 
     if (spec?.topCm && spec.topCm > 0) {
+      const itemTopY = baseYCm + h;
       let availableTop = spec.topCm;
       let blockedByLabel: string | undefined;
       if (item.placement === "under_desk") {
         availableTop = Math.max(0, desk.heightCm - 3.2 - h);
         if (availableTop < spec.topCm) {
           blockedByLabel = "Desk Underside";
+        }
+      } else {
+        // Overhead obstacles (a raised shelf or shelf wing above this item).
+        const footprint = getWorldAabb2D(item);
+        for (const b of blockers) {
+          if (b.bottomYCm < itemTopY - 0.5) continue;
+          const overlapsX =
+            b.aabb.maxX > footprint.minX + 0.5 && b.aabb.minX < footprint.maxX - 0.5;
+          const overlapsZ =
+            b.aabb.maxZ > footprint.minZ + 0.5 && b.aabb.minZ < footprint.maxZ - 0.5;
+          if (!overlapsX || !overlapsZ) continue;
+          const gap = b.bottomYCm - itemTopY;
+          if (gap < availableTop) {
+            availableTop = Math.max(0, gap);
+            blockedByLabel = b.label;
+          }
         }
       }
       const blocked = availableTop < spec.topCm - 0.5;
@@ -304,8 +356,9 @@ export function evaluateClearances(
         availableCm: Number(availableTop.toFixed(1)),
         blocked,
         blockedByLabel,
-        centerCm: [item.xCm, baseYCm + h + spec.topCm * 0.5, item.zCm],
+        centerCm: [item.xCm, itemTopY + spec.topCm * 0.5, item.zCm],
         sizeCm: [Math.max(10, w * 0.92), spec.topCm, Math.max(10, d * 0.92)],
+        bottomYCm: itemTopY,
         rotationDeg: item.rotationDeg,
       });
     }
@@ -315,6 +368,7 @@ export function evaluateClearances(
       let blockedById: string | undefined;
       let blockedByLabel: string | undefined;
       for (const b of blockers) {
+        if (b.topYCm <= baseYCm + 0.5 || b.bottomYCm >= baseYCm + h - 0.5) continue;
         const dx = Math.max(b.aabb.minX - item.xCm, 0, item.xCm - b.aabb.maxX);
         const dz = Math.max(b.aabb.minZ - item.zCm, 0, item.zCm - b.aabb.maxZ);
         const dist = Math.hypot(dx, dz);
@@ -333,6 +387,7 @@ export function evaluateClearances(
         blockedByLabel,
         centerCm: [item.xCm, baseYCm + h * 0.65, item.zCm],
         sizeCm: [spec.swingCm * 2, Math.max(10, h * 0.6), spec.swingCm * 2],
+        bottomYCm: baseYCm,
         rotationDeg: 0,
       });
     }

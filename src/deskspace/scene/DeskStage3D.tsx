@@ -16,7 +16,7 @@ import {
 } from "postprocessing";
 
 import type { ClearanceEvaluation } from "../core/clearanceMath";
-import { snapToGrid } from "../core/fitMath";
+import { snapToGrid, effectiveBaseDimensions } from "../core/fitMath";
 import { computeTightestMargin } from "../core/fitSolver";
 import type { LengthUnit } from "../core/units";
 import type {
@@ -87,6 +87,8 @@ interface DeskStage3DProps {
   clearanceReport?: ClearanceEvaluation;
   showClearances?: boolean;
   showDimensions?: boolean;
+  /** Hide UI-only 3D helpers for clean poster / plan-sheet captures. */
+  snapshotMode?: boolean;
   unit?: LengthUnit;
   previewGhost?: { item: DeskItem; fits: boolean } | null;
   adjustments?: readonly AdjustmentSuggestion[];
@@ -132,6 +134,7 @@ export function DeskStage3D({
   clearanceReport,
   showClearances = false,
   showDimensions = false,
+  snapshotMode = false,
   unit = "cm",
   previewGhost = null,
   adjustments = [],
@@ -273,7 +276,7 @@ export function DeskStage3D({
     () => (selectedItemObj ? computeTightestMargin(renderDesk, renderItems, selectedItemObj) : null),
     [renderDesk, renderItems, selectedItemObj],
   );
-  const rulersVisible = Boolean(showDimensions || cameraMode === "top");
+  const rulersVisible = Boolean((showDimensions || cameraMode === "top") && !snapshotMode);
   const dimLabels = useMemo(
     () =>
       buildDimensionLabels({
@@ -281,12 +284,13 @@ export function DeskStage3D({
         items: renderItems,
         fitReport,
         clearanceReport,
-        selectedItem: hideItems ? null : selectedItemObj,
-        hoveredItem: hideItems || draggingTarget ? null : hoveredItemObj,
-        activeSuggestion: hideItems ? null : activeSuggestion,
-        tightestMargin: hideItems ? null : tightestMargin,
+        selectedItem: hideItems || snapshotMode ? null : selectedItemObj,
+        hoveredItem: hideItems || draggingTarget || snapshotMode ? null : hoveredItemObj,
+        activeSuggestion: hideItems || snapshotMode ? null : activeSuggestion,
+        tightestMargin: hideItems || snapshotMode ? null : tightestMargin,
         unit,
         showDimensions: rulersVisible,
+        compact: isCompact,
       }),
     [
       renderDesk,
@@ -295,12 +299,14 @@ export function DeskStage3D({
       clearanceReport,
       hideItems,
       draggingTarget,
+      snapshotMode,
       selectedItemObj,
       hoveredItemObj,
       activeSuggestion,
       tightestMargin,
       unit,
       rulersVisible,
+      isCompact,
     ],
   );
   const dimLabelRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -493,7 +499,7 @@ export function DeskStage3D({
           resetRevision={resetRevision}
           controlsEnabled={!draggingTarget}
           reducedMotion={reducedMotion}
-          hasSelection={hasSelection && !hideItems}
+          hasSelection={hasSelection && !hideItems && !snapshotMode}
           focusItemSignal={focusItemSignal}
         />
 
@@ -524,7 +530,7 @@ export function DeskStage3D({
           <DeskMesh
             desk={renderDesk}
             renderStyle={renderStyle}
-            deskSelected={!selectedId}
+            deskSelected={!snapshotMode && !selectedId}
             hideItems={hideItems}
             onDeskPointerDown={handleDeskDragStart}
           />
@@ -543,7 +549,7 @@ export function DeskStage3D({
           />
 
           {/* In-scene Clash-of-Clans-style Green Resize Handles (unlocked item or desk) */}
-          {!explodeMode && !hideItems && (
+          {!explodeMode && !hideItems && !snapshotMode && (
             <GreenResizeHandles
               desk={renderDesk}
               selectedItem={selectedId ? itemsById.get(selectedId) ?? null : null}
@@ -552,13 +558,13 @@ export function DeskStage3D({
             />
           )}
 
-          {!hideItems && clearanceReport && (
+          {!hideItems && !snapshotMode && clearanceReport && (
             <ClearanceLayer
               clearance={clearanceReport}
               selectedId={selectedId}
               showAll={showClearances}
               pulseItemId={pulseItemId}
-              reducedMotion={reducedMotion}
+              isBlueprint={renderStyle === "blueprint"}
             />
           )}
 
@@ -568,12 +574,12 @@ export function DeskStage3D({
             fitReport={fitReport}
             clearanceReport={clearanceReport}
             showRulers={rulersVisible}
-            selectedItem={hideItems ? null : selectedItemObj}
-            activeSuggestion={hideItems ? null : activeSuggestion}
+            selectedItem={hideItems || snapshotMode ? null : selectedItemObj}
+            activeSuggestion={hideItems || snapshotMode ? null : activeSuggestion}
             isBlueprint={renderStyle === "blueprint"}
           />
 
-          {previewGhost && (
+          {previewGhost && !snapshotMode && (
             <FitPreviewGhostMesh
               item={previewGhost.item}
               fits={previewGhost.fits}
@@ -597,8 +603,8 @@ export function DeskStage3D({
                 standTiltDeg={standTiltDeg}
                 fitStatus={fit}
                 clearanceStatus={clearanceReport?.items[item.id]}
-                pulseWarning={pulseItemId === item.id}
-                selected={item.id === selectedId}
+                pulseWarning={!snapshotMode && pulseItemId === item.id}
+                selected={!snapshotMode && item.id === selectedId}
                 lightingMood={lightingMood}
                 renderStyle={renderStyle}
                 explodeMode={explodeMode}
@@ -1385,19 +1391,19 @@ function RoomArchitecture({
 
         {/* Right Back-Wall Warm Framed Art (matte paper so it never blooms) */}
         <group position={[1.04, 1.42, wallBackZ + 0.018]}>
-          <mesh castShadow>
+          <mesh castShadow userData={{ skipOutline: true }}>
             <boxGeometry args={[0.44, 0.54, 0.022]} />
             <meshStandardMaterial color="#181c24" roughness={0.5} />
           </mesh>
-          <mesh position={[0, 0, 0.013]}>
+          <mesh position={[0, 0, 0.013]} userData={{ skipOutline: true }}>
             <planeGeometry args={[0.37, 0.47]} />
             <meshStandardMaterial color="#c7c1b4" roughness={0.97} />
           </mesh>
-          <mesh position={[0, 0.05, 0.016]}>
+          <mesh position={[0, 0.05, 0.016]} userData={{ skipOutline: true }}>
             <circleGeometry args={[0.09, 24]} />
             <meshStandardMaterial color="#d98236" roughness={0.7} />
           </mesh>
-          <mesh position={[0, -0.1, 0.016]}>
+          <mesh position={[0, -0.1, 0.016]} userData={{ skipOutline: true }}>
             <planeGeometry args={[0.24, 0.09]} />
             <meshStandardMaterial color="#2a3548" roughness={0.75} />
           </mesh>
@@ -1470,19 +1476,19 @@ function RoomArchitecture({
           { z: 0.24, accent: "#475569" },
         ].map((frame, i) => (
           <group key={i} position={[wallLeftX + 0.016, 1.4, frame.z]} rotation={[0, Math.PI / 2, 0]}>
-            <mesh castShadow>
+            <mesh castShadow userData={{ skipOutline: true }}>
               <boxGeometry args={[0.38, 0.48, 0.02]} />
               <meshStandardMaterial color="#12161e" roughness={0.5} />
             </mesh>
-            <mesh position={[0, 0, 0.012]}>
+            <mesh position={[0, 0, 0.012]} userData={{ skipOutline: true }}>
               <planeGeometry args={[0.32, 0.42]} />
               <meshStandardMaterial color="#c7c1b4" roughness={0.97} />
             </mesh>
-            <mesh position={[0, 0.04, 0.015]}>
+            <mesh position={[0, 0.04, 0.015]} userData={{ skipOutline: true }}>
               <circleGeometry args={[0.075, 24]} />
               <meshStandardMaterial color={frame.accent} roughness={0.65} />
             </mesh>
-            <mesh position={[0, -0.1, 0.015]}>
+            <mesh position={[0, -0.1, 0.015]} userData={{ skipOutline: true }}>
               <planeGeometry args={[0.18, 0.022]} />
               <meshStandardMaterial color="#1d2330" roughness={0.7} />
             </mesh>
@@ -2114,7 +2120,7 @@ function CameraRig({
     controls.enableZoom = true;
     controls.zoomSpeed = 0.85;
     controls.minDistance = 0.6;
-    controls.maxDistance = 6.5;
+    controls.maxDistance = 20;
 
     const onStart = () => {
       presetTransitionRef.current = false;
@@ -2140,6 +2146,17 @@ function CameraRig({
     }
   }, [controlsEnabled]);
 
+  useEffect(() => {
+    if (!camera) return;
+    // A straight-down plan needs a defined roll, otherwise Three's default up
+    // axis leaves the desk diagonally rotated across the frame.
+    if (cameraMode === "top") {
+      camera.up.set(0, 0, -1);
+    } else {
+      camera.up.set(0, 1, 0);
+    }
+  }, [camera, cameraMode]);
+
   useFrame((_, delta) => {
     const controls = controlsRef.current;
     if (!controls) return;
@@ -2161,7 +2178,8 @@ function CameraRig({
         _targetPos.set(ix + 0.72, iy + 0.56, iz + 0.92);
         _targetLook.set(ix, iy, iz);
       } else if (cameraMode === "top") {
-        _targetPos.set(cx, deskTopY + deskSpan * 1.45, cz + 0.01);
+        // Long focal length (20 deg FOV) yields an almost-orthographic plan view.
+        _targetPos.set(cx, deskTopY + Math.max(2.6, deskSpan * 2.55), cz + 0.005);
         _targetLook.set(cx, deskTopY, cz);
       } else if (cameraMode === "seated") {
         const chair = items.find((it) => it.kind === "chair");
@@ -2195,20 +2213,50 @@ function CameraRig({
       } else {
         const aspect = Math.max(0.4, size.width / Math.max(1, size.height));
         const isPortrait = aspect < 0.95;
-        // Portrait: stay close enough that the desk fills the frame, but cap the
-        // pullback so a 235 cm desk still clears both edges on a phone.
-        const portraitPull = isPortrait ? THREE.MathUtils.clamp(0.94 / aspect, 1.0, 1.2) : 1.0;
-        const elevBoost = isPortrait ? 1.06 : 1.0;
-        _targetPos.set(
-          cx + deskSpan * 1.18 * portraitPull,
-          deskTopY + 0.92 * elevBoost,
-          cz + deskSpan * 1.48 * portraitPull,
-        );
-        _targetLook.set(
-          cx + (isPortrait ? 0.1 : 0.04),
-          deskTopY + (isPortrait ? 0.1 : 0.14),
-          cz + 0.06,
-        );
+
+        if (isPortrait) {
+          // Fit the desk AND everything on/around it (chair, side wing, pedestal)
+          // to the narrow portrait frustum, so no wing or monitor gets sliced.
+          let minX = -desk.widthCm / 2;
+          let maxX = desk.widthCm / 2;
+          let minZ = -desk.depthCm / 2;
+          let maxZ = desk.depthCm / 2;
+          for (const it of items) {
+            const { w, d } = effectiveBaseDimensions(it);
+            const rad = (it.rotationDeg * Math.PI) / 180;
+            const hx = Math.abs((w / 2) * Math.cos(rad)) + Math.abs((d / 2) * Math.sin(rad));
+            const hz = Math.abs((w / 2) * Math.sin(rad)) + Math.abs((d / 2) * Math.cos(rad));
+            minX = Math.min(minX, it.xCm - hx);
+            maxX = Math.max(maxX, it.xCm + hx);
+            minZ = Math.min(minZ, it.zCm - hz);
+            maxZ = Math.max(maxZ, it.zCm + hz);
+          }
+          const centerX = ((minX + maxX) / 2) * CM_TO_M;
+          const centerZ = ((minZ + maxZ) / 2) * CM_TO_M;
+          const dirX = 0.56;
+          const dirZ = 0.83;
+          // Project full layout span perpendicular to view ray so wings stay framed without over-zooming out.
+          const projectedHalfW =
+            dirZ * (((maxX - minX) * 0.5) * CM_TO_M) +
+            dirX * (((maxZ - minZ) * 0.5) * CM_TO_M);
+          const vFov = 46;
+          const tanHalfH = Math.tan(THREE.MathUtils.degToRad(vFov) / 2) * aspect;
+          const horizDist = THREE.MathUtils.clamp((projectedHalfW * 1.06) / Math.max(0.16, tanHalfH), 2.35, 5.2);
+          const elev = Math.max(0.88, horizDist * 0.36);
+          _targetPos.set(
+            cx + centerX + dirX * horizDist,
+            deskTopY + elev,
+            cz + centerZ + dirZ * horizDist,
+          );
+          _targetLook.set(cx + centerX, deskTopY + 0.08, cz + centerZ);
+        } else {
+          _targetPos.set(
+            cx + deskSpan * 1.18,
+            deskTopY + 0.92,
+            cz + deskSpan * 1.48,
+          );
+          _targetLook.set(cx + 0.04, deskTopY + 0.14, cz + 0.06);
+        }
       }
 
       const dampSpeed = cameraMode === "sweep" && !reducedMotion ? 3.2 : 7;
@@ -2226,8 +2274,8 @@ function CameraRig({
 
     if (camera instanceof THREE.PerspectiveCamera) {
       const aspect = Math.max(0.4, size.width / Math.max(1, size.height));
-      const baseFov = aspect < 0.85 ? 42 : 36;
-      const targetFov = hasSelection ? baseFov - 1.5 : baseFov;
+      const baseFov = cameraMode === "top" ? 20 : aspect < 0.85 ? 46 : 36;
+      const targetFov = cameraMode === "top" ? 20 : hasSelection ? baseFov - 1.5 : baseFov;
       const nextFov = reducedMotion ? targetFov : THREE.MathUtils.damp(camera.fov, targetFov, 6, delta);
       if (Math.abs(camera.fov - nextFov) > 0.01) {
         camera.fov = nextFov;

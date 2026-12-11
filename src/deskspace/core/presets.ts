@@ -8,8 +8,10 @@ import type {
 } from "./types";
 
 export const DEFAULT_ITEM_CLEARANCE: Partial<Record<DeskItemKind, ClearanceSpec>> = {
-  monitor: { rearCm: 6, frontCm: 45, topCm: 8, note: "Example clearance — editable" },
-  laptop: { rearCm: 8, topCm: 22, note: "Example clearance — editable" },
+  // Front "clearance" for a monitor is viewing distance, not an obstacle-free zone:
+  // keyboards/laptops legitimately live there, so only rear vent + top headroom are enforced.
+  monitor: { rearCm: 6, topCm: 8, note: "Example clearance — editable" },
+  laptop: { rearCm: 2, topCm: 22, note: "Example clearance — editable" },
   drawer_unit: { frontCm: 36, note: "Example clearance — editable" },
   pc_case: { rearCm: 10, topCm: 10, note: "Example clearance — editable" },
   chair: { rearCm: 42, note: "Example clearance — editable" },

@@ -408,6 +408,7 @@ export function DeskSpaceApp() {
   const [hideItems, setHideItems] = useState(false);
   const [showClearances, setShowClearances] = useState(false);
   const [showDimensions, setShowDimensions] = useState(false);
+  const [snapshotMode, setSnapshotMode] = useState(false);
   const [fitCheckOpen, setFitCheckOpen] = useState(false);
   const [fitQueryLabel, setFitQueryLabel] = useState('27" Monitor');
   const [fitQueryKind, setFitQueryKind] = useState<DeskItemKind>("monitor");
@@ -900,7 +901,49 @@ export function DeskSpaceApp() {
   const handleAddItem = (kind: DeskItem["kind"]) => {
     const tpl = ITEM_TEMPLATES.find((t) => t.kind === kind);
     if (!tpl) return;
-    const id = `item-${kind}-${Date.now().toString(36)}`;
+    let id = `item-${kind}-${Date.now().toString(36)}`;
+    while (items.some((it) => it.id === id)) {
+      id = `item-${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`;
+    }
+
+    // Drop new gear into the largest free spot instead of dead-center on top of
+    // existing items (which used to add 3 conflicts per click).
+    let xCm =
+      kind === "side_extension"
+        ? Math.round(desk.widthCm / 2 + tpl.widthCm / 2 + 2)
+        : kind === "drawer_unit"
+          ? Math.round(desk.widthCm / 2 - tpl.widthCm / 2 - 4)
+          : 0;
+    let zCm =
+      kind === "chair"
+        ? Math.round(desk.depthCm / 2 + 44)
+        : kind === "desk_shelf"
+          ? -Math.round(desk.depthCm / 2 - tpl.depthCm / 2 - 4)
+          : 0;
+    let rotationDeg: 0 | 90 | 180 | 270 = 0;
+
+    if (
+      (tpl.defaultPlacement === "on_desk" && kind !== "side_extension") ||
+      kind === "drawer_unit" ||
+      kind === "chair"
+    ) {
+      const solved = findBestFitSpot(desk, items, {
+        kind,
+        label: tpl.label,
+        widthCm: tpl.widthCm,
+        depthCm: tpl.depthCm,
+        heightCm: tpl.heightCm,
+        placement: tpl.defaultPlacement,
+      });
+      if (solved.bestSpot) {
+        xCm = solved.bestSpot.xCm;
+        zCm = solved.bestSpot.zCm;
+        rotationDeg = (solved.bestSpot.rotationDeg ?? 0) as 0 | 90 | 180 | 270;
+      } else if (solved.validSpotCount === 0) {
+        toast(`No free spot on this desk for ${tpl.label} — move it into place`);
+      }
+    }
+
     const newItem: DeskItem = {
       id,
       kind: tpl.kind,
@@ -908,19 +951,9 @@ export function DeskSpaceApp() {
       widthCm: tpl.widthCm,
       depthCm: tpl.depthCm,
       heightCm: tpl.heightCm,
-      xCm:
-        kind === "side_extension"
-          ? Math.round(desk.widthCm / 2 + tpl.widthCm / 2 + 2)
-          : kind === "drawer_unit"
-            ? Math.round(desk.widthCm / 2 - tpl.widthCm / 2 - 4)
-            : 0,
-      zCm:
-        kind === "chair"
-          ? Math.round(desk.depthCm / 2 + 44)
-          : kind === "desk_shelf"
-            ? -Math.round(desk.depthCm / 2 - tpl.depthCm / 2 - 4)
-            : 0,
-      rotationDeg: 0,
+      xCm,
+      zCm,
+      rotationDeg,
       placement: tpl.defaultPlacement,
       finishColor:
         kind === "laptop"
@@ -995,12 +1028,23 @@ export function DeskSpaceApp() {
     }
   };
 
-  const handleExportPoster = () => {
+  /** Let React commit snapshotMode and the next WebGL frame land before reading pixels. */
+  const waitForCleanFrame = () =>
+    new Promise<void>((resolve) => {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => window.setTimeout(resolve, 90)),
+      );
+    });
+
+  const handleExportPoster = async () => {
     const srcCanvas = canvasElementRef.current;
     if (!srcCanvas) {
       toast("3D canvas not ready yet");
       return;
     }
+    setSnapshotMode(true);
+    await waitForCleanFrame();
+    try {
     const width = 1920;
     const height = 1080;
     const out = document.createElement("canvas");
@@ -1062,31 +1106,40 @@ export function DeskSpaceApp() {
     link.click();
     toast.success("Hero poster exported (1920×1080)");
     triggerActionPopup("POSTER SAVED", "#e58f3c");
+    } finally {
+      setSnapshotMode(false);
+    }
   };
 
-  const handleExportPlanSheet = () => {
+  const handleExportPlanSheet = async () => {
     const srcCanvas = canvasElementRef.current;
     if (!srcCanvas) {
       toast("3D canvas not ready yet");
       return;
     }
-    const lightingLabel =
-      timeOfDay !== null ? formatSunClock(timeOfDay) : ROOM_MOOD_PRESETS[roomTheme.mood].label;
-    const shareUrl =
-      typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "https://deskspace.embarko.app";
-    exportPlanSheetPng({
-      srcCanvas,
-      desk,
-      items,
-      fitReport,
-      clearanceReport,
-      renderStyle,
-      lightingLabel,
-      unit,
-      shareUrl,
-    });
-    toast.success("Full Plan Sheet exported (1920×1080)");
-    triggerActionPopup("PLAN SHEET SAVED", "#7dd3fc");
+    setSnapshotMode(true);
+    await waitForCleanFrame();
+    try {
+      const lightingLabel =
+        timeOfDay !== null ? formatSunClock(timeOfDay) : ROOM_MOOD_PRESETS[roomTheme.mood].label;
+      const shareUrl =
+        typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "https://deskspace.embarko.app";
+      exportPlanSheetPng({
+        srcCanvas,
+        desk,
+        items,
+        fitReport,
+        clearanceReport,
+        renderStyle,
+        lightingLabel,
+        unit,
+        shareUrl,
+      });
+      toast.success("Full Plan Sheet exported (1920×1080)");
+      triggerActionPopup("PLAN SHEET SAVED", "#7dd3fc");
+    } finally {
+      setSnapshotMode(false);
+    }
   };
 
   const handleApplyTemplate = (tpl: DeskLayoutTemplate) => {
@@ -1182,6 +1235,7 @@ export function DeskSpaceApp() {
           clearanceReport={clearanceReport}
           showClearances={showClearances}
           showDimensions={showDimensions}
+          snapshotMode={snapshotMode}
           unit={unit}
           previewGhost={
             fitSolverResult
@@ -1220,7 +1274,7 @@ export function DeskSpaceApp() {
             <div className={cx(panelSurface, "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 sm:gap-2 sm:px-3.5 sm:py-1.5")}>
               <span className="size-1.5 rounded-full bg-[#e58f3c] sm:size-2" />
               <span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-white sm:text-xs sm:tracking-[0.2em]">
-                DESKSPACE
+                <span className="hidden min-[380px]:inline">DESKSPACE</span>
               </span>
             </div>
 
@@ -1229,18 +1283,26 @@ export function DeskSpaceApp() {
               <button
                 type="button"
                 aria-expanded={adjustmentsOpen}
-                aria-label={fitReport.summary}
+                aria-label={
+                  clearanceReport.conflictCount > 0
+                    ? `${fitReport.summary} · ${clearanceReport.conflictCount} clearance issue${clearanceReport.conflictCount === 1 ? "" : "s"}`
+                    : fitReport.summary
+                }
                 onClick={() => {
                   setAdjustmentsOpen((o) => !o);
                   setSceneMenuOpen(false);
                 }}
                 className={cx(
                   panelSurface,
-                  "spring-pill flex max-w-full items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:border-white/30 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]",
-                  fitReport.allFit ? "text-[#5ec79a]" : "text-[#eb7366]",
+                  "spring-pill flex max-w-full items-center gap-1 overflow-hidden rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:border-white/30 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]",
+                  !fitReport.allFit
+                    ? "text-[#eb7366]"
+                    : clearanceReport.conflictCount > 0
+                      ? "text-[#e0b354]"
+                      : "text-[#5ec79a]",
                 )}
               >
-                {fitReport.allFit ? (
+                {fitReport.allFit && clearanceReport.conflictCount === 0 ? (
                   <Check className="size-3 shrink-0 sm:size-3.5" aria-hidden="true" />
                 ) : (
                   <AlertTriangle className="size-3 shrink-0 sm:size-3.5" aria-hidden="true" />
@@ -1248,11 +1310,22 @@ export function DeskSpaceApp() {
                 <span className="whitespace-nowrap sm:hidden">
                   {fitReport.allFit && clearanceReport.conflictCount === 0
                     ? `${items.length} · ${fitReport.freeAreaPct}%`
-                    : `${adjustments.length + clearanceReport.conflictCount} fix · ${fitReport.freeAreaPct}%`}
+                    : `${adjustments.length + clearanceReport.conflictCount} issue${
+                        adjustments.length + clearanceReport.conflictCount === 1 ? "" : "s"
+                      } · ${fitReport.freeAreaPct}%`}
                 </span>
-                <span className="hidden whitespace-nowrap sm:inline">
+                <span className="hidden whitespace-nowrap sm:inline lg:hidden">
+                  {fitReport.allFit && clearanceReport.conflictCount === 0
+                    ? `${items.length} fit · ${fitReport.freeAreaPct}%`
+                    : `${adjustments.length + clearanceReport.conflictCount} issue${
+                        adjustments.length + clearanceReport.conflictCount === 1 ? "" : "s"
+                      } · ${fitReport.freeAreaPct}%`}
+                </span>
+                <span className="hidden whitespace-nowrap lg:inline">
                   {clearanceReport.conflictCount > 0 && fitReport.allFit
-                    ? `${fitReport.summary} · ${clearanceReport.conflictCount} clearance`
+                    ? `${fitReport.summary} · ${clearanceReport.conflictCount} clearance issue${
+                        clearanceReport.conflictCount === 1 ? "" : "s"
+                      }`
                     : fitReport.summary}
                 </span>
                 <ChevronDown
@@ -1277,8 +1350,12 @@ export function DeskSpaceApp() {
                 <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
                   <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/60">
                     {adjustments.length > 0
-                      ? `${adjustments.length} Adjustments Needed`
-                      : "Layout Verified"}
+                      ? `${adjustments.length} Adjustment${adjustments.length === 1 ? "" : "s"} Needed`
+                      : clearanceReport.conflictCount > 0
+                        ? `${clearanceReport.conflictCount} Clearance Issue${
+                            clearanceReport.conflictCount === 1 ? "" : "s"
+                          }`
+                        : "Layout Verified"}
                   </span>
                   {adjustments.some((s) => s.suggestedXCm !== null) && (
                     <button
@@ -1377,21 +1454,9 @@ export function DeskSpaceApp() {
               </section>
             </div>
 
-            {actionPopup && (
-              <div
-                key={actionPopup.seq}
-                className={cx(
-                  panelSurface,
-                  "pointer-events-none hidden animate-bounce rounded-full px-3 py-1 font-mono text-[10px] font-semibold tracking-[0.14em] min-[380px]:block",
-                )}
-                style={{ color: actionPopup.color }}
-              >
-                + {actionPopup.label}
-              </div>
-            )}
           </div>
 
-          <div className="pointer-events-auto relative flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <div className="pointer-events-auto relative ml-auto flex flex-nowrap items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               aria-expanded={fitCheckOpen}
@@ -1427,8 +1492,8 @@ export function DeskSpaceApp() {
                 )}
               >
                 <SlidersHorizontal className="size-3 text-[#38bdf8] sm:size-3.5" aria-hidden="true" />
-                <span>Scene</span>
-                <span className="hidden text-white/45 sm:inline">· {formatRenderStyleLabel(renderStyle)} · {ROOM_MOOD_PRESETS[roomTheme.mood].label}</span>
+                <span className="whitespace-nowrap">Scene</span>
+                <span className="hidden whitespace-nowrap text-white/45 lg:inline">· {formatRenderStyleLabel(renderStyle)} · {ROOM_MOOD_PRESETS[roomTheme.mood].label}</span>
                 <ChevronDown
                   className={cx(
                     "size-3 opacity-75 transition-transform duration-200 sm:size-3.5",
@@ -1440,16 +1505,18 @@ export function DeskSpaceApp() {
               {sceneMenuOpen && (
                 <div
                   style={{ transform: `translate3d(${sceneOffset.x}px, ${sceneOffset.y}px, 0)` }}
-                  onPointerDown={onPanelDragStart("scene")}
-                  onPointerMove={onPanelDragMove}
-                  onPointerUp={onPanelDragEnd}
-                  onPointerCancel={onPanelDragEnd}
                   className={cx(
                     panelSurface,
-                    "absolute right-0 top-full z-40 mt-2 flex w-[min(310px,calc(100vw-1.25rem))] cursor-grab flex-col gap-3 rounded-2xl p-3.5 active:cursor-grabbing sm:w-[320px]",
+                    "absolute right-0 top-full z-40 mt-2 flex max-h-[calc(100dvh-11rem)] w-[min(310px,calc(100vw-1.25rem))] flex-col gap-3 overflow-y-auto overscroll-contain rounded-2xl p-3.5 sm:w-[320px]",
                   )}
                 >
-                  <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                  <div
+                    onPointerDown={onPanelDragStart("scene")}
+                    onPointerMove={onPanelDragMove}
+                    onPointerUp={onPanelDragEnd}
+                    onPointerCancel={onPanelDragEnd}
+                    className="-mx-1 flex cursor-grab touch-none items-center justify-between gap-2 border-b border-white/10 px-1 pb-2 active:cursor-grabbing"
+                  >
                     <div className="flex items-center gap-1.5 text-white/55">
                       <GripVertical className="size-3.5" />
                       <span className="font-mono text-[9px] uppercase tracking-[0.14em]">Drag Scene HUD</span>
@@ -1783,6 +1850,39 @@ export function DeskSpaceApp() {
                     </button>
                   </div>
 
+                  {showClearances && (
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-white/10 bg-black/25 px-2.5 py-1.5 font-mono text-[9px] text-white/60">
+                      <span className="flex items-center gap-1">
+                        <span
+                          className="size-1.5 rounded-full"
+                          style={{ backgroundColor: renderStyle === "blueprint" ? "#8be9c0" : "#5ec79a" }}
+                        />
+                        Clear
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span
+                          className="size-1.5 rounded-full"
+                          style={{ backgroundColor: renderStyle === "blueprint" ? "#ff9d7a" : "#eb7366" }}
+                        />
+                        Blocked
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span
+                          className="size-1.5 rounded-full"
+                          style={{ backgroundColor: renderStyle === "blueprint" ? "#ffd166" : "#a78bfa" }}
+                        />
+                        Swing
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span
+                          className="size-1.5 rounded-full"
+                          style={{ backgroundColor: renderStyle === "blueprint" ? "#8be9c0" : "#e0b354" }}
+                        />
+                        Knee bay
+                      </span>
+                    </div>
+                  )}
+
                   <div>
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
@@ -1862,9 +1962,24 @@ export function DeskSpaceApp() {
               )}
             </div>
           </div>
+
+          {/* Transient action toast: absolutely placed so it never reflows the header. */}
+          {actionPopup && (
+            <div
+              key={actionPopup.seq}
+              className={cx(
+                panelSurface,
+                "pointer-events-none absolute left-1/2 top-full z-40 mt-1.5 flex -translate-x-1/2 animate-bounce items-center gap-1 rounded-full px-3 py-1 font-mono text-[10px] font-semibold tracking-[0.14em] whitespace-nowrap shadow-xl",
+              )}
+              style={{ color: actionPopup.color }}
+            >
+              + {actionPopup.label}
+            </div>
+          )}
         </header>
 
         {/* Right Floating Unified Inspect / Modify HUD */}
+        {!fitCheckOpen && (
         <aside
           style={{ transform: `translate3d(${inspectOffset.x}px, ${inspectOffset.y}px, 0)` }}
           onPointerDown={onPanelDragStart("inspect")}
@@ -1873,7 +1988,7 @@ export function DeskSpaceApp() {
           onPointerCancel={onPanelDragEnd}
           className={cx(
             panelSurface,
-            "pointer-events-auto absolute right-4 top-20 z-20 hidden max-h-[calc(100dvh-175px)] w-72 cursor-grab flex-col gap-3 overflow-y-auto rounded-2xl p-4 active:cursor-grabbing sm:flex",
+            "pointer-events-auto absolute right-4 top-20 z-20 hidden max-h-[calc(100dvh-175px)] w-72 cursor-grab flex-col gap-3 overflow-y-auto rounded-2xl p-4 active:cursor-grabbing min-[900px]:flex",
           )}
         >
           <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
@@ -3472,6 +3587,7 @@ export function DeskSpaceApp() {
             </>
           )}
         </aside>
+        )}
 
         {/* Mobile Collapsible Bottom-Sheet Inspector (only appears when an item is tapped) */}
         {selectedItem && (

@@ -1,4 +1,5 @@
 import { effectiveBaseDimensions, evaluateDeskFit, getItemCorners } from "./fitMath";
+import { evaluateClearances } from "./clearanceMath";
 import type { DeskItem, DeskItemKind, DeskPlacement, DeskSpec, RotationDeg } from "./types";
 
 export interface FitCandidateInput {
@@ -97,9 +98,66 @@ export function findBestFitSpot(
   };
 
   // Non-desk items (chair / floor) don't need desk-surface containment, check directly
-  if (candidate.kind === "chair" || candidate.kind === "side_extension") {
-    const testZ = candidate.kind === "chair" ? Math.round(desk.depthCm / 2 + candidate.depthCm * 0.45) : 0;
-    const testX = candidate.kind === "side_extension" ? Math.round(desk.widthCm / 2 + candidate.widthCm / 2 + 4) : 0;
+  if (candidate.kind === "chair") {
+    const baseZ = Math.round(desk.depthCm / 2 + candidate.depthCm * 0.45);
+    let best: { xCm: number; zCm: number } | null = null;
+    let clearBest: { xCm: number; zCm: number } | null = null;
+    let bestDist = Infinity;
+    let clearDist = Infinity;
+    let validSpotCount = 0;
+    const stepX = Math.max(4, Math.round(candidate.widthCm / 8));
+    const maxX = Math.max(0, desk.widthCm / 2 - candidate.widthCm / 2);
+    for (let x = -maxX; x <= maxX; x += stepX) {
+      for (let dz = 0; dz <= 30; dz += 10) {
+        const xCm = Math.round(x);
+        const zCm = baseZ + dz;
+        const placed: DeskItem = { ...basePreview, xCm, zCm };
+        const report = evaluateDeskFit(desk, [...items, placed]);
+        if (!report.items[baseId]?.fits) continue;
+        validSpotCount++;
+        const dist = Math.abs(xCm);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = { xCm, zCm };
+        }
+        const clr = evaluateClearances(desk, [...items, placed], report);
+        if (clr.conflictCount === 0 && dist < clearDist) {
+          clearDist = dist;
+          clearBest = { xCm, zCm };
+        }
+      }
+    }
+    best = clearBest ?? best;
+    const placed: DeskItem = best
+      ? { ...basePreview, xCm: best.xCm, zCm: best.zCm }
+      : { ...basePreview, xCm: 0, zCm: baseZ };
+    return {
+      fits: Boolean(best),
+      bestSpot: best
+        ? {
+            xCm: best.xCm,
+            zCm: best.zCm,
+            rotationDeg: 0,
+            spareLeftCm: 10,
+            spareRightCm: 10,
+            spareBackCm: 10,
+            spareFrontCm: 10,
+            minMarginCm: 10,
+          }
+        : null,
+      previewItem: placed,
+      verdict: best
+        ? `Fits cleanly beside/front of desk (${candidate.widthCm}×${candidate.depthCm} cm)`
+        : "Conflicts with existing floor items — adjust placement or clear floor space.",
+      neededMoreWidthCm: 0,
+      neededMoreDepthCm: 0,
+      validSpotCount,
+    };
+  }
+
+  if (candidate.kind === "side_extension") {
+    const testZ = 0;
+    const testX = Math.round(desk.widthCm / 2 + candidate.widthCm / 2 + 4);
     const placed: DeskItem = { ...basePreview, xCm: testX, zCm: testZ };
     const report = evaluateDeskFit(desk, [...items, placed]);
     const fits = Boolean(report.items[baseId]?.fits);
@@ -231,7 +289,7 @@ export function findBestFitSpot(
     if (st?.fits) {
       bestSpot.onStandId = st.onStandId ?? undefined;
       const rotNote = bestSpot.rotationDeg === 90 ? " (rotated 90°)" : "";
-      const verdict = `Fits here${rotNote} — ${bestSpot.spareBackCm} cm behind · ${bestSpot.minMarginCm} cm min margin`;
+      const verdict = `Fits here${rotNote} — ${bestSpot.spareBackCm} cm spare at the back · ${bestSpot.minMarginCm} cm min margin`;
       return {
         fits: true,
         bestSpot,

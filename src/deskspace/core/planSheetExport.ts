@@ -16,6 +16,20 @@ export interface PlanSheetExportOptions {
   shareUrl: string;
 }
 
+/** Ellipsize a single text line so it can never run under the QR block. */
+function fitText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let cut = text;
+  while (cut.length > 4 && ctx.measureText(`${cut}…`).width > maxWidth) {
+    cut = cut.slice(0, -1);
+  }
+  return `${cut.trimEnd()}…`;
+}
+
 /**
  * Generates and downloads a 1920x1080 architectural Plan Sheet PNG containing:
  * - Hero 3D render
@@ -66,12 +80,13 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
     106,
   );
 
+  const totalIssues = fitReport.issueCount + clearanceReport.conflictCount;
   ctx.textAlign = "right";
-  ctx.fillStyle = fitReport.allFit && clearanceReport.conflictCount === 0 ? "#5ec79a" : "#e58f3c";
+  ctx.fillStyle = totalIssues === 0 ? "#5ec79a" : "#e58f3c";
   ctx.font = "700 18px ui-monospace, Menlo, monospace";
   ctx.fillText(
     `${renderStyle.toUpperCase()} · ${lightingLabel.toUpperCase()} · ${
-      fitReport.allFit ? "VERIFIED FIT" : `${fitReport.issueCount} FIT ISSUE`
+      totalIssues === 0 ? "VERIFIED FIT" : `${totalIssues} ISSUE${totalIssues === 1 ? "" : "S"}`
     }`,
     width - 52,
     82,
@@ -88,13 +103,23 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   ctx.roundRect(heroX, heroY, heroW, heroH, 14);
   ctx.clip();
 
+  ctx.fillStyle = isBp ? "#071b3b" : "#070a10";
+  ctx.fillRect(heroX, heroY, heroW, heroH);
+
   const srcAspect = srcCanvas.width / Math.max(1, srcCanvas.height);
   const dstAspect = heroW / heroH;
   let dw = heroW;
   let dh = heroH;
   let dx = heroX;
   let dy = heroY;
-  if (srcAspect > dstAspect) {
+  if (srcAspect < 1.15) {
+    // Letterbox narrow/portrait captures cleanly so top monitors & chairs never crop.
+    const containScale = Math.min(heroW / Math.max(1, srcCanvas.width), heroH / Math.max(1, srcCanvas.height));
+    dw = srcCanvas.width * containScale;
+    dh = srcCanvas.height * containScale;
+    dx = heroX + (heroW - dw) * 0.5;
+    dy = heroY + (heroH - dh) * 0.5;
+  } else if (srcAspect > dstAspect) {
     dh = heroH;
     dw = heroH * srcAspect;
     dx = heroX - (dw - heroW) / 2;
@@ -103,6 +128,7 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
     dh = heroW / srcAspect;
     dy = heroY - (dh - heroH) / 2;
   }
+
   ctx.drawImage(srcCanvas, dx, dy, dw, dh);
   ctx.restore();
 
@@ -123,14 +149,36 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   ctx.font = "600 13px ui-monospace, Menlo, monospace";
   ctx.fillText("2D TOP-DOWN SCHEMATIC PLAN (SCALED)", planX + 18, planY + 26);
 
-  const pad = 56;
+  const pad = 48;
   const availW = planW - pad * 2;
   const availH = planH - pad * 2 - 20;
-  const scale = Math.min(availW / Math.max(40, desk.widthCm), availH / Math.max(40, desk.depthCm + 40));
+
+  // Fit the schematic to every footprint (chair, side wing, pedestal), not just
+  // the desk slab, so nothing clips at the panel edges.
+  let minX = -desk.widthCm / 2;
+  let maxX = desk.widthCm / 2;
+  let minZ = -desk.depthCm / 2;
+  let maxZ = desk.depthCm / 2;
+  const footprints = items.map((item) => {
+    const { w, d } = effectiveBaseDimensions(item);
+    const rad = (item.rotationDeg * Math.PI) / 180;
+    const hx = Math.abs((w / 2) * Math.cos(rad)) + Math.abs((d / 2) * Math.sin(rad));
+    const hz = Math.abs((w / 2) * Math.sin(rad)) + Math.abs((d / 2) * Math.cos(rad));
+    minX = Math.min(minX, item.xCm - hx);
+    maxX = Math.max(maxX, item.xCm + hx);
+    minZ = Math.min(minZ, item.zCm - hz);
+    maxZ = Math.max(maxZ, item.zCm + hz);
+    return { item, w, d };
+  });
+
+  const spanX = Math.max(40, maxX - minX);
+  const spanZ = Math.max(40, maxZ - minZ);
+  const scale = Math.min(availW / spanX, availH / spanZ);
   const deskPxW = desk.widthCm * scale;
   const deskPxD = desk.depthCm * scale;
-  const deskOx = planX + planW / 2 - deskPxW / 2;
-  const deskOy = planY + 42 + (availH - deskPxD) * 0.4;
+  const deskOx = planX + planW / 2 - ((minX + maxX) / 2) * scale - deskPxW / 2;
+  const deskOy =
+    planY + 40 + availH / 2 - ((minZ + maxZ) / 2) * scale - deskPxD / 2;
 
   ctx.fillStyle = isBp ? "rgba(19, 59, 118, 0.72)" : "rgba(255, 255, 255, 0.06)";
   ctx.fillRect(deskOx, deskOy, deskPxW, deskPxD);
@@ -147,8 +195,7 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   ctx.fillText(formatLen(desk.depthCm, unit), deskOx + deskPxW + 8, deskOy + deskPxD / 2 + 4);
 
   // Draw items in scaled schematic
-  for (const item of items) {
-    const { w, d } = effectiveBaseDimensions(item);
+  for (const { item, w, d } of footprints) {
     const st = fitReport.items[item.id];
     const clr = clearanceReport.items[item.id];
     const hasWarn = (st && !st.fits) || Boolean(clr?.hasConflict);
@@ -231,27 +278,38 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
 
   ctx.fillStyle = "#edf1f5";
   ctx.font = "600 18px system-ui, sans-serif";
-  ctx.fillText(fitReport.summary, footX + 22, footY + 66);
+  ctx.fillText(
+    fitText(ctx, fitReport.summary, footW - 44 - 200),
+    footX + 22,
+    footY + 66,
+  );
 
   ctx.fillStyle = "#9fb0c4";
   ctx.font = "500 14px ui-monospace, Menlo, monospace";
   ctx.fillText(
-    `Knee Bay: ${Math.round(clearanceReport.kneeZone.widthCm)}×${Math.round(clearanceReport.kneeZone.depthCm)} cm (${
-      clearanceReport.kneeZone.comfortable ? "Clear" : "Tight"
-    }) · Clearance Alerts: ${clearanceReport.conflictCount}`,
+    fitText(
+      ctx,
+      `Knee Bay: ${Math.round(clearanceReport.kneeZone.widthCm)}×${Math.round(clearanceReport.kneeZone.depthCm)} cm (${
+        clearanceReport.kneeZone.comfortable ? "Clear" : "Tight"
+      }) · Clearance issues: ${clearanceReport.conflictCount}`,
+      footW - 44 - 200,
+    ),
     footX + 22,
     footY + 96,
   );
   ctx.fillText(
-    "All preset defaults labeled 'Example — editable'. Verify against physical gear specs before drilling/mounting.",
+    fitText(
+      ctx,
+      "Presets labeled 'Example — editable'. Verify against real gear specs before drilling.",
+      footW - 44 - 200,
+    ),
     footX + 22,
     footY + 124,
   );
 
   ctx.fillStyle = "#7dd3fc";
   ctx.font = "600 15px ui-monospace, Menlo, monospace";
-  const cleanUrl = shareUrl.slice(0, 74);
-  ctx.fillText(cleanUrl, footX + 22, footY + 172);
+  ctx.fillText(fitText(ctx, shareUrl, footW - 44 - 200), footX + 22, footY + 172);
 
   // Scannable QR Code on bottom right of summary box
   const qrUrl = shareUrl.length > 100 ? new URL(shareUrl).origin : shareUrl;
