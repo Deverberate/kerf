@@ -62,7 +62,7 @@ export function buildDimensionLabels(params: {
       id: "desk-d",
       text: `D ${formatLen(desk.depthCm, unit)}`,
       tone: "accent",
-      localCm: [desk.widthCm / 2 + 20, topY + 2, 0],
+      localCm: [-desk.widthCm / 2 - 20, topY + 2, 0],
     });
   }
 
