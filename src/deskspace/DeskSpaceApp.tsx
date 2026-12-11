@@ -37,6 +37,7 @@ import {
   Speaker,
   Square,
   Trash2,
+  Undo2,
   Unlock,
   Volume2,
   VolumeX,
@@ -79,6 +80,7 @@ import type {
   SurfaceFinishStyle,
 } from "./core/types";
 import { playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
+import { cmToDisplay, displayToCm, formatDims, formatLen, type LengthUnit } from "./core/units";
 import { DeskStage3D, type SnapBurstSpec } from "./scene/DeskStage3D";
 
 const STORAGE_KEY = "deskspace.layout.v7";
@@ -248,8 +250,73 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
 
 export function DeskSpaceApp() {
   const initial = useMemo(loadInitialState, []);
-  const [desk, setDesk] = useState<DeskSpec>(initial.desk);
-  const [items, setItems] = useState<DeskItem[]>(initial.items);
+  const [desk, setDeskState] = useState<DeskSpec>(initial.desk);
+  const [items, setItemsState] = useState<DeskItem[]>(initial.items);
+  const deskRef = useRef(desk);
+  deskRef.current = desk;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  type LayoutSnapshot = { desk: DeskSpec; items: DeskItem[] };
+  const pastRef = useRef<LayoutSnapshot[]>([]);
+  const futureRef = useRef<LayoutSnapshot[]>([]);
+  const [historyTick, setHistoryTick] = useState(0);
+
+  const commitLayout = useCallback(
+    (
+      nextDesk: DeskSpec | ((prev: DeskSpec) => DeskSpec),
+      nextItems: DeskItem[] | ((prev: DeskItem[]) => DeskItem[]),
+    ) => {
+      const curDesk = deskRef.current;
+      const curItems = itemsRef.current;
+      const resolvedDesk = typeof nextDesk === "function" ? nextDesk(curDesk) : nextDesk;
+      const resolvedItems = typeof nextItems === "function" ? nextItems(curItems) : nextItems;
+      if (resolvedDesk === curDesk && resolvedItems === curItems) return;
+      pastRef.current = [...pastRef.current.slice(-39), { desk: curDesk, items: curItems }];
+      futureRef.current = [];
+      setDeskState(resolvedDesk);
+      setItemsState(resolvedItems);
+      setHistoryTick((t) => t + 1);
+    },
+    [],
+  );
+
+  const setDesk = useCallback(
+    (updater: DeskSpec | ((prev: DeskSpec) => DeskSpec)) => {
+      commitLayout(updater, (prevItems) => prevItems);
+    },
+    [commitLayout],
+  );
+
+  const setItems = useCallback(
+    (updater: DeskItem[] | ((prev: DeskItem[]) => DeskItem[])) => {
+      commitLayout((prevDesk) => prevDesk, updater);
+    },
+    [commitLayout],
+  );
+
+  const handleUndo = useCallback(() => {
+    const prev = pastRef.current.pop();
+    if (!prev) return;
+    futureRef.current.push({ desk: deskRef.current, items: itemsRef.current });
+    setDeskState(prev.desk);
+    setItemsState(prev.items);
+    setHistoryTick((t) => t + 1);
+    toast("Undid change");
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    const next = futureRef.current.pop();
+    if (!next) return;
+    pastRef.current.push({ desk: deskRef.current, items: itemsRef.current });
+    setDeskState(next.desk);
+    setItemsState(next.items);
+    setHistoryTick((t) => t + 1);
+    toast("Redid change");
+  }, []);
+
+  void historyTick;
+
+  const [unit, setUnit] = useState<LengthUnit>("cm");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<"size" | "mods" | "mark">("size");
@@ -395,26 +462,102 @@ export function DeskSpaceApp() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditingText =
+        Boolean(target) &&
+        (target!.tagName === "INPUT" ||
+          target!.tagName === "TEXTAREA" ||
+          target!.tagName === "SELECT" ||
+          target!.isContentEditable);
+
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen((p) => !p);
-      } else if (e.key === "Escape") {
+        return;
+      }
+      if (isEditingText) return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
+
+      if (e.key === "Escape") {
         setPaletteOpen(false);
         setAdjustmentsOpen(false);
         setSceneMenuOpen(false);
         setRoomPanelOpen(false);
+        setFeedbackOpen(false);
+        setSelectedId(null);
+        return;
+      }
+
+      const activeId = selectedId;
+      if (!activeId) return;
+      const curItem = itemsRef.current.find((i) => i.id === activeId);
+      if (!curItem) return;
+
+      if (e.key === "r" || e.key === "R") {
+        if (curItem.locked) {
+          toast("Item is locked — unlock to rotate");
+          return;
+        }
+        e.preventDefault();
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === activeId
+              ? { ...it, rotationDeg: ((it.rotationDeg + 90) % 360) as RotationDeg }
+              : it,
+          ),
+        );
+        return;
+      }
+
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        setItems((prev) => prev.filter((it) => it.id !== activeId));
+        setSelectedId(null);
+        toast(`Removed ${curItem.label}`);
+        return;
+      }
+
+      const step = e.shiftKey ? 10 : 1;
+      let dx = 0;
+      let dz = 0;
+      if (e.key === "ArrowLeft") dx = -step;
+      else if (e.key === "ArrowRight") dx = step;
+      else if (e.key === "ArrowUp") dz = -step;
+      else if (e.key === "ArrowDown") dz = step;
+      if (dx !== 0 || dz !== 0) {
+        if (curItem.locked) {
+          toast("Item is locked — unlock to move");
+          return;
+        }
+        e.preventDefault();
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === activeId ? { ...it, xCm: it.xCm + dx, zCm: it.zCm + dz } : it,
+          ),
+        );
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [selectedId, handleUndo, handleRedo, setItems]);
 
   const fitItemsRef = useRef(fitReport.items);
   fitItemsRef.current = fitReport.items;
 
-  // Keep laptop tilt attached to the stand it sits on.
+  // Keep laptop tilt attached to the stand it sits on (internal sync without dirtying undo history).
   useEffect(() => {
-    setItems((prev) => {
+    setItemsState((prev) => {
       let changed = false;
       const next = prev.map((it) => {
         if (it.kind !== "laptop") return it;
@@ -425,7 +568,6 @@ export function DeskSpaceApp() {
         const updates: Partial<DeskItem> = {};
         if (it.rotationDeg !== stand.rotationDeg) updates.rotationDeg = stand.rotationDeg;
         if ((it.laptopTiltDeg ?? -1) !== desiredTilt) updates.laptopTiltDeg = desiredTilt;
-        // Snap laptop onto stand center when attached
         if (it.xCm !== stand.xCm || it.zCm !== stand.zCm) { updates.xCm = stand.xCm; updates.zCm = stand.zCm; }
         if (Object.keys(updates).length === 0) return it;
         changed = true;
@@ -433,7 +575,7 @@ export function DeskSpaceApp() {
       });
       return changed ? next : prev;
     });
-  }, [fitReport, desk.heightCm]);
+  }, [fitReport.items]);
 
   const handleMoveItem = useCallback((id: string, xCm: number, zCm: number) => {
     setItems((prev) => {
@@ -1166,6 +1308,30 @@ export function DeskSpaceApp() {
                     </div>
                   </div>
 
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
+                        Units
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+                      {(["cm", "in"] as const).map((u) => (
+                        <button
+                          key={u}
+                          type="button"
+                          aria-pressed={unit === u}
+                          onClick={() => setUnit(u)}
+                          className={cx(
+                            "rounded-lg px-2.5 py-1 font-mono text-[10px] uppercase transition-colors",
+                            unit === u ? "bg-white text-[#090b0e] font-semibold" : "text-white/70 hover:text-white",
+                          )}
+                        >
+                          {u}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2.5">
                     <button
                       type="button"
@@ -1230,6 +1396,21 @@ export function DeskSpaceApp() {
                   </div>
 
                   <div className="flex items-center gap-2 border-t border-white/10 pt-2.5">
+                    <button
+                      type="button"
+                      disabled={pastRef.current.length === 0}
+                      onClick={handleUndo}
+                      title="Undo (Cmd/Ctrl+Z)"
+                      className={cx(
+                        "spring-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-2 font-mono text-[10px] disabled:opacity-40",
+                        renderStyle === "toon"
+                          ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]"
+                          : "border border-white/15 bg-white/10 text-white/80",
+                      )}
+                    >
+                      <Undo2 className="size-3" />
+                      <span>Undo</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -1462,28 +1643,28 @@ export function DeskSpaceApp() {
 
                   <div className="grid grid-cols-3 gap-1.5">
                     <StepperNumberInput
-                      label="W · cm"
-                      value={selectedItem.widthCm}
-                      min={0.4}
-                      max={300}
-                      step={1}
-                      onChange={(v) => handleUpdateSelected({ widthCm: v })}
+                      label={`W · ${unit}`}
+                      value={cmToDisplay(selectedItem.widthCm, unit)}
+                      min={cmToDisplay(0.4, unit)}
+                      max={cmToDisplay(300, unit)}
+                      step={unit === "in" ? 0.5 : 1}
+                      onChange={(v) => handleUpdateSelected({ widthCm: displayToCm(v, unit) })}
                     />
                     <StepperNumberInput
-                      label="D · cm"
-                      value={selectedItem.depthCm}
-                      min={0.4}
-                      max={300}
-                      step={1}
-                      onChange={(v) => handleUpdateSelected({ depthCm: v })}
+                      label={`D · ${unit}`}
+                      value={cmToDisplay(selectedItem.depthCm, unit)}
+                      min={cmToDisplay(0.4, unit)}
+                      max={cmToDisplay(300, unit)}
+                      step={unit === "in" ? 0.5 : 1}
+                      onChange={(v) => handleUpdateSelected({ depthCm: displayToCm(v, unit) })}
                     />
                     <StepperNumberInput
-                      label="H · cm"
-                      value={selectedItem.heightCm}
-                      min={0.4}
-                      max={300}
-                      step={1}
-                      onChange={(v) => handleUpdateSelected({ heightCm: v })}
+                      label={`H · ${unit}`}
+                      value={cmToDisplay(selectedItem.heightCm, unit)}
+                      min={cmToDisplay(0.4, unit)}
+                      max={cmToDisplay(300, unit)}
+                      step={unit === "in" ? 0.5 : 1}
+                      onChange={(v) => handleUpdateSelected({ heightCm: displayToCm(v, unit) })}
                     />
                   </div>
 
@@ -2712,34 +2893,36 @@ export function DeskSpaceApp() {
               </div>
               <div className="grid grid-cols-3 gap-1.5 pt-1">
                 <StepperNumberInput
-                  label="W · cm"
-                  value={desk.widthCm}
-                  min={60}
-                  max={300}
-                  step={5}
-                  onChange={(v) =>
+                  label={`W · ${unit}`}
+                  value={cmToDisplay(desk.widthCm, unit)}
+                  min={cmToDisplay(60, unit)}
+                  max={cmToDisplay(300, unit)}
+                  step={unit === "in" ? 1 : 5}
+                  onChange={(v) => {
+                    const nextW = displayToCm(v, unit);
                     setDesk((d) => ({
                       ...d,
                       id: "custom",
-                      label: `Custom · ${v}×${d.depthCm}`,
-                      widthCm: v,
-                    }))
-                  }
+                      label: `Custom · ${formatLen(nextW, unit, false)}×${formatLen(d.depthCm, unit)}`,
+                      widthCm: nextW,
+                    }));
+                  }}
                 />
                 <StepperNumberInput
-                  label="D · cm"
-                  value={desk.depthCm}
-                  min={40}
-                  max={150}
-                  step={5}
-                  onChange={(v) =>
+                  label={`D · ${unit}`}
+                  value={cmToDisplay(desk.depthCm, unit)}
+                  min={cmToDisplay(40, unit)}
+                  max={cmToDisplay(150, unit)}
+                  step={unit === "in" ? 1 : 5}
+                  onChange={(v) => {
+                    const nextD = displayToCm(v, unit);
                     setDesk((d) => ({
                       ...d,
                       id: "custom",
-                      label: `Custom · ${d.widthCm}×${v}`,
-                      depthCm: v,
-                    }))
-                  }
+                      label: `Custom · ${formatLen(d.widthCm, unit, false)}×${formatLen(nextD, unit)}`,
+                      depthCm: nextD,
+                    }));
+                  }}
                 />
                 <StepperNumberInput
                   label="Angle°"
@@ -2808,7 +2991,7 @@ export function DeskSpaceApp() {
                 <div className="min-w-0">
                   <h3 className="truncate text-xs font-semibold text-white">{selectedItem.label}</h3>
                   <span className="block truncate font-mono text-[9px] text-white/50">
-                    {selectedItem.widthCm}×{selectedItem.depthCm}×{selectedItem.heightCm} cm
+                    {formatDims(selectedItem.widthCm, selectedItem.depthCm, selectedItem.heightCm, unit)}
                   </span>
                 </div>
               </button>
@@ -2861,28 +3044,28 @@ export function DeskSpaceApp() {
               <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
                 <div className="grid grid-cols-4 gap-1">
                   <StepperNumberInput
-                    label="W·cm"
-                    value={selectedItem.widthCm}
-                    min={0.4}
-                    max={300}
-                    step={1}
-                    onChange={(v) => handleUpdateSelected({ widthCm: v })}
+                    label={`W·${unit}`}
+                    value={cmToDisplay(selectedItem.widthCm, unit)}
+                    min={cmToDisplay(0.4, unit)}
+                    max={cmToDisplay(300, unit)}
+                    step={unit === "in" ? 0.5 : 1}
+                    onChange={(v) => handleUpdateSelected({ widthCm: displayToCm(v, unit) })}
                   />
                   <StepperNumberInput
-                    label="D·cm"
-                    value={selectedItem.depthCm}
-                    min={0.4}
-                    max={300}
-                    step={1}
-                    onChange={(v) => handleUpdateSelected({ depthCm: v })}
+                    label={`D·${unit}`}
+                    value={cmToDisplay(selectedItem.depthCm, unit)}
+                    min={cmToDisplay(0.4, unit)}
+                    max={cmToDisplay(300, unit)}
+                    step={unit === "in" ? 0.5 : 1}
+                    onChange={(v) => handleUpdateSelected({ depthCm: displayToCm(v, unit) })}
                   />
                   <StepperNumberInput
-                    label="H·cm"
-                    value={selectedItem.heightCm}
-                    min={0.4}
-                    max={300}
-                    step={1}
-                    onChange={(v) => handleUpdateSelected({ heightCm: v })}
+                    label={`H·${unit}`}
+                    value={cmToDisplay(selectedItem.heightCm, unit)}
+                    min={cmToDisplay(0.4, unit)}
+                    max={cmToDisplay(300, unit)}
+                    step={unit === "in" ? 0.5 : 1}
+                    onChange={(v) => handleUpdateSelected({ heightCm: displayToCm(v, unit) })}
                   />
                   <StepperNumberInput
                     label="Tilt°"

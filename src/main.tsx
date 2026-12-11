@@ -11,7 +11,7 @@ import App from "./App";
 
 const root = document.getElementById("root");
 if (!root) {
-  throw new Error("RigFit could not start: #root is missing from index.html");
+  throw new Error("DeskSpace could not start: #root is missing from index.html");
 }
 
 createRoot(root).render(

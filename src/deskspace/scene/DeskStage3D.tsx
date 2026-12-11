@@ -147,8 +147,9 @@ export function DeskStage3D({
     typeof navigator !== "undefined" &&
     ((navigator.hardwareConcurrency ?? 8) <= 4 ||
       ((navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 8) <= 4);
-  // Real perf win comes from local-drag state; keep quality unless device is truly constrained.
-  const isLowEnd = isCompact && lowPower;
+  // Real perf win comes from local-drag state; keep quality unless hardware or measured FPS is constrained.
+  const [perfDegraded, setPerfDegraded] = useState(false);
+  const isLowEnd = (isCompact && lowPower) || perfDegraded;
 
   const endDrag = (commit: boolean) => {
     const currentDrag = draggingTargetRef.current;
@@ -407,6 +408,7 @@ export function DeskStage3D({
         />
 
         {!isLowEnd && <PostEffects isToon={renderStyle === "toon"} />}
+        {!isLowEnd && <FpsGuardrail onDegrade={() => setPerfDegraded(true)} />}
         {!isLowEnd && !reducedMotion && renderStyle !== "toon" && (
           <DustMotes desk={renderDesk} />
         )}
@@ -1720,6 +1722,33 @@ function PostEffects({ isToon }: { isToon: boolean }) {
   useFrame((_, delta) => {
     composerRef.current?.render(delta);
   }, 1);
+
+  return null;
+}
+
+function FpsGuardrail({ onDegrade }: { onDegrade: () => void }) {
+  const sampleRef = useRef({ elapsed: 0, frames: 0, warmup: 0, triggered: false });
+
+  useFrame((_, delta) => {
+    const st = sampleRef.current;
+    if (st.triggered) return;
+    if (delta > 0.25) return;
+    if (st.warmup < 2.2) {
+      st.warmup += delta;
+      return;
+    }
+    st.elapsed += delta;
+    st.frames += 1;
+    if (st.elapsed >= 1.2) {
+      const fps = st.frames / st.elapsed;
+      st.elapsed = 0;
+      st.frames = 0;
+      if (fps < 42) {
+        st.triggered = true;
+        onDegrade();
+      }
+    }
+  });
 
   return null;
 }
