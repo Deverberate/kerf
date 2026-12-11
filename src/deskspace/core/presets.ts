@@ -1,4 +1,24 @@
-import type { DeskItem, DeskItemKind, DeskSpec, LightingMood, RoomThemeSpec } from "./types";
+import type {
+  ClearanceSpec,
+  DeskItem,
+  DeskItemKind,
+  DeskSpec,
+  LightingMood,
+  RoomThemeSpec,
+} from "./types";
+
+export const DEFAULT_ITEM_CLEARANCE: Partial<Record<DeskItemKind, ClearanceSpec>> = {
+  monitor: { rearCm: 6, frontCm: 45, topCm: 8, note: "Example clearance — editable" },
+  laptop: { rearCm: 8, topCm: 22, note: "Example clearance — editable" },
+  drawer_unit: { frontCm: 36, note: "Example clearance — editable" },
+  pc_case: { rearCm: 10, topCm: 10, note: "Example clearance — editable" },
+  chair: { rearCm: 42, note: "Example clearance — editable" },
+  mic_arm: { swingCm: 34, note: "Example clearance — editable" },
+};
+
+export function getItemClearance(item: DeskItem): ClearanceSpec | undefined {
+  return item.clearance ?? DEFAULT_ITEM_CLEARANCE[item.kind];
+}
 
 export const ROOM_MOOD_PRESETS: Record<
   LightingMood,

@@ -60,6 +60,14 @@ export type AnimatedWallpaperKind =
 
 export type SurfaceFinishStyle = "matte" | "gloss" | "soft_touch";
 
+export interface ClearanceSpec {
+  rearCm?: number;
+  frontCm?: number;
+  topCm?: number;
+  swingCm?: number;
+  note?: string;
+}
+
 export interface DeskItem {
   id: string;
   kind: DeskItemKind;
@@ -168,6 +176,9 @@ export interface DeskItem {
 
   /** Pen / Pencil / Stylus options */
   penStyle?: "pen" | "pencil" | "stylus";
+
+  /** Per-item directional clearance & swing envelope (cm) */
+  clearance?: ClearanceSpec;
 }
 
 export type DeskEdge = "left" | "right" | "front" | "back";

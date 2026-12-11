@@ -48,6 +48,7 @@ import { CopyActionButton } from "@/components/ui/TactileControls";
 import { cx } from "@/lib/cx";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
+import { evaluateClearances, type ClearanceZoneResult } from "./core/clearanceMath";
 import { evaluateDeskFit, getAdjustmentSuggestions } from "./core/fitMath";
 import {
   ACCENT_GLOW_OPTIONS,
@@ -56,6 +57,7 @@ import {
   DEFAULT_DEMO_DESK,
   DEFAULT_DEMO_ITEMS,
   DESK_PRESETS,
+  getItemClearance,
   HARDWARE_FINISHES,
   ITEM_PURPOSE,
   ITEM_TEMPLATES,
@@ -337,8 +339,12 @@ export function DeskSpaceApp() {
   const [renderStyle, setRenderStyle] = useState<RenderStyle>("toon");
   const [explodeMode, setExplodeMode] = useState(false);
   const [hideItems, setHideItems] = useState(false);
+  const [showClearances, setShowClearances] = useState(false);
+  const [pulseItemId, setPulseItemId] = useState<string | null>(null);
+  const [focusItemSignal, setFocusItemSignal] = useState<{ itemId: string; seq: number } | null>(null);
   const [assembleRevision, setAssembleRevision] = useState(0);
   const [snapBurst, setSnapBurst] = useState<SnapBurstSpec | null>(null);
+  const pulseTimerRef = useRef<number | null>(null);
   const [actionPopup, setActionPopup] = useState<{ label: string; color: string; seq: number } | null>(null);
   const [soundMuted, setSoundMuted] = useState(false);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
@@ -425,6 +431,10 @@ export function DeskSpaceApp() {
   const onPanelDragEnd = () => { panelDragRef.current.kind = null; };
 
   const fitReport = useMemo(() => evaluateDeskFit(desk, items), [desk, items]);
+  const clearanceReport = useMemo(
+    () => evaluateClearances(desk, items, fitReport),
+    [desk, items, fitReport],
+  );
   const adjustments = useMemo(
     () => getAdjustmentSuggestions(desk, items, fitReport),
     [desk, items, fitReport],
@@ -434,6 +444,17 @@ export function DeskSpaceApp() {
     [items, selectedId],
   );
   const selectedFit = selectedItem ? fitReport.items[selectedItem.id] : undefined;
+  const selectedClearance = selectedItem ? clearanceReport.items[selectedItem.id] : undefined;
+  const selectedClearanceSpec = selectedItem ? getItemClearance(selectedItem) : undefined;
+
+  const flyToWarningItem = useCallback((itemId: string) => {
+    setSelectedId(itemId);
+    setShowClearances(true);
+    setPulseItemId(itemId);
+    setFocusItemSignal((prev) => ({ itemId, seq: (prev?.seq ?? 0) + 1 }));
+    if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
+    pulseTimerRef.current = window.setTimeout(() => setPulseItemId(null), 2400);
+  }, []);
 
   const purposeFull = selectedItem ? ITEM_PURPOSE[selectedItem.kind] : "";
   const { displayText: typedPurpose, isTyping } = useTypewriterText(
@@ -973,6 +994,10 @@ export function DeskSpaceApp() {
           desk={desk}
           items={items}
           fitReport={fitReport}
+          clearanceReport={clearanceReport}
+          showClearances={showClearances}
+          pulseItemId={pulseItemId}
+          focusItemSignal={focusItemSignal}
           selectedId={selectedId}
           cameraMode={cameraMode}
           roomTheme={roomTheme}
@@ -1027,11 +1052,15 @@ export function DeskSpaceApp() {
                   <AlertTriangle className="size-3 shrink-0 sm:size-3.5" aria-hidden="true" />
                 )}
                 <span className="whitespace-nowrap sm:hidden">
-                  {fitReport.allFit
+                  {fitReport.allFit && clearanceReport.conflictCount === 0
                     ? `${items.length} · ${fitReport.freeAreaPct}%`
-                    : `${adjustments.length} fix · ${fitReport.freeAreaPct}%`}
+                    : `${adjustments.length + clearanceReport.conflictCount} fix · ${fitReport.freeAreaPct}%`}
                 </span>
-                <span className="hidden whitespace-nowrap sm:inline">{fitReport.summary}</span>
+                <span className="hidden whitespace-nowrap sm:inline">
+                  {clearanceReport.conflictCount > 0 && fitReport.allFit
+                    ? `${fitReport.summary} · ${clearanceReport.conflictCount} clearance`
+                    : fitReport.summary}
+                </span>
                 <ChevronDown
                   className={cx(
                     "size-3 shrink-0 opacity-75 transition-transform duration-200 sm:size-3.5",
@@ -1069,22 +1098,30 @@ export function DeskSpaceApp() {
                   )}
                 </div>
 
-                {adjustments.length === 0 ? (
-                  <div className="py-3 text-xs text-[#5ec79a]">
-                    Every item fits inside the {desk.widthCm}×{desk.depthCm} cm desk with zero
-                    overlaps ({fitReport.freeAreaPct}% free surface).
+                {adjustments.length === 0 && clearanceReport.conflictCount === 0 ? (
+                  <div className="space-y-1 py-3 text-xs text-[#5ec79a]">
+                    <p>
+                      Every item fits inside the {desk.widthCm}×{desk.depthCm} cm desk with zero
+                      overlaps ({fitReport.freeAreaPct}% free surface).
+                    </p>
+                    <p className="font-mono text-[10px] text-white/60">
+                      Knee bay: {Math.round(clearanceReport.kneeZone.widthCm)}×
+                      {Math.round(clearanceReport.kneeZone.depthCm)} cm{" "}
+                      {clearanceReport.kneeZone.comfortable ? "clear" : "tight"}.
+                    </p>
                   </div>
                 ) : (
                   <div className="mt-2 flex max-h-64 flex-col gap-1.5 overflow-y-auto pr-0.5">
                     {adjustments.map((sug) => (
                       <div
                         key={sug.itemId}
-                        onClick={() => setSelectedId(sug.itemId)}
-                        className="group flex cursor-pointer items-start justify-between gap-2 rounded-xl border border-white/10 bg-black/30 p-2.5 transition-colors hover:border-white/25"
+                        onClick={() => flyToWarningItem(sug.itemId)}
+                        className="group flex cursor-pointer items-start justify-between gap-2 rounded-xl border border-white/10 bg-black/30 p-2.5 transition-colors hover:border-[#eb7366]/60"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-semibold text-white">
-                            {sug.itemLabel}
+                          <p className="flex items-center gap-1.5 truncate text-xs font-semibold text-white">
+                            <LocateFixed className="size-3 shrink-0 text-[#e58f3c] opacity-80 group-hover:opacity-100" />
+                            <span className="truncate">{sug.itemLabel}</span>
                           </p>
                           {sug.reasons.map((r) => (
                             <p key={r} className="mt-0.5 text-[11px] leading-snug text-[#eb7366]">
@@ -1113,6 +1150,34 @@ export function DeskSpaceApp() {
                         )}
                       </div>
                     ))}
+                    {Object.values(clearanceReport.items)
+                      .filter((c) => c.hasConflict)
+                      .map((c) => {
+                        const targetItem = items.find((it) => it.id === c.itemId);
+                        const blockedZones = c.zones.filter((z) => z.blocked);
+                        return (
+                          <div
+                            key={`clr-${c.itemId}`}
+                            onClick={() => flyToWarningItem(c.itemId)}
+                            className="group flex cursor-pointer items-start justify-between gap-2 rounded-xl border border-[#e58f3c]/30 bg-black/30 p-2.5 transition-colors hover:border-[#eb7366]"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="flex items-center gap-1.5 truncate text-xs font-semibold text-white">
+                                <LocateFixed className="size-3 shrink-0 text-[#eb7366]" />
+                                <span className="truncate">
+                                  {targetItem?.label ?? c.itemId} · Clearance
+                                </span>
+                              </p>
+                              {blockedZones.map((z: ClearanceZoneResult) => (
+                                <p key={z.kind} className="mt-0.5 text-[11px] leading-snug text-[#fbbf77]">
+                                  {z.kind.toUpperCase()}: {Math.round(z.availableCm)} / {Math.round(z.requiredCm)} cm clear
+                                  {z.blockedByLabel ? ` (${z.blockedByLabel})` : ""}
+                                </p>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
                   </div>
                 )}
               </section>
@@ -1392,6 +1457,30 @@ export function DeskSpaceApp() {
                     >
                       <Download className="size-3" />
                       <span>Poster PNG</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={showClearances}
+                      onClick={() => {
+                        setShowClearances((v) => {
+                          const next = !v;
+                          triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
+                          return next;
+                        });
+                      }}
+                      className={cx(
+                        "col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                        showClearances
+                          ? "border-[#38bdf8]/60 bg-[#38bdf8]/20 text-[#7dd3fc]"
+                          : "border-white/15 bg-black/25 text-white/80 hover:text-white",
+                      )}
+                    >
+                      <Box className="size-3" />
+                      <span>
+                        {showClearances
+                          ? `Clearances ON${clearanceReport.conflictCount > 0 ? ` (${clearanceReport.conflictCount} alert)` : ""}`
+                          : "Show All Clearances"}
+                      </span>
                     </button>
                   </div>
 
@@ -1686,6 +1775,94 @@ export function DeskSpaceApp() {
                       <span>+90°</span>
                     </button>
                   </div>
+
+                  {selectedClearanceSpec && (
+                    <div className="mt-1 space-y-1.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/55">
+                          Clearance Envelope
+                        </span>
+                        <span className="font-mono text-[9px] text-white/40">
+                          {selectedClearanceSpec.note ?? "Example clearance — editable"}
+                        </span>
+                      </div>
+                      {selectedClearance && selectedClearance.zones.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {selectedClearance.zones.map((z: ClearanceZoneResult) => (
+                            <span
+                              key={z.kind}
+                              className={cx(
+                                "rounded-md px-1.5 py-0.5 font-mono text-[9px] capitalize",
+                                z.blocked
+                                  ? "bg-[#eb7366]/20 text-[#eb7366]"
+                                  : "bg-[#5ec79a]/15 text-[#5ec79a]",
+                              )}
+                            >
+                              {z.kind}: {Math.round(z.availableCm)}/{Math.round(z.requiredCm)} cm
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {selectedClearanceSpec.frontCm !== undefined && (
+                          <StepperNumberInput
+                            label={`Front · ${unit}`}
+                            value={cmToDisplay(selectedClearanceSpec.frontCm, unit)}
+                            min={0}
+                            max={cmToDisplay(120, unit)}
+                            step={unit === "in" ? 1 : 2}
+                            onChange={(v) =>
+                              handleUpdateSelected({
+                                clearance: { ...selectedClearanceSpec, frontCm: displayToCm(v, unit) },
+                              })
+                            }
+                          />
+                        )}
+                        {selectedClearanceSpec.rearCm !== undefined && (
+                          <StepperNumberInput
+                            label={`Rear · ${unit}`}
+                            value={cmToDisplay(selectedClearanceSpec.rearCm, unit)}
+                            min={0}
+                            max={cmToDisplay(100, unit)}
+                            step={unit === "in" ? 1 : 2}
+                            onChange={(v) =>
+                              handleUpdateSelected({
+                                clearance: { ...selectedClearanceSpec, rearCm: displayToCm(v, unit) },
+                              })
+                            }
+                          />
+                        )}
+                        {selectedClearanceSpec.topCm !== undefined && (
+                          <StepperNumberInput
+                            label={`Top · ${unit}`}
+                            value={cmToDisplay(selectedClearanceSpec.topCm, unit)}
+                            min={0}
+                            max={cmToDisplay(80, unit)}
+                            step={unit === "in" ? 1 : 2}
+                            onChange={(v) =>
+                              handleUpdateSelected({
+                                clearance: { ...selectedClearanceSpec, topCm: displayToCm(v, unit) },
+                              })
+                            }
+                          />
+                        )}
+                        {selectedClearanceSpec.swingCm !== undefined && (
+                          <StepperNumberInput
+                            label={`Swing · ${unit}`}
+                            value={cmToDisplay(selectedClearanceSpec.swingCm, unit)}
+                            min={0}
+                            max={cmToDisplay(120, unit)}
+                            step={unit === "in" ? 1 : 2}
+                            onChange={(v) =>
+                              handleUpdateSelected({
+                                clearance: { ...selectedClearanceSpec, swingCm: displayToCm(v, unit) },
+                              })
+                            }
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

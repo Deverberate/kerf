@@ -15,6 +15,7 @@ import {
   VignetteEffect,
 } from "postprocessing";
 
+import type { ClearanceEvaluation } from "../core/clearanceMath";
 import { snapToGrid } from "../core/fitMath";
 import type {
   CameraMode,
@@ -25,6 +26,7 @@ import type {
   RenderStyle,
   RoomThemeSpec,
 } from "../core/types";
+import { ClearanceLayer } from "./ClearanceLayer";
 import { DeskItemMesh } from "./DeskItemMesh";
 import {
   getArchitecturalWallTexture,
@@ -71,6 +73,10 @@ interface DeskStage3DProps {
   snapBurst?: SnapBurstSpec | null;
   hideItems?: boolean;
   hasSelection?: boolean;
+  clearanceReport?: ClearanceEvaluation;
+  showClearances?: boolean;
+  pulseItemId?: string | null;
+  focusItemSignal?: { itemId: string; seq: number } | null;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
   onSelectItem: (id: string | null) => void;
   onMoveItem: (id: string, xCm: number, zCm: number) => void;
@@ -107,6 +113,10 @@ export function DeskStage3D({
   snapBurst = null,
   hideItems = false,
   hasSelection = false,
+  clearanceReport,
+  showClearances = false,
+  pulseItemId = null,
+  focusItemSignal = null,
   onCanvasReady,
   onSelectItem,
   onMoveItem,
@@ -405,6 +415,7 @@ export function DeskStage3D({
           controlsEnabled={!draggingTarget}
           reducedMotion={reducedMotion}
           hasSelection={hasSelection && !hideItems}
+          focusItemSignal={focusItemSignal}
         />
 
         {!isLowEnd && <PostEffects isToon={renderStyle === "toon"} />}
@@ -456,6 +467,16 @@ export function DeskStage3D({
             />
           )}
 
+          {!hideItems && clearanceReport && (
+            <ClearanceLayer
+              clearance={clearanceReport}
+              selectedId={selectedId}
+              showAll={showClearances}
+              pulseItemId={pulseItemId}
+              reducedMotion={reducedMotion}
+            />
+          )}
+
           {!hideItems && renderItems.map((item, idx) => {
             const fit = fitReport.items[item.id];
             const stand = fit?.onStandId ? itemsById.get(fit.onStandId) : undefined;
@@ -471,6 +492,8 @@ export function DeskStage3D({
                 standDepthCm={stand?.depthCm ?? 0}
                 standTiltDeg={standTiltDeg}
                 fitStatus={fit}
+                clearanceStatus={clearanceReport?.items[item.id]}
+                pulseWarning={pulseItemId === item.id}
                 selected={item.id === selectedId}
                 lightingMood={lightingMood}
                 renderStyle={renderStyle}
@@ -1795,6 +1818,7 @@ function CameraRig({
   controlsEnabled,
   reducedMotion,
   hasSelection,
+  focusItemSignal,
 }: {
   desk: DeskSpec;
   items: readonly DeskItem[];
@@ -1803,12 +1827,20 @@ function CameraRig({
   controlsEnabled: boolean;
   reducedMotion: boolean;
   hasSelection: boolean;
+  focusItemSignal?: { itemId: string; seq: number } | null;
 }) {
   const { camera, gl, size } = useThree();
   const controlsRef = useRef<OrbitControls | null>(null);
   const presetTransitionRef = useRef(true);
+  const focusItemIdRef = useRef<string | null>(null);
   const sweepPhaseRef = useRef(0);
   const deskTopY = desk.heightCm * CM_TO_M;
+
+  useEffect(() => {
+    if (!focusItemSignal) return;
+    focusItemIdRef.current = focusItemSignal.itemId;
+    presetTransitionRef.current = true;
+  }, [focusItemSignal]);
 
   useEffect(() => {
     if (!camera || !gl?.domElement) return;
@@ -1827,6 +1859,7 @@ function CameraRig({
 
     const onStart = () => {
       presetTransitionRef.current = false;
+      focusItemIdRef.current = null;
     };
     controls.addEventListener("start", onStart);
     controlsRef.current = controls;
@@ -1838,6 +1871,7 @@ function CameraRig({
 
   useEffect(() => {
     presetTransitionRef.current = true;
+    focusItemIdRef.current = null;
     sweepPhaseRef.current = 0;
   }, [cameraMode, resetRevision]);
 
@@ -1856,9 +1890,18 @@ function CameraRig({
     const cz = desk.zCm * CM_TO_M;
 
     if (presetTransitionRef.current) {
+      const focusedItem = focusItemIdRef.current
+        ? items.find((it) => it.id === focusItemIdRef.current)
+        : undefined;
       _targetLook.set(cx, deskTopY + 0.12, cz);
 
-      if (cameraMode === "top") {
+      if (focusedItem) {
+        const ix = (desk.xCm + focusedItem.xCm) * CM_TO_M;
+        const iz = (desk.zCm + focusedItem.zCm) * CM_TO_M;
+        const iy = focusedItem.placement === "under_desk" ? 0.36 : deskTopY + 0.12;
+        _targetPos.set(ix + 0.72, iy + 0.56, iz + 0.92);
+        _targetLook.set(ix, iy, iz);
+      } else if (cameraMode === "top") {
         _targetPos.set(cx, deskTopY + deskSpan * 1.45, cz + 0.01);
         _targetLook.set(cx, deskTopY, cz);
       } else if (cameraMode === "seated") {

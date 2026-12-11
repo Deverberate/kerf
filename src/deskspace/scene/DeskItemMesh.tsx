@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 
+import type { ItemClearanceStatus } from "../core/clearanceMath";
 import { effectiveBaseDimensions } from "../core/fitMath";
 import type {
   DeskItem,
@@ -54,6 +55,8 @@ interface DeskItemMeshProps {
   standDepthCm?: number;
   standTiltDeg?: number;
   fitStatus: ItemFitStatus | undefined;
+  clearanceStatus?: ItemClearanceStatus;
+  pulseWarning?: boolean;
   selected: boolean;
   lightingMood: LightingMood;
   renderStyle?: RenderStyle;
@@ -79,6 +82,8 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   standDepthCm = 0,
   standTiltDeg = 0,
   fitStatus,
+  clearanceStatus,
+  pulseWarning = false,
   selected,
   lightingMood,
   renderStyle = "toon",
@@ -198,14 +203,18 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   });
 
   const fits = fitStatus?.fits ?? true;
-  const highlightColor = !fits
-    ? "#eb7366"
-    : selected
-      ? item.locked
-        ? "#4ade80"
-        : "#e58f3c"
-      : "#5ec79a";
-  const showOutline = !fits || selected;
+  const hasClearanceConflict = Boolean(clearanceStatus?.hasConflict);
+  const highlightColor =
+    pulseWarning || !fits
+      ? "#eb7366"
+      : selected
+        ? item.locked
+          ? "#4ade80"
+          : hasClearanceConflict
+            ? "#eb7366"
+            : "#e58f3c"
+        : "#5ec79a";
+  const showOutline = !fits || selected || pulseWarning;
 
   // Match LaptopStandModel's exact hinge pivot & tilted cradle surface when stacked.
   const standAngleRad = onLaptopStand
@@ -234,7 +243,17 @@ export const DeskItemMesh = memo(function DeskItemMesh({
         <MonitorModel item={item} w={w} d={d} h={h} lightingMood={lightingMood} />
       )}
       {item.kind === "laptop" && (
-        <LaptopModel item={item} w={w} d={d} h={h} lightingMood={lightingMood} />
+        <LaptopModel
+          item={item}
+          w={w}
+          d={d}
+          h={h}
+          lightingMood={lightingMood}
+          selected={selected}
+          mechanismRatio={clearanceStatus?.mechanismMaxRatio ?? 1}
+          blocked={hasClearanceConflict}
+          reducedMotion={reducedMotion}
+        />
       )}
       {item.kind === "laptop_stand" && <LaptopStandModel item={item} w={w} d={d} h={h} />}
       {item.kind === "keyboard" && <KeyboardModel item={item} w={w} d={d} h={h} />}
@@ -257,9 +276,30 @@ export const DeskItemMesh = memo(function DeskItemMesh({
       {item.kind === "pen" && <PenModel item={item} w={w} d={d} h={h} />}
       {item.kind === "pc_case" && <PcCaseModel item={item} w={w} d={d} h={h} fits={fits} />}
       {item.kind === "desk_shelf" && <DeskShelfModel item={item} w={w} d={d} h={h} />}
-      {item.kind === "drawer_unit" && <DrawerUnitModel item={item} w={w} d={d} h={h} />}
+      {item.kind === "drawer_unit" && (
+        <DrawerUnitModel
+          item={item}
+          w={w}
+          d={d}
+          h={h}
+          selected={selected}
+          mechanismRatio={clearanceStatus?.mechanismMaxRatio ?? 1}
+          blocked={hasClearanceConflict}
+          reducedMotion={reducedMotion}
+        />
+      )}
       {item.kind === "side_extension" && <SideExtensionModel item={item} w={w} d={d} h={h} />}
-      {item.kind === "chair" && <ChairModel item={item} w={w} d={d} h={h} />}
+      {item.kind === "chair" && (
+        <ChairModel
+          item={item}
+          w={w}
+          d={d}
+          h={h}
+          selected={selected}
+          mechanismRatio={clearanceStatus?.mechanismMaxRatio ?? 1}
+          reducedMotion={reducedMotion}
+        />
+      )}
       </group>
       </group>
 
@@ -437,12 +477,20 @@ function LaptopModel({
   d,
   h,
   lightingMood,
+  selected,
+  mechanismRatio,
+  blocked,
+  reducedMotion,
 }: {
   item: DeskItem;
   w: number;
   d: number;
   h: number;
   lightingMood: LightingMood;
+  selected: boolean;
+  mechanismRatio: number;
+  blocked: boolean;
+  reducedMotion: boolean;
 }) {
   const isOpen = item.lidOpen ?? true;
   const finishColor = item.finishColor ?? "#2d3440";
@@ -452,9 +500,27 @@ function LaptopModel({
   const screenMode = item.screenMode ?? "animated";
   const keyMap = useMemo(() => getKeyboardTexture("laptop"), []);
   const isOff = !isOpen || screenMode === "off" || item.screenPattern === "off";
+  const hingeRef = useRef<THREE.Group>(null);
 
-  // Hinge angle: open (-0.32 rad back) vs closed (+Math.PI / 2 flat over keyboard)
-  const hingeRotX = isOpen ? -0.32 : Math.PI / 2 - 0.015;
+  // Hinge angle: open (-0.32 rad back) vs closed (+Math.PI / 2), clamped if rear obstacle limits lid arc.
+  const clampedOpenAngle =
+    selected && mechanismRatio < 0.99
+      ? 0.42 - 0.74 * mechanismRatio
+      : -0.32;
+  const targetHingeRotX = isOpen ? clampedOpenAngle : Math.PI / 2 - 0.015;
+  const hingeRotX = targetHingeRotX;
+
+  useFrame(({ clock }, delta) => {
+    if (!hingeRef.current || !isOpen) return;
+    const sweepOffset =
+      selected && !reducedMotion && mechanismRatio < 0.99
+        ? Math.sin(clock.elapsedTime * 2.4) * 0.06
+        : 0;
+    const goal = targetHingeRotX + Math.max(0, sweepOffset);
+    hingeRef.current.rotation.x = reducedMotion
+      ? goal
+      : THREE.MathUtils.damp(hingeRef.current.rotation.x, goal, 9, Math.min(delta, 0.05));
+  });
 
   return (
     <group>
@@ -491,7 +557,13 @@ function LaptopModel({
       </mesh>
 
       {/* Hinged Lid (Open or Closed) */}
-      <group position={[0, deckH, -d / 2 + 0.004]} rotation={[hingeRotX, 0, 0]}>
+      <group ref={hingeRef} position={[0, deckH, -d / 2 + 0.004]} rotation={[hingeRotX, 0, 0]}>
+        {selected && blocked && isOpen && (
+          <mesh position={[0, openLidH, 0]} userData={{ skipToon: true }}>
+            <boxGeometry args={[w * 0.96, 0.006, 0.01]} />
+            <meshBasicMaterial color="#eb7366" />
+          </mesh>
+        )}
         <mesh
           position={[0, openLidH / 2, 0]}
           geometry={getRoundedBoxGeometry(w, openLidH, lidThick, 0.002)}
@@ -1225,28 +1297,50 @@ function DeskShelfModel({ item, w, d, h }: { item: DeskItem; w: number; d: numbe
   );
 }
 
-function DrawerUnitModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
+function DrawerUnitModel({
+  item,
+  w,
+  d,
+  h,
+  selected,
+  mechanismRatio,
+  blocked,
+  reducedMotion,
+}: {
+  item: DeskItem;
+  w: number;
+  d: number;
+  h: number;
+  selected: boolean;
+  mechanismRatio: number;
+  blocked: boolean;
+  reducedMotion: boolean;
+}) {
   const bodyColor = item.finishColor ?? "#252932";
   const accent = item.accentColor ?? "#9aa4b2";
   const style = item.drawerStyle ?? "3_drawer";
   const casterH = style === "under_tray" ? 0 : 0.04;
   const bodyH = Math.max(0.08, h - casterH);
   const drawerCount = style === "under_tray" ? 1 : style === "2_drawer_file" ? 2 : 3;
-  const isOpen = Boolean(item.drawersOpen);
+  const isOpen = Boolean(item.drawersOpen) || selected;
 
   const drawerRefs = useRef<Array<THREE.Group | null>>([]);
   const drawerOffsetsRef = useRef<number[]>([0, 0, 0]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
+    const clampScale = Math.max(0.08, Math.min(1, mechanismRatio));
     for (let idx = 0; idx < drawerCount; idx++) {
       const grp = drawerRefs.current[idx];
       if (!grp) continue;
-      // Top drawer (highest idx) slides out furthest for a natural staggered look
-      const openRatio = drawerCount === 1 ? 0.44 : idx === drawerCount - 1 ? 0.48 : idx === 1 ? 0.28 : 0.14;
+      // Top drawer (highest idx) slides out furthest, clamped by clearance available distance
+      const openRatio = (drawerCount === 1 ? 0.56 : idx === drawerCount - 1 ? 0.62 : idx === 1 ? 0.34 : 0.16) * clampScale;
       const targetZ = isOpen ? d * openRatio : 0;
       const cur = drawerOffsetsRef.current[idx] ?? 0;
-      if (Math.abs(cur - targetZ) > 0.0004) {
+      if (reducedMotion) {
+        drawerOffsetsRef.current[idx] = targetZ;
+        grp.position.z = d / 2 + 0.005 + targetZ;
+      } else if (Math.abs(cur - targetZ) > 0.0004) {
         const next = THREE.MathUtils.damp(cur, targetZ, 9.5, dt);
         drawerOffsetsRef.current[idx] = next;
         grp.position.z = d / 2 + 0.005 + next;
@@ -1294,10 +1388,16 @@ function DrawerUnitModel({ item, w, d, h }: { item: DeskItem; w: number; d: numb
               <boxGeometry args={[w * 0.92, slotH * 0.88, 0.014]} />
               <meshPhysicalMaterial color={bodyColor} roughness={0.42} metalness={0.25} />
             </mesh>
-            {/* Metallic Handle */}
+            {/* Metallic Handle + Contact Red Highlight when obstructed */}
             <mesh position={[0, slotH * 0.22, 0.013]}>
               <boxGeometry args={[w * 0.36, 0.011, 0.012]} />
-              <meshStandardMaterial color={accent} metalness={0.75} roughness={0.28} />
+              <meshStandardMaterial
+                color={selected && blocked ? "#eb7366" : accent}
+                emissive={selected && blocked ? "#eb7366" : "#000000"}
+                emissiveIntensity={selected && blocked ? 0.9 : 0}
+                metalness={0.75}
+                roughness={0.28}
+              />
             </mesh>
             {/* Hollow Drawer Tray Body (visible when slid open) */}
             <group position={[0, -slotH * 0.1, -boxDepth / 2 - 0.006]}>
@@ -1425,7 +1525,23 @@ function SideExtensionModel({ item, w, d, h }: { item: DeskItem; w: number; d: n
   );
 }
 
-function ChairModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
+function ChairModel({
+  item,
+  w,
+  d,
+  h,
+  selected,
+  mechanismRatio,
+  reducedMotion,
+}: {
+  item: DeskItem;
+  w: number;
+  d: number;
+  h: number;
+  selected: boolean;
+  mechanismRatio: number;
+  reducedMotion: boolean;
+}) {
   const style = item.chairStyle ?? "ergo";
   const bodyColor =
     item.finishColor ?? (style === "wooden" ? "#6e4e35" : style === "accent" ? "#3b4754" : "#1d222b");
@@ -1433,6 +1549,16 @@ function ChairModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h
   const hasArms = item.chairArmrests ?? style !== "stool";
   const hasHeadrest = item.chairHeadrest ?? (style === "gaming" || style === "ergo");
   const baseType = item.chairBase ?? (style === "wooden" ? "wooden_legs" : "casters");
+  const chairAnimRef = useRef<THREE.Group>(null);
+
+  useFrame((_, delta) => {
+    if (!chairAnimRef.current) return;
+    // Gently pull back slightly when selected, stopped cleanly at available clearance ratio
+    const targetBackZ = selected ? -0.18 * mechanismRatio : 0;
+    chairAnimRef.current.position.z = reducedMotion
+      ? targetBackZ
+      : THREE.MathUtils.damp(chairAnimRef.current.position.z, targetBackZ, 7, Math.min(delta, 0.05));
+  });
 
   const seatY = style === "stool" ? h * 0.88 : Math.min(0.47, h * 0.43);
   const seatW = Math.min(w * 0.78, 0.52);
@@ -1440,7 +1566,7 @@ function ChairModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h
   const backH = Math.max(0.28, h - seatY - (hasHeadrest ? 0.14 : 0.04));
 
   return (
-    <group>
+    <group ref={chairAnimRef}>
       {/* Base */}
       {baseType === "wooden_legs" ? (
         (
