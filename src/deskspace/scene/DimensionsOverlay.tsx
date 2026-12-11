@@ -56,13 +56,13 @@ export function buildDimensionLabels(params: {
       id: "desk-w",
       text: `W ${formatLen(desk.widthCm, unit)}`,
       tone: "accent",
-      localCm: [0, topY + 2, desk.depthCm / 2 + 12],
+      localCm: [0, topY + 2, desk.depthCm / 2 + 22],
     });
     labels.push({
       id: "desk-d",
       text: `D ${formatLen(desk.depthCm, unit)}`,
       tone: "accent",
-      localCm: [desk.widthCm / 2 + 14, topY + 2, 0],
+      localCm: [desk.widthCm / 2 + 20, topY + 2, 0],
     });
   }
 

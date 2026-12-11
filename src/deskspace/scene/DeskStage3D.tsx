@@ -2178,9 +2178,11 @@ function CameraRig({
         _targetPos.set(ix + 0.72, iy + 0.56, iz + 0.92);
         _targetLook.set(ix, iy, iz);
       } else if (cameraMode === "top") {
-        // Long focal length (20 deg FOV) yields an almost-orthographic plan view.
-        _targetPos.set(cx, deskTopY + Math.max(2.6, deskSpan * 2.55), cz + 0.005);
-        _targetLook.set(cx, deskTopY, cz);
+        // Long focal length (20 deg FOV) yields an almost-orthographic plan view;
+        // nudge center right on wide screens so the desk clears the right inspector.
+        const desktopBiasX = size.width >= 900 ? 0.28 : 0;
+        _targetPos.set(cx + desktopBiasX, deskTopY + Math.max(2.8, deskSpan * 2.75), cz + 0.005);
+        _targetLook.set(cx + desktopBiasX, deskTopY, cz);
       } else if (cameraMode === "seated") {
         const chair = items.find((it) => it.kind === "chair");
         if (chair) {

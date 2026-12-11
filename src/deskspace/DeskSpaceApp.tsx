@@ -1507,7 +1507,7 @@ export function DeskSpaceApp() {
                   style={{ transform: `translate3d(${sceneOffset.x}px, ${sceneOffset.y}px, 0)` }}
                   className={cx(
                     panelSurface,
-                    "absolute right-0 top-full z-40 mt-2 flex max-h-[calc(100dvh-11rem)] w-[min(310px,calc(100vw-1.25rem))] flex-col gap-3 overflow-y-auto overscroll-contain rounded-2xl p-3.5 sm:w-[320px]",
+                    "absolute right-0 top-full z-40 mt-2 flex max-h-[calc(100dvh-11rem)] w-[min(310px,calc(100vw-1.25rem))] flex-col gap-3 overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl p-3.5 sm:w-[320px]",
                   )}
                 >
                   <div
@@ -1911,7 +1911,7 @@ export function DeskSpaceApp() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 border-t border-white/10 pt-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2.5">
                     <button
                       type="button"
                       disabled={pastRef.current.length === 0}
