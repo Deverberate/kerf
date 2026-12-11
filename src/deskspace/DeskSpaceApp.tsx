@@ -50,6 +50,7 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 
 import { evaluateClearances, type ClearanceZoneResult } from "./core/clearanceMath";
 import { evaluateDeskFit, getAdjustmentSuggestions } from "./core/fitMath";
+import { findBestFitSpot } from "./core/fitSolver";
 import {
   ACCENT_GLOW_OPTIONS,
   ANIMATED_WALLPAPERS,
@@ -340,6 +341,13 @@ export function DeskSpaceApp() {
   const [explodeMode, setExplodeMode] = useState(false);
   const [hideItems, setHideItems] = useState(false);
   const [showClearances, setShowClearances] = useState(false);
+  const [showDimensions, setShowDimensions] = useState(false);
+  const [fitCheckOpen, setFitCheckOpen] = useState(false);
+  const [fitQueryLabel, setFitQueryLabel] = useState('27" Monitor');
+  const [fitQueryKind, setFitQueryKind] = useState<DeskItemKind>("monitor");
+  const [fitQueryW, setFitQueryW] = useState(61);
+  const [fitQueryD, setFitQueryD] = useState(21);
+  const [fitQueryH, setFitQueryH] = useState(44);
   const [pulseItemId, setPulseItemId] = useState<string | null>(null);
   const [focusItemSignal, setFocusItemSignal] = useState<{ itemId: string; seq: number } | null>(null);
   const [assembleRevision, setAssembleRevision] = useState(0);
@@ -446,6 +454,37 @@ export function DeskSpaceApp() {
   const selectedFit = selectedItem ? fitReport.items[selectedItem.id] : undefined;
   const selectedClearance = selectedItem ? clearanceReport.items[selectedItem.id] : undefined;
   const selectedClearanceSpec = selectedItem ? getItemClearance(selectedItem) : undefined;
+  const fitSolverResult = useMemo(
+    () =>
+      fitCheckOpen
+        ? findBestFitSpot(desk, items, {
+            label: fitQueryLabel,
+            kind: fitQueryKind,
+            widthCm: fitQueryW,
+            depthCm: fitQueryD,
+            heightCm: fitQueryH,
+          })
+        : null,
+    [fitCheckOpen, desk, items, fitQueryLabel, fitQueryKind, fitQueryW, fitQueryD, fitQueryH],
+  );
+
+  const handlePlaceBestFit = () => {
+    if (!fitSolverResult?.fits || !fitSolverResult.bestSpot) return;
+    const id = `${fitQueryKind}-${Date.now().toString(36)}`;
+    const spot = fitSolverResult.bestSpot;
+    const newItem: DeskItem = {
+      ...fitSolverResult.previewItem,
+      id,
+      xCm: spot.xCm,
+      zCm: spot.zCm,
+      rotationDeg: spot.rotationDeg,
+    };
+    setItems((prev) => [...prev, newItem]);
+    setSelectedId(id);
+    setFitCheckOpen(false);
+    toast.success(`Placed ${newItem.label}`);
+    triggerActionPopup("BEST SPOT", "#5ec79a");
+  };
 
   const flyToWarningItem = useCallback((itemId: string) => {
     setSelectedId(itemId);
@@ -996,6 +1035,13 @@ export function DeskSpaceApp() {
           fitReport={fitReport}
           clearanceReport={clearanceReport}
           showClearances={showClearances}
+          showDimensions={showDimensions}
+          unit={unit}
+          previewGhost={
+            fitSolverResult
+              ? { item: fitSolverResult.previewItem, fits: fitSolverResult.fits }
+              : null
+          }
           pulseItemId={pulseItemId}
           focusItemSignal={focusItemSignal}
           selectedId={selectedId}
@@ -1197,7 +1243,26 @@ export function DeskSpaceApp() {
             )}
           </div>
 
-          <div className="pointer-events-auto relative flex flex-wrap items-center gap-2">
+          <div className="pointer-events-auto relative flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button
+              type="button"
+              aria-expanded={fitCheckOpen}
+              onClick={() => {
+                setFitCheckOpen((o) => !o);
+                setSceneMenuOpen(false);
+                setAdjustmentsOpen(false);
+              }}
+              className={cx(
+                panelSurface,
+                "spring-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:text-white sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[11px]",
+                fitCheckOpen ? "border-[#5ec79a]/60 text-[#5ec79a]" : "text-white/85",
+              )}
+            >
+              <Sparkles className="size-3 text-[#5ec79a] sm:size-3.5" aria-hidden="true" />
+              <span className="hidden min-[420px]:inline">Will it fit?</span>
+              <span className="min-[420px]:hidden">Fit?</span>
+            </button>
+
             {/* Clean Scene Drawer Pill (Style, Mood, Tone, Camera, Actions, Share) */}
             <div className="relative">
               <button
@@ -1347,7 +1412,7 @@ export function DeskSpaceApp() {
                       {(
                         [
                           { id: "hero", label: "Hero" },
-                          { id: "top", label: "Top" },
+                          { id: "top", label: "Plan" },
                           { id: "seated", label: "Seated" },
                           { id: "sweep", label: "Sweep" },
                         ] as const
@@ -1469,18 +1534,34 @@ export function DeskSpaceApp() {
                         });
                       }}
                       className={cx(
-                        "col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                        "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
                         showClearances
                           ? "border-[#38bdf8]/60 bg-[#38bdf8]/20 text-[#7dd3fc]"
                           : "border-white/15 bg-black/25 text-white/80 hover:text-white",
                       )}
                     >
                       <Box className="size-3" />
-                      <span>
-                        {showClearances
-                          ? `Clearances ON${clearanceReport.conflictCount > 0 ? ` (${clearanceReport.conflictCount} alert)` : ""}`
-                          : "Show All Clearances"}
-                      </span>
+                      <span>Clearances</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={showDimensions}
+                      onClick={() => {
+                        setShowDimensions((v) => {
+                          const next = !v;
+                          triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
+                          return next;
+                        });
+                      }}
+                      className={cx(
+                        "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                        showDimensions
+                          ? "border-[#e58f3c]/60 bg-[#e58f3c]/20 text-[#fbbf77]"
+                          : "border-white/15 bg-black/25 text-white/80 hover:text-white",
+                      )}
+                    >
+                      <Square className="size-3" />
+                      <span>Rulers</span>
                     </button>
                   </div>
 
@@ -3319,6 +3400,131 @@ export function DeskSpaceApp() {
                     <span className="font-mono text-[10px] text-[#e58f3c]">Preset</span>
                   </button>
                 ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* "Will It Fit?" 1 cm Grid Solver Modal */}
+        {fitCheckOpen && (
+          <div className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-3 sm:justify-end sm:px-5">
+            <div
+              className={cx(
+                panelSurface,
+                "pointer-events-auto w-full max-w-sm rounded-2xl p-3.5 shadow-2xl",
+              )}
+            >
+              <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                <div>
+                  <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#5ec79a]">
+                    1 cm Grid Fit Solver
+                  </p>
+                  <h3 className="text-sm font-semibold text-white">Will It Fit on This Desk?</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFitCheckOpen(false)}
+                  className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white"
+                  aria-label="Close fit check"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap gap-1">
+                {(
+                  [
+                    { label: '27" Monitor', kind: "monitor" as const, w: 61, d: 21, h: 44 },
+                    { label: '34" UW', kind: "monitor" as const, w: 81, d: 24, h: 46 },
+                    { label: "PC Case", kind: "pc_case" as const, w: 23, d: 46, h: 47 },
+                    { label: "Studio Spk", kind: "speaker" as const, w: 14, d: 18, h: 24 },
+                    { label: "Audio Hub", kind: "audio_interface" as const, w: 18, d: 12, h: 5 },
+                    { label: "Printer/Shelf", kind: "desk_shelf" as const, w: 46, d: 36, h: 22 },
+                  ] as const
+                ).map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setFitQueryLabel(preset.label);
+                      setFitQueryKind(preset.kind);
+                      setFitQueryW(preset.w);
+                      setFitQueryD(preset.d);
+                      setFitQueryH(preset.h);
+                    }}
+                    className={cx(
+                      "rounded-lg border px-2 py-1 font-mono text-[10px] transition-colors",
+                      fitQueryLabel === preset.label
+                        ? "border-[#5ec79a]/60 bg-[#5ec79a]/20 text-white"
+                        : "border-white/10 bg-black/25 text-white/65 hover:text-white",
+                    )}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-2.5 grid grid-cols-3 gap-2">
+                <StepperNumberInput
+                  label={`W · ${unit}`}
+                  value={cmToDisplay(fitQueryW, unit)}
+                  min={cmToDisplay(4, unit)}
+                  max={cmToDisplay(240, unit)}
+                  step={unit === "in" ? 0.5 : 1}
+                  onChange={(v) => setFitQueryW(displayToCm(v, unit))}
+                />
+                <StepperNumberInput
+                  label={`D · ${unit}`}
+                  value={cmToDisplay(fitQueryD, unit)}
+                  min={cmToDisplay(4, unit)}
+                  max={cmToDisplay(180, unit)}
+                  step={unit === "in" ? 0.5 : 1}
+                  onChange={(v) => setFitQueryD(displayToCm(v, unit))}
+                />
+                <StepperNumberInput
+                  label={`H · ${unit}`}
+                  value={cmToDisplay(fitQueryH, unit)}
+                  min={cmToDisplay(2, unit)}
+                  max={cmToDisplay(120, unit)}
+                  step={unit === "in" ? 0.5 : 1}
+                  onChange={(v) => setFitQueryH(displayToCm(v, unit))}
+                />
+              </div>
+
+              {fitSolverResult && (
+                <div
+                  className={cx(
+                    "mt-3 rounded-xl border p-2.5 text-xs",
+                    fitSolverResult.fits
+                      ? "border-[#5ec79a]/40 bg-[#5ec79a]/12 text-[#86efac]"
+                      : "border-[#eb7366]/40 bg-[#eb7366]/12 text-[#fca5a5]",
+                  )}
+                >
+                  <p className="font-medium leading-snug">{fitSolverResult.verdict}</p>
+                  {fitSolverResult.fits && (
+                    <p className="mt-1 font-mono text-[10px] text-white/65">
+                      {fitSolverResult.validSpotCount} valid 1 cm placements scanned. Translucent green ghost preview shown in 3D.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFitCheckOpen(false)}
+                  className="rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 font-mono text-[11px] text-white/75 hover:text-white"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={!fitSolverResult?.fits}
+                  onClick={handlePlaceBestFit}
+                  className="spring-pill rounded-xl bg-[#5ec79a] px-3.5 py-1.5 font-mono text-[11px] font-semibold text-[#090b0e] disabled:opacity-35"
+                >
+                  Place Best Spot
+                </button>
               </div>
             </div>
           </div>

@@ -17,6 +17,8 @@ import {
 
 import type { ClearanceEvaluation } from "../core/clearanceMath";
 import { snapToGrid } from "../core/fitMath";
+import { computeTightestMargin } from "../core/fitSolver";
+import type { LengthUnit } from "../core/units";
 import type {
   CameraMode,
   DeskFitReport,
@@ -28,6 +30,13 @@ import type {
 } from "../core/types";
 import { ClearanceLayer } from "./ClearanceLayer";
 import { DeskItemMesh } from "./DeskItemMesh";
+import {
+  buildDimensionLabels,
+  DeskRulers3D,
+  DimensionsHtmlLayer,
+  DimensionsProjectionBridge,
+  FitPreviewGhostMesh,
+} from "./DimensionsOverlay";
 import {
   getArchitecturalWallTexture,
   getContactShadowTexture,
@@ -75,6 +84,9 @@ interface DeskStage3DProps {
   hasSelection?: boolean;
   clearanceReport?: ClearanceEvaluation;
   showClearances?: boolean;
+  showDimensions?: boolean;
+  unit?: LengthUnit;
+  previewGhost?: { item: DeskItem; fits: boolean } | null;
   pulseItemId?: string | null;
   focusItemSignal?: { itemId: string; seq: number } | null;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
@@ -115,6 +127,9 @@ export function DeskStage3D({
   hasSelection = false,
   clearanceReport,
   showClearances = false,
+  showDimensions = false,
+  unit = "cm",
+  previewGhost = null,
   pulseItemId = null,
   focusItemSignal = null,
   onCanvasReady,
@@ -236,6 +251,30 @@ export function DeskStage3D({
   const renderItems = draggingTarget ? liveItems : items;
   const renderDesk = draggingTarget ? liveDesk : desk;
   const itemsById = useMemo(() => new Map(renderItems.map((it) => [it.id, it])), [renderItems]);
+  const selectedItemObj = useMemo(
+    () => (selectedId ? itemsById.get(selectedId) ?? null : null),
+    [itemsById, selectedId],
+  );
+  const tightestMargin = useMemo(
+    () => (selectedItemObj ? computeTightestMargin(renderDesk, renderItems, selectedItemObj) : null),
+    [renderDesk, renderItems, selectedItemObj],
+  );
+  const rulersVisible = Boolean(showDimensions || cameraMode === "top");
+  const dimLabels = useMemo(
+    () =>
+      buildDimensionLabels({
+        desk: renderDesk,
+        items: renderItems,
+        fitReport,
+        clearanceReport,
+        selectedItem: hideItems ? null : selectedItemObj,
+        tightestMargin: hideItems ? null : tightestMargin,
+        unit,
+        showDimensions: rulersVisible,
+      }),
+    [renderDesk, renderItems, fitReport, clearanceReport, hideItems, selectedItemObj, tightestMargin, unit, rulersVisible],
+  );
+  const dimLabelRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const toDeskLocalCm = (worldX: number, worldZ: number) => {
     const dx = worldX / CM_TO_M - desk.xCm;
@@ -423,6 +462,11 @@ export function DeskStage3D({
         {!isLowEnd && !reducedMotion && renderStyle !== "toon" && (
           <DustMotes desk={renderDesk} />
         )}
+        <DimensionsProjectionBridge
+          desk={renderDesk}
+          labels={dimLabels}
+          labelRefs={dimLabelRefs}
+        />
 
         {/* Room Floor + Two Smoothly Polished Corner Walls */}
         <RoomArchitecture
@@ -474,6 +518,21 @@ export function DeskStage3D({
               showAll={showClearances}
               pulseItemId={pulseItemId}
               reducedMotion={reducedMotion}
+            />
+          )}
+
+          <DeskRulers3D
+            desk={renderDesk}
+            showRulers={rulersVisible}
+            selectedItem={hideItems ? null : selectedItemObj}
+            isBlueprint={(renderStyle as string) === "blueprint"}
+          />
+
+          {previewGhost && (
+            <FitPreviewGhostMesh
+              item={previewGhost.item}
+              fits={previewGhost.fits}
+              deskHeightCm={renderDesk.heightCm}
             />
           )}
 
@@ -607,6 +666,7 @@ export function DeskStage3D({
           </mesh>
         )}
       </Canvas>
+      <DimensionsHtmlLayer labels={dimLabels} labelRefs={dimLabelRefs} />
     </div>
   );
 }

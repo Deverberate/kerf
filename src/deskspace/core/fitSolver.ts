@@ -1,0 +1,309 @@
+import { effectiveBaseDimensions, evaluateDeskFit, getItemCorners } from "./fitMath";
+import type { DeskItem, DeskItemKind, DeskPlacement, DeskSpec, RotationDeg } from "./types";
+
+export interface FitCandidateInput {
+  label: string;
+  kind: DeskItemKind;
+  widthCm: number;
+  depthCm: number;
+  heightCm: number;
+  placement?: DeskPlacement;
+}
+
+export interface FitSpotResult {
+  xCm: number;
+  zCm: number;
+  rotationDeg: RotationDeg;
+  spareLeftCm: number;
+  spareRightCm: number;
+  spareBackCm: number;
+  spareFrontCm: number;
+  minMarginCm: number;
+  onStandId?: string;
+}
+
+export interface FitSolverResult {
+  fits: boolean;
+  bestSpot: FitSpotResult | null;
+  previewItem: DeskItem;
+  verdict: string;
+  neededMoreWidthCm: number;
+  neededMoreDepthCm: number;
+  validSpotCount: number;
+}
+
+export interface TightestMarginInfo {
+  distanceCm: number;
+  targetLabel: string;
+}
+
+const SHELF_STACKABLE_KINDS = new Set<DeskItemKind>([
+  "monitor",
+  "lamp",
+  "speaker",
+  "microphone",
+  "mic_arm",
+  "audio_interface",
+  "notebook",
+  "headphone_stand",
+  "laptop",
+  "phone",
+  "mug",
+  "pen",
+]);
+
+function itemAabb(item: DeskItem): { minX: number; maxX: number; minZ: number; maxZ: number } {
+  const corners = getItemCorners(item);
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minZ = Infinity;
+  let maxZ = -Infinity;
+  for (const c of corners) {
+    if (c.x < minX) minX = c.x;
+    if (c.x > maxX) maxX = c.x;
+    if (c.z < minZ) minZ = c.z;
+    if (c.z > maxZ) maxZ = c.z;
+  }
+  return { minX, maxX, minZ, maxZ };
+}
+
+/**
+ * 1 cm grid sweep to find whether a candidate item fits cleanly on the desk
+ * without overlapping existing items or overhanging desk edges.
+ */
+export function findBestFitSpot(
+  desk: DeskSpec,
+  items: readonly DeskItem[],
+  candidate: FitCandidateInput,
+): FitSolverResult {
+  const placement: DeskPlacement =
+    candidate.placement ??
+    (candidate.kind === "chair" || candidate.kind === "drawer_unit" || candidate.kind === "side_extension"
+      ? "under_desk"
+      : "on_desk");
+
+  const baseId = "__fit_preview__";
+  const basePreview: DeskItem = {
+    id: baseId,
+    label: candidate.label || "Test Item",
+    kind: candidate.kind,
+    placement,
+    widthCm: Math.max(1, candidate.widthCm),
+    depthCm: Math.max(1, candidate.depthCm),
+    heightCm: Math.max(1, candidate.heightCm),
+    xCm: 0,
+    zCm: 0,
+    rotationDeg: 0,
+  };
+
+  // Non-desk items (chair / floor) don't need desk-surface containment, check directly
+  if (candidate.kind === "chair" || candidate.kind === "side_extension") {
+    const testZ = candidate.kind === "chair" ? Math.round(desk.depthCm / 2 + candidate.depthCm * 0.45) : 0;
+    const testX = candidate.kind === "side_extension" ? Math.round(desk.widthCm / 2 + candidate.widthCm / 2 + 4) : 0;
+    const placed: DeskItem = { ...basePreview, xCm: testX, zCm: testZ };
+    const report = evaluateDeskFit(desk, [...items, placed]);
+    const fits = Boolean(report.items[baseId]?.fits);
+    return {
+      fits,
+      bestSpot: fits
+        ? {
+            xCm: testX,
+            zCm: testZ,
+            rotationDeg: 0,
+            spareLeftCm: 10,
+            spareRightCm: 10,
+            spareBackCm: 10,
+            spareFrontCm: 10,
+            minMarginCm: 10,
+          }
+        : null,
+      previewItem: placed,
+      verdict: fits
+        ? `Fits cleanly beside/front of desk (${candidate.widthCm}×${candidate.depthCm} cm)`
+        : "Conflicts with existing floor items — adjust placement or clear floor space.",
+      neededMoreWidthCm: 0,
+      neededMoreDepthCm: 0,
+      validSpotCount: fits ? 1 : 0,
+    };
+  }
+
+  const supportKinds = new Set<DeskItemKind>(["desk_shelf", "side_extension"]);
+  const canStackOnShelf = SHELF_STACKABLE_KINDS.has(candidate.kind);
+
+  const blockers = items
+    .filter((it) => {
+      if (it.placement !== placement) return false;
+      if (candidate.kind === "mousepad" || it.kind === "mousepad") return false;
+      if (canStackOnShelf && supportKinds.has(it.kind)) return false;
+      if (candidate.kind === "laptop" && it.kind === "laptop_stand") return false;
+      return true;
+    })
+    .map((it) => ({ item: it, box: itemAabb(it) }));
+
+  const halfDeskW = desk.widthCm / 2;
+  const halfDeskD = desk.depthCm / 2;
+  const padCm = 0.2;
+
+  let bestScore = -Infinity;
+  let bestSpot: FitSpotResult | null = null;
+  let validSpotCount = 0;
+
+  const rotations: RotationDeg[] =
+    Math.abs(basePreview.widthCm - basePreview.depthCm) < 0.5 ? [0] : [0, 90];
+
+  for (const rot of rotations) {
+    const w = rot === 90 ? basePreview.depthCm : basePreview.widthCm;
+    const d = rot === 90 ? basePreview.widthCm : basePreview.depthCm;
+    const hw = w / 2;
+    const hd = d / 2;
+
+    const minX = Math.ceil(-halfDeskW + hw);
+    const maxX = Math.floor(halfDeskW - hw);
+    const minZ = Math.ceil(-halfDeskD + hd);
+    const maxZ = Math.floor(halfDeskD - hd);
+    if (minX > maxX || minZ > maxZ) continue;
+
+    for (let x = minX; x <= maxX; x += 1) {
+      for (let z = minZ; z <= maxZ; z += 1) {
+        const cMinX = x - hw;
+        const cMaxX = x + hw;
+        const cMinZ = z - hd;
+        const cMaxZ = z + hd;
+
+        let blocked = false;
+        let nearestNeighborGap = Infinity;
+
+        for (let i = 0; i < blockers.length; i++) {
+          const b = blockers[i]!.box;
+          const overlapX = Math.min(cMaxX, b.maxX) - Math.max(cMinX, b.minX);
+          const overlapZ = Math.min(cMaxZ, b.maxZ) - Math.max(cMinZ, b.minZ);
+          if (overlapX > -padCm && overlapZ > -padCm) {
+            blocked = true;
+            break;
+          }
+          const dx = Math.max(0, b.minX - cMaxX, cMinX - b.maxX);
+          const dz = Math.max(0, b.minZ - cMaxZ, cMinZ - b.maxZ);
+          const gap = Math.hypot(dx, dz);
+          if (gap < nearestNeighborGap) nearestNeighborGap = gap;
+        }
+
+        if (blocked) continue;
+        validSpotCount++;
+
+        const spareLeft = cMinX - -halfDeskW;
+        const spareRight = halfDeskW - cMaxX;
+        const spareBack = cMinZ - -halfDeskD;
+        const spareFront = halfDeskD - cMaxZ;
+        const minEdge = Math.min(spareLeft, spareRight, spareBack, spareFront);
+        const minMargin = Math.min(minEdge, nearestNeighborGap);
+
+        // Prefer unrotated fit + generous clearance + gentle centering bias
+        const rotBonus = rot === 0 ? 1.5 : 0;
+        const score = minMargin * 3 + Math.min(nearestNeighborGap, 24) * 0.6 + rotBonus - Math.abs(x) * 0.02;
+
+        if (score > bestScore) {
+          bestScore = score;
+          bestSpot = {
+            xCm: x,
+            zCm: z,
+            rotationDeg: rot,
+            spareLeftCm: Math.max(0, Math.round(spareLeft)),
+            spareRightCm: Math.max(0, Math.round(spareRight)),
+            spareBackCm: Math.max(0, Math.round(spareBack)),
+            spareFrontCm: Math.max(0, Math.round(spareFront)),
+            minMarginCm: Math.max(0, Math.round(minMargin)),
+          };
+        }
+      }
+    }
+  }
+
+  // Authoritative verification with evaluateDeskFit
+  if (bestSpot) {
+    const candidateItem: DeskItem = {
+      ...basePreview,
+      xCm: bestSpot.xCm,
+      zCm: bestSpot.zCm,
+      rotationDeg: bestSpot.rotationDeg,
+    };
+    const report = evaluateDeskFit(desk, [...items, candidateItem]);
+    const st = report.items[baseId];
+    if (st?.fits) {
+      bestSpot.onStandId = st.onStandId ?? undefined;
+      const rotNote = bestSpot.rotationDeg === 90 ? " (rotated 90°)" : "";
+      const verdict = `Fits here${rotNote} — ${bestSpot.spareBackCm} cm behind · ${bestSpot.minMarginCm} cm min margin`;
+      return {
+        fits: true,
+        bestSpot,
+        previewItem: candidateItem,
+        verdict,
+        neededMoreWidthCm: 0,
+        neededMoreDepthCm: 0,
+        validSpotCount,
+      };
+    }
+  }
+
+  // Did not fit — compute minimal deficit against empty desk bounds cleanly
+  const { w, d } = effectiveBaseDimensions(basePreview);
+  const directNeedW = Math.max(0, Math.ceil(w - desk.widthCm));
+  const directNeedD = Math.max(0, Math.ceil(d - desk.depthCm));
+  const deficitNote =
+    directNeedW > 0 || directNeedD > 0
+      ? `Desk needs ${[directNeedW > 0 ? `+${directNeedW} cm width` : "", directNeedD > 0 ? `+${directNeedD} cm depth` : ""].filter(Boolean).join(" & ")}.`
+      : "No unobstructed 1 cm slot left — clear or shift nearby items to make room.";
+
+  return {
+    fits: false,
+    bestSpot: null,
+    previewItem: basePreview,
+    verdict: `Does not fit — ${deficitNote}`,
+    neededMoreWidthCm: directNeedW,
+    neededMoreDepthCm: directNeedD,
+    validSpotCount,
+  };
+}
+
+/**
+ * Computes tightest distance from `selectedItem` to any desk edge or neighboring item on the same layer.
+ */
+export function computeTightestMargin(
+  desk: DeskSpec,
+  items: readonly DeskItem[],
+  selected: DeskItem,
+): TightestMarginInfo | null {
+  if (selected.placement !== "on_desk") return null;
+
+  const box = itemAabb(selected);
+  const hw = desk.widthCm / 2;
+  const hd = desk.depthCm / 2;
+
+  let minCm = Math.min(
+    box.minX - -hw,
+    hw - box.maxX,
+    box.minZ - -hd,
+    hd - box.maxZ,
+  );
+  let targetLabel = "desk edge";
+  if (minCm < 0) {
+    return { distanceCm: Math.round(minCm), targetLabel: "overhang" };
+  }
+
+  for (const other of items) {
+    if (other.id === selected.id || other.placement !== selected.placement) continue;
+    if (other.kind === "mousepad" || selected.kind === "mousepad") continue;
+    const ob = itemAabb(other);
+    const dx = Math.max(0, ob.minX - box.maxX, box.minX - ob.maxX);
+    const dz = Math.max(0, ob.minZ - box.maxZ, box.minZ - ob.maxZ);
+    const dist = Math.hypot(dx, dz);
+    if (dist < minCm) {
+      minCm = dist;
+      targetLabel = other.label;
+    }
+  }
+
+  return {
+    distanceCm: Math.max(0, Math.round(minCm)),
+    targetLabel,
+  };
+}
