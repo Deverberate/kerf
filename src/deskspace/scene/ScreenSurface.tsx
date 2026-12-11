@@ -45,29 +45,43 @@ const FRAG_SHADER = /* glsl */ `
     vec3 col = base;
 
     if (uStyle == 0) {
-      // Aurora mesh
-      float w1 = sin(uv.x * 3.5 + uTime * 0.45) * 0.16;
-      float w2 = cos(uv.x * 5.2 - uTime * 0.35) * 0.12;
-      float band1 = exp(-pow((uv.y - (0.52 + w1)) * 4.2, 2.0));
-      float band2 = exp(-pow((uv.y - (0.42 + w2)) * 5.0, 2.0));
-      vec3 warmMix = mix(uColor, vec3(0.9, 0.56, 0.24), 0.28);
-      col += uColor * band1 * 0.72 + warmMix * band2 * 0.42;
+      // Aurora mesh + subtle editorial workspace UI panes & horizon lines
+      float w1 = sin(uv.x * 3.5 + uTime * 0.45) * 0.15;
+      float w2 = cos(uv.x * 5.2 - uTime * 0.35) * 0.11;
+      float band1 = exp(-pow((uv.y - (0.52 + w1)) * 4.0, 2.0));
+      float band2 = exp(-pow((uv.y - (0.40 + w2)) * 4.8, 2.0));
+      vec3 warmMix = mix(uColor, vec3(0.95, 0.56, 0.24), 0.36);
+      float gridY = smoothstep(0.012, 0.0, abs(fract(uv.y * 5.0 + w1 * 0.35) - 0.5)) * 0.16;
+      col += uColor * band1 * 0.78 + warmMix * band2 * 0.48 + mix(uColor, warmMix, uv.x) * gridY;
+
+      // Subtle floating studio window card + top bar hint
+      vec2 cardMin = vec2(0.14, 0.18);
+      vec2 cardMax = vec2(0.86, 0.80);
+      if (uv.x > cardMin.x && uv.x < cardMax.x && uv.y > cardMin.y && uv.y < cardMax.y) {
+        col = mix(col, col * 0.55 + vec3(0.06, 0.08, 0.12), 0.42);
+        if (uv.y > 0.72) {
+          col += mix(uColor, vec3(0.9, 0.65, 0.35), 0.4) * 0.18;
+        }
+        float edge = min(min(uv.x - cardMin.x, cardMax.x - uv.x), min(uv.y - cardMin.y, cardMax.y - uv.y));
+        if (edge < 0.008) col += vec3(0.22);
+      }
     } else if (uStyle == 1) {
-      // Ambient gradient drift
+      // Ambient gradient drift + topographic contour lines
       vec2 c1 = vec2(0.5 + sin(uTime * 0.25) * 0.28, 0.5 + cos(uTime * 0.2) * 0.22);
       vec2 c2 = vec2(0.5 - cos(uTime * 0.18) * 0.25, 0.5 - sin(uTime * 0.22) * 0.22);
       float d1 = smoothstep(0.95, 0.0, length(uv - c1));
       float d2 = smoothstep(0.9, 0.0, length(uv - c2));
-      col += uColor * d1 * 0.65 + (uColor * 0.6 + vec3(0.15, 0.25, 0.35)) * d2 * 0.45;
+      float topo = smoothstep(0.04, 0.0, abs(fract((d1 - d2) * 4.5) - 0.5));
+      col += uColor * d1 * 0.7 + (uColor * 0.6 + vec3(0.18, 0.28, 0.38)) * d2 * 0.48 + vec3(0.18) * topo;
     } else if (uStyle == 2) {
-      // Soft sine waves
-      for (int i = 0; i < 4; i++) {
+      // Soft sine waves + horizon glow
+      for (int i = 0; i < 5; i++) {
         float fi = float(i);
-        float yOff = 0.28 + fi * 0.14 + sin(uv.x * 4.5 + uTime * (0.4 + fi * 0.1) + fi) * 0.06;
+        float yOff = 0.24 + fi * 0.12 + sin(uv.x * 4.5 + uTime * (0.4 + fi * 0.1) + fi) * 0.06;
         float line = smoothstep(0.022, 0.0, abs(uv.y - yOff));
-        col += uColor * line * (0.35 + fi * 0.14);
+        col += mix(uColor, vec3(0.92, 0.62, 0.32), fi * 0.14) * line * (0.38 + fi * 0.14);
       }
-      col += uColor * 0.12 * (1.0 - uv.y);
+      col += uColor * 0.15 * (1.0 - uv.y);
     } else if (uStyle == 3) {
       // Grid pulse
       vec2 grid = abs(fract(uv * vec2(12.0, 8.0) - 0.5) - 0.5) / fwidth(uv * vec2(12.0, 8.0));

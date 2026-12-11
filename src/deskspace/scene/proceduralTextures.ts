@@ -437,7 +437,7 @@ export function getPatternedRugTexture(
   borderHex: string,
   accentHex: string,
 ): THREE.CanvasTexture {
-  const key = `rug:${baseHex}:${borderHex}:${accentHex}`;
+  const key = `rug:v2:${baseHex}:${borderHex}:${accentHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -449,31 +449,94 @@ export function getPatternedRugTexture(
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, 256, 256);
 
-    // Subtle woven horizontal threads
-    ctx.fillStyle = "rgba(255,255,255,0.04)";
-    for (let y = 0; y < 256; y += 6) {
+    // Subtle tonal woven fibers
+    for (let y = 0; y < 256; y += 4) {
+      ctx.fillStyle = y % 8 === 0 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.045)";
       ctx.fillRect(0, y, 256, 2);
     }
 
-    // Outer frame border
+    // Muted inner border trim
     ctx.strokeStyle = borderHex;
-    ctx.lineWidth = 10;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 6;
     ctx.strokeRect(14, 14, 228, 228);
 
-    // Inner geometric diamond lattice
+    // Subtle 15% contrast tonal geometric weave (no bright neon grid)
     ctx.strokeStyle = accentHex;
-    ctx.globalAlpha = 0.38;
-    ctx.lineWidth = 2;
-    const step = 48;
-    for (let y = 32; y < 224; y += step) {
-      for (let x = 32; x < 224; x += step) {
+    ctx.globalAlpha = 0.16;
+    ctx.lineWidth = 1.5;
+    const step = 64;
+    for (let y = 24; y < 224; y += step) {
+      for (let x = 24; x < 224; x += step) {
         ctx.beginPath();
-        ctx.moveTo(x + 24, y);
-        ctx.lineTo(x + 48, y + 24);
-        ctx.lineTo(x + 24, y + 48);
-        ctx.lineTo(x, y + 24);
+        ctx.moveTo(x + 32, y + 6);
+        ctx.lineTo(x + 58, y + 32);
+        ctx.lineTo(x + 32, y + 58);
+        ctx.lineTo(x + 6, y + 32);
         ctx.closePath();
         ctx.stroke();
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getArchitecturalWallTexture(baseHex: string): THREE.CanvasTexture {
+  const key = `wall:${baseHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(0.55, "#ededed");
+    grad.addColorStop(1, "#cfd3da");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Very fine plaster variation so tall walls don't look like flat plastic
+    for (let i = 0; i < 1600; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.04)";
+      ctx.fillRect((i * 73) % 256, (i * 137) % 256, 2, 2);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getPegboardTexture(baseHex: string): THREE.CanvasTexture {
+  const key = `pegboard:${baseHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 192;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 256, 192);
+    ctx.strokeStyle = "rgba(255,255,255,0.07)";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 252, 188);
+
+    ctx.fillStyle = "#080a0f";
+    for (let y = 18; y < 180; y += 16) {
+      for (let x = 18; x < 242; x += 16) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2.4, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }

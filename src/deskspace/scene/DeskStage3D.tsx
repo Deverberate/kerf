@@ -27,8 +27,10 @@ import type {
 } from "../core/types";
 import { DeskItemMesh } from "./DeskItemMesh";
 import {
+  getArchitecturalWallTexture,
   getContactShadowTexture,
   getPatternedRugTexture,
+  getPegboardTexture,
   getSteamPuffTexture,
   getToonHalftoneTexture,
   getWoodGrainTexture,
@@ -835,13 +837,18 @@ function RoomArchitecture({
   );
   const rugMap = useMemo(() => {
     if (roomTheme.mood === "golden_hour") {
-      return getPatternedRugTexture("#6e4333", "#9b5e47", "#efc08e");
+      return getPatternedRugTexture("#543123", "#6a4030", "#7d513e");
     }
     if (roomTheme.mood === "studio_overcast") {
-      return getPatternedRugTexture("#3d4656", "#546075", "#bae6fd");
+      return getPatternedRugTexture("#363e4d", "#444d5f", "#535d70");
     }
-    return getPatternedRugTexture("#1e2431", "#2c3648", "#38bdf8");
+    return getPatternedRugTexture("#1b202b", "#242a38", "#303849");
   }, [roomTheme.mood]);
+  const wallTex = useMemo(
+    () => (!isToon ? getArchitecturalWallTexture(roomTheme.wallColor) : null),
+    [isToon, roomTheme.wallColor],
+  );
+  const pegTex = useMemo(() => getPegboardTexture("#1f2530"), []);
 
   useLayoutEffect(() => {
     applyRenderStyleToGroup(propsGroupRef.current, renderStyle);
@@ -926,18 +933,19 @@ function RoomArchitecture({
         {isLowEnd || isToon ? (
           <meshStandardMaterial
             color={isToon ? "#ffffff" : roomTheme.wallColor}
-            map={toonWallMap}
-            roughness={isToon ? 0.92 : 0.48}
-            metalness={isToon ? 0.02 : 0.06}
+            map={toonWallMap ?? wallTex}
+            roughness={isToon ? 0.92 : 0.56}
+            metalness={isToon ? 0.02 : 0.04}
           />
         ) : (
           <meshPhysicalMaterial
             color={roomTheme.wallColor}
-            roughness={0.48}
-            metalness={0.06}
-            clearcoat={0.08}
-            clearcoatRoughness={0.75}
-            reflectivity={0.35}
+            map={wallTex}
+            roughness={0.56}
+            metalness={0.04}
+            clearcoat={0.05}
+            clearcoatRoughness={0.78}
+            reflectivity={0.28}
           />
         )}
       </mesh>
@@ -969,18 +977,19 @@ function RoomArchitecture({
         {isLowEnd || isToon ? (
           <meshStandardMaterial
             color={isToon ? "#ffffff" : roomTheme.wallColor}
-            map={toonWallMap}
-            roughness={isToon ? 0.92 : 0.48}
-            metalness={isToon ? 0.02 : 0.06}
+            map={toonWallMap ?? wallTex}
+            roughness={isToon ? 0.92 : 0.56}
+            metalness={isToon ? 0.02 : 0.04}
           />
         ) : (
           <meshPhysicalMaterial
             color={roomTheme.wallColor}
-            roughness={0.48}
-            metalness={0.06}
-            clearcoat={0.08}
-            clearcoatRoughness={0.75}
-            reflectivity={0.35}
+            map={wallTex}
+            roughness={0.56}
+            metalness={0.04}
+            clearcoat={0.05}
+            clearcoatRoughness={0.78}
+            reflectivity={0.28}
           />
         )}
       </mesh>
@@ -1150,21 +1159,28 @@ function RoomArchitecture({
           </group>
         </group>
 
-        {/* Back-Wall Modular Pegboard (hidden in golden_hour where cozy window sits) */}
+        {/* Back-Wall Perforated Steel Pegboard (hidden in golden_hour where cozy window sits) */}
         {roomTheme.mood !== "golden_hour" && (
           <group position={[-0.78, 1.24, wallBackZ + 0.02]}>
             <mesh castShadow receiveShadow>
               <boxGeometry args={[0.52, 0.4, 0.018]} />
-              <meshStandardMaterial color="#1d222c" roughness={0.55} />
+              <meshStandardMaterial map={pegTex} color="#ffffff" roughness={0.55} metalness={0.35} />
             </mesh>
-            <mesh position={[-0.1, 0.07, 0.04]} castShadow>
-              <boxGeometry args={[0.18, 0.02, 0.07]} />
-              <meshStandardMaterial color="#2c3442" roughness={0.45} />
+            <mesh position={[-0.1, 0.07, 0.042]} castShadow>
+              <boxGeometry args={[0.18, 0.018, 0.07]} />
+              <meshStandardMaterial color="#2c3442" roughness={0.45} metalness={0.5} />
             </mesh>
-            <mesh position={[0.12, -0.06, 0.04]} castShadow>
-              <boxGeometry args={[0.14, 0.02, 0.07]} />
-              <meshStandardMaterial color="#475569" roughness={0.45} />
+            <mesh position={[0.12, -0.06, 0.042]} castShadow>
+              <boxGeometry args={[0.14, 0.018, 0.07]} />
+              <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.5} />
             </mesh>
+            {/* Hanging accessory peg hooks */}
+            {[-0.16, 0.04, 0.14].map((hx, idx) => (
+              <mesh key={idx} position={[hx, -0.02, 0.02]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.004, 0.004, 0.03, 8]} />
+                <meshStandardMaterial color="#8b95a5" metalness={0.8} roughness={0.3} />
+              </mesh>
+            ))}
           </group>
         )}
 
@@ -1924,8 +1940,19 @@ function CameraRig({
           _targetLook.set(cx, deskTopY + 0.06, cz);
         }
       } else {
-        _targetPos.set(cx + deskSpan * 1.18, deskTopY + 0.92, cz + deskSpan * 1.48);
-        _targetLook.set(cx + 0.04, deskTopY + 0.16, cz + 0.06);
+        const aspect = Math.max(0.4, size.width / Math.max(1, size.height));
+        const portraitPull = aspect < 0.95 ? THREE.MathUtils.clamp(0.88 / aspect, 1.0, 1.56) : 1.0;
+        const elevBoost = aspect < 0.95 ? 1.15 : 1.0;
+        _targetPos.set(
+          cx + deskSpan * 1.18 * portraitPull,
+          deskTopY + 0.92 * elevBoost,
+          cz + deskSpan * 1.48 * portraitPull,
+        );
+        _targetLook.set(
+          cx + 0.04,
+          deskTopY + (aspect < 0.85 ? 0.04 : 0.14),
+          cz + 0.06,
+        );
       }
 
       const dampSpeed = cameraMode === "sweep" && !reducedMotion ? 3.2 : 7;
@@ -1942,7 +1969,8 @@ function CameraRig({
     }
 
     if (camera instanceof THREE.PerspectiveCamera) {
-      const baseFov = size.width < 640 ? 44 : 36;
+      const aspect = Math.max(0.4, size.width / Math.max(1, size.height));
+      const baseFov = aspect < 0.85 ? 48 : 36;
       const targetFov = hasSelection ? baseFov - 1.5 : baseFov;
       const nextFov = reducedMotion ? targetFov : THREE.MathUtils.damp(camera.fov, targetFov, 6, delta);
       if (Math.abs(camera.fov - nextFov) > 0.01) {

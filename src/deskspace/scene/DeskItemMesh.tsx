@@ -1021,14 +1021,17 @@ function PcCaseModel({
   h: number;
   fits: boolean;
 }) {
-  const finishColor = item.finishColor ?? "#1a1e24";
+  const finishColor = item.finishColor ?? "#2a2f38";
   const panelLook = item.panelLook ?? "smoked_glass";
-  const ledColor = !fits ? "#eb7366" : (item.accentColor ?? "#34d399");
+  const ledColor = !fits ? "#eb7366" : (item.accentColor ?? "#38bdf8");
   const ledIntensity = item.accentIntensity ?? 1.4;
   const shelfEnabled = Boolean(item.caseShelfEnabled) && item.placement === "under_desk";
   const shelfW = ((item.caseShelfWidthCm ?? Math.max(item.widthCm + 10, 30)) * CM_TO_M);
   const shelfD = ((item.caseShelfDepthCm ?? Math.max(item.depthCm + 10, 35)) * CM_TO_M);
   const shelfH = ((item.caseShelfHeightCm ?? 8) * CM_TO_M);
+  const footH = 0.012;
+  const bodyH = Math.max(0.12, h - footH);
+  const bodyCY = footH + bodyH / 2;
 
   return (
     <group>
@@ -1050,36 +1053,110 @@ function PcCaseModel({
           </mesh>
         </group>
       )}
+
+      {/* 4 Machined Chassis Feet */}
+      {(
+        [
+          [-w * 0.36, -d * 0.38],
+          [w * 0.36, -d * 0.38],
+          [-w * 0.36, d * 0.38],
+          [w * 0.36, d * 0.38],
+        ] as const
+      ).map(([fx, fz], i) => (
+        <mesh key={i} position={[fx, footH / 2, fz]} castShadow>
+          <cylinderGeometry args={[0.014, 0.016, footH, 12]} />
+          <meshStandardMaterial color="#12151b" roughness={0.7} metalness={0.3} />
+        </mesh>
+      ))}
+
+      {/* Main Satin Anodized Chassis (never clips pure white) */}
       <mesh
-        position={[0, h / 2, 0]}
-        geometry={getRoundedBoxGeometry(w, h, d, 0.005)}
+        position={[0, bodyCY, 0]}
+        geometry={getRoundedBoxGeometry(w, bodyH, d, 0.005)}
         castShadow
         receiveShadow
       >
-        <meshPhysicalMaterial color={finishColor} metalness={0.62} roughness={0.34} clearcoat={0.25} />
+        <meshPhysicalMaterial
+          color={finishColor}
+          metalness={0.4}
+          roughness={0.52}
+          clearcoat={0.14}
+          clearcoatRoughness={0.55}
+        />
       </mesh>
-      {panelLook === "smoked_glass" && (
-        <mesh position={[-w / 2 - 0.001, h / 2, 0]} rotation={[0, -Math.PI / 2, 0]}>
-          <planeGeometry args={[d * 0.88, h * 0.84]} />
-          <meshPhysicalMaterial
-            color="#0a0d12"
-            metalness={0.1}
-            roughness={0.08}
-            transmission={0.35}
-            transparent
-            opacity={0.82}
-          />
+
+      {/* Top Perforated Magnetic Dust Filter */}
+      <mesh position={[0, h + 0.001, -d * 0.06]}>
+        <boxGeometry args={[w * 0.72, 0.002, d * 0.66]} />
+        <meshStandardMaterial color="#141820" roughness={0.75} metalness={0.25} />
+      </mesh>
+
+      {/* Recessed Front Mesh Intake Grille + Louvers + Front I/O Bar */}
+      <group position={[0, bodyCY, d / 2 + 0.001]}>
+        <mesh>
+          <planeGeometry args={[w * 0.82, bodyH * 0.82]} />
+          <meshStandardMaterial color="#12161e" roughness={0.72} metalness={0.28} />
         </mesh>
+        {[-0.28, -0.14, 0, 0.14, 0.28].map((yFrac, idx) => (
+          <mesh key={idx} position={[0, bodyH * yFrac, 0.002]}>
+            <boxGeometry args={[w * 0.74, 0.006, 0.003]} />
+            <meshStandardMaterial color="#1e2430" roughness={0.48} metalness={0.45} />
+          </mesh>
+        ))}
+        {/* Top Front I/O Strip: Power Button + USB ports */}
+        <mesh position={[-w * 0.26, bodyH * 0.44, 0.002]}>
+          <cylinderGeometry args={[0.006, 0.006, 0.004, 14]} />
+          <meshStandardMaterial color={ledColor} emissive={ledColor} emissiveIntensity={1.2} />
+        </mesh>
+        <mesh position={[0.02, bodyH * 0.44, 0.002]}>
+          <boxGeometry args={[0.036, 0.006, 0.003]} />
+          <meshStandardMaterial color="#0b0d12" roughness={0.5} />
+        </mesh>
+      </group>
+
+      {/* Side Panel + Interior Hardware Silhouettes */}
+      {panelLook === "smoked_glass" && (
+        <group position={[-w / 2, bodyCY, 0]} rotation={[0, -Math.PI / 2, 0]}>
+          {/* Dark Recessed Interior Backing */}
+          <mesh position={[0, 0, 0.001]}>
+            <planeGeometry args={[d * 0.84, bodyH * 0.82]} />
+            <meshStandardMaterial color="#0b0e14" roughness={0.85} />
+          </mesh>
+          {/* Interior GPU Shroud & Twin Fan Rings */}
+          <mesh position={[-d * 0.06, -bodyH * 0.12, 0.004]}>
+            <boxGeometry args={[d * 0.52, 0.028, 0.006]} />
+            <meshStandardMaterial color="#1d232e" metalness={0.55} roughness={0.4} />
+          </mesh>
+          {[-0.14, 0.12].map((fanY, i) => (
+            <mesh key={i} position={[d * 0.28, bodyH * fanY, 0.004]}>
+              <ringGeometry args={[0.022, 0.034, 18]} />
+              <meshStandardMaterial color="#2a3240" roughness={0.45} metalness={0.5} />
+            </mesh>
+          ))}
+          {/* Smoked Glass Overlay */}
+          <mesh position={[0, 0, 0.008]}>
+            <planeGeometry args={[d * 0.88, bodyH * 0.86]} />
+            <meshPhysicalMaterial
+              color="#070a0f"
+              metalness={0.12}
+              roughness={0.08}
+              transparent
+              opacity={0.72}
+              clearcoat={0.9}
+            />
+          </mesh>
+        </group>
       )}
-      {/* Thicker, tasteful chassis glow accent */}
-      <mesh position={[0, h * 0.5, d / 2 + 0.001]}>
-        <boxGeometry args={[w * 0.76, 0.01, 0.005]} />
-        <meshStandardMaterial color={ledColor} emissive={ledColor} emissiveIntensity={ledIntensity * 1.7} />
+
+      {/* Thick Softly Glowing Vertical Accent LED Strip along Front Bezel */}
+      <mesh position={[0, bodyCY, d / 2 + 0.003]} userData={{ skipToon: true }}>
+        <boxGeometry args={[w * 0.78, 0.014, 0.006]} />
+        <meshStandardMaterial color={ledColor} emissive={ledColor} emissiveIntensity={ledIntensity * 1.75} />
       </mesh>
       <MarkPlane
         item={item}
         baseSize={Math.min(d, h)}
-        position={[-w / 2 - 0.002, h / 2, 0]}
+        position={[-w / 2 - 0.009, bodyCY, 0]}
         rotation={[0, -Math.PI / 2, 0]}
       />
     </group>
@@ -1287,14 +1364,31 @@ function SideExtensionModel({ item, w, d, h }: { item: DeskItem; w: number; d: n
       >
         <meshPhysicalMaterial color={topColor} roughness={0.68} metalness={0.04} clearcoat={0.06} />
       </mesh>
-      {/* Open shelf tiers */}
-      {style === "open_shelf" &&
-        [h * 0.22, h * 0.56].map((sy, i) => (
-          <mesh key={i} position={[0, sy, 0]} castShadow receiveShadow>
-            <boxGeometry args={[w - 0.04, 0.02, d - 0.04]} />
-            <meshPhysicalMaterial color={topColor} roughness={0.68} />
+      {/* Open shelf tiers + furnished shelf props */}
+      {style === "open_shelf" && (
+        <group>
+          {[h * 0.22, h * 0.56].map((sy, i) => (
+            <mesh key={i} position={[0, sy, 0]} castShadow receiveShadow>
+              <boxGeometry args={[w - 0.04, 0.02, d - 0.04]} />
+              <meshPhysicalMaterial color={topColor} roughness={0.68} />
+            </mesh>
+          ))}
+          {/* Fabric storage bin on lower shelf */}
+          <mesh position={[-w * 0.18, h * 0.22 + 0.075, 0]} castShadow receiveShadow>
+            <boxGeometry args={[w * 0.42, 0.13, d * 0.56]} />
+            <meshStandardMaterial color="#343b46" roughness={0.86} />
           </mesh>
-        ))}
+          {/* Books stacked on middle shelf */}
+          <mesh position={[w * 0.16, h * 0.56 + 0.075, 0.02]} castShadow>
+            <boxGeometry args={[0.04, 0.13, 0.16]} />
+            <meshStandardMaterial color="#d98236" roughness={0.68} />
+          </mesh>
+          <mesh position={[w * 0.21, h * 0.56 + 0.068, 0.02]} castShadow>
+            <boxGeometry args={[0.036, 0.115, 0.15]} />
+            <meshStandardMaterial color="#4e9b78" roughness={0.68} />
+          </mesh>
+        </group>
+      )}
       {/* Pegboard / back rail frame */}
       {style === "peg_frame" && (
         <mesh position={[0, h + 0.18, -d / 2 + 0.015]} castShadow receiveShadow>
@@ -1453,18 +1547,38 @@ function ChairModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h
             <boxGeometry args={[0.06, backH * 0.55, 0.028]} />
             <meshStandardMaterial color="#181c22" metalness={0.75} roughness={0.3} />
           </mesh>
-          {/* Main backrest */}
-          <mesh
-            geometry={getRoundedBoxGeometry(seatW * (style === "accent" ? 1.04 : 0.9), backH, 0.055, 0.01)}
-            castShadow
-            receiveShadow
-          >
-            <meshPhysicalMaterial
-              color={bodyColor}
-              roughness={style === "wooden" ? 0.58 : 0.68}
-              metalness={0.04}
-            />
-          </mesh>
+          {/* Main backrest: ergonomic frame + breathable mesh inset + curved lumbar support */}
+          {style === "ergo" ? (
+            <group>
+              <mesh
+                geometry={getRoundedBoxGeometry(seatW * 0.88, backH, 0.036, 0.01)}
+                castShadow
+                receiveShadow
+              >
+                <meshPhysicalMaterial color="#181c24" roughness={0.52} metalness={0.18} />
+              </mesh>
+              <mesh position={[0, 0.01, 0.016]}>
+                <planeGeometry args={[seatW * 0.74, backH * 0.84]} />
+                <meshStandardMaterial color="#252b36" roughness={0.88} metalness={0.08} />
+              </mesh>
+              <mesh position={[0, -backH * 0.24, 0.022]} castShadow>
+                <boxGeometry args={[seatW * 0.68, 0.075, 0.024]} />
+                <meshPhysicalMaterial color={accentColor} roughness={0.58} metalness={0.15} />
+              </mesh>
+            </group>
+          ) : (
+            <mesh
+              geometry={getRoundedBoxGeometry(seatW * (style === "accent" ? 1.04 : 0.9), backH, 0.055, 0.01)}
+              castShadow
+              receiveShadow
+            >
+              <meshPhysicalMaterial
+                color={bodyColor}
+                roughness={style === "wooden" ? 0.58 : 0.68}
+                metalness={0.04}
+              />
+            </mesh>
+          )}
           {/* Gaming shoulder wings + lumbar stripe */}
           {style === "gaming" && (
             <>
@@ -1482,24 +1596,37 @@ function ChairModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h
           )}
           {/* Headrest */}
           {hasHeadrest && (
-            <mesh position={[0, backH / 2 + 0.07, 0.018]} castShadow>
-              <boxGeometry args={[seatW * 0.48, 0.11, 0.055]} />
+            <mesh
+              position={[0, backH / 2 + 0.065, 0.018]}
+              geometry={getRoundedBoxGeometry(seatW * 0.46, 0.1, 0.048, 0.008)}
+              castShadow
+            >
               <meshPhysicalMaterial color={style === "gaming" ? accentColor : bodyColor} roughness={0.64} />
             </mesh>
           )}
         </group>
       )}
 
-      {/* Armrests */}
+      {/* Armrests anchored cleanly down into the seat pan underside */}
       {hasArms &&
-        [-seatW / 2 - 0.025, seatW / 2 + 0.025].map((ax, i) => (
-          <group key={i} position={[ax, seatY + 0.11, 0.02]}>
-            <mesh position={[0, -0.06, 0]} castShadow>
-              <boxGeometry args={[0.026, 0.12, 0.032]} />
-              <meshStandardMaterial color="#181c22" metalness={0.75} roughness={0.32} />
+        [-seatW / 2 - 0.018, seatW / 2 + 0.018].map((ax, i) => (
+          <group key={i} position={[ax, seatY, 0.01]}>
+            {/* Horizontal bracket tying post underneath the seat pan */}
+            <mesh position={[ax > 0 ? -0.022 : 0.022, -0.012, 0]} castShadow>
+              <boxGeometry args={[0.055, 0.016, 0.03]} />
+              <meshStandardMaterial color="#181c22" metalness={0.78} roughness={0.3} />
             </mesh>
-            <mesh position={[0, 0.01, 0.02]} castShadow>
-              <boxGeometry args={[0.065, 0.026, seatD * 0.52]} />
+            {/* Vertical riser post */}
+            <mesh position={[0, 0.058, 0]} castShadow>
+              <boxGeometry args={[0.024, 0.14, 0.03]} />
+              <meshStandardMaterial color="#181c22" metalness={0.78} roughness={0.3} />
+            </mesh>
+            {/* Armrest pad */}
+            <mesh
+              position={[0, 0.125, 0.02]}
+              geometry={getRoundedBoxGeometry(0.062, 0.024, seatD * 0.52, 0.005)}
+              castShadow
+            >
               <meshPhysicalMaterial
                 color={style === "wooden" ? bodyColor : "#151920"}
                 roughness={0.52}

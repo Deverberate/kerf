@@ -35,6 +35,10 @@ function getHullScale(geometry: THREE.BufferGeometry): [number, number, number] 
     return null;
   }
   const maxDim = Math.max(dx, dy, dz);
+  if (maxDim < 0.14) {
+    hullScaleCache.set(geometry, null);
+    return null;
+  }
   const pad = Math.min(0.036, Math.max(0.012, maxDim * 0.022));
   const scale: [number, number, number] = [
     1 + pad / Math.max(0.02, dx),

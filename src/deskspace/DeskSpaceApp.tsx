@@ -114,6 +114,58 @@ const MARKABLE_KINDS = new Set<DeskItem["kind"]>([
   "console",
 ]);
 
+function migrateDemoItems(items: DeskItem[]): DeskItem[] {
+  return items.map((it) => {
+    let updated = it;
+    if (
+      it.id === "item-drawer-1" &&
+      it.kind === "drawer_unit" &&
+      it.drawerStyle !== "under_tray" &&
+      it.heightCm <= 15
+    ) {
+      updated = { ...updated, heightCm: 60 };
+    }
+    if (it.id === "item-pc-1" && it.kind === "pc_case" && it.finishColor === "#d5dbe3") {
+      updated = { ...updated, finishColor: "#2a2f38" };
+    }
+    if (
+      (it.id === "item-shelf-1" || it.id === "item-wing-1" || it.id === "item-chair-1") &&
+      it.accentColor === "#38bdf8"
+    ) {
+      updated = {
+        ...updated,
+        accentColor:
+          it.id === "item-chair-1"
+            ? "#3b4252"
+            : it.id === "item-wing-1"
+              ? "#1d222b"
+              : "#1b1f26",
+      };
+    }
+    if (it.id === "item-wing-1" && it.xCm === 150 && it.zCm === 10) {
+      updated = { ...updated, xCm: 147.5, zCm: -10, extensionStyle: "open_shelf" };
+    } else if (it.id === "item-wing-1" && !it.extensionStyle) {
+      updated = { ...updated, extensionStyle: "open_shelf" };
+    }
+    if (it.id === "item-chair-1" && (it.widthCm === 116 || it.zCm >= 106)) {
+      updated = {
+        ...updated,
+        label: "Ergo Mesh",
+        widthCm: 64,
+        depthCm: 64,
+        heightCm: 112,
+        xCm: -14,
+        zCm: 76,
+        chairStyle: "ergo",
+        chairBase: "casters",
+        finishColor: "#1c2029",
+        accentColor: "#3b4252",
+      };
+    }
+    return updated;
+  });
+}
+
 function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
   if (typeof window !== "undefined") {
     try {
@@ -131,38 +183,7 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
               zCm: parsed.desk.zCm ?? 0,
               rotationDeg: parsed.desk.rotationDeg ?? 0,
             },
-            items: parsed.items.map((it) => {
-              let updated = it;
-              if (
-                it.id === "item-drawer-1" &&
-                it.kind === "drawer_unit" &&
-                it.drawerStyle !== "under_tray" &&
-                it.heightCm <= 15
-              ) {
-                updated = { ...updated, heightCm: 60 };
-              }
-              if (
-                (it.id === "item-shelf-1" || it.id === "item-wing-1" || it.id === "item-chair-1") &&
-                it.accentColor === "#38bdf8"
-              ) {
-                updated = {
-                  ...updated,
-                  accentColor:
-                    it.id === "item-chair-1"
-                      ? "#333b48"
-                      : it.id === "item-wing-1"
-                        ? "#1d222b"
-                        : "#1b1f26",
-                };
-              }
-              if (it.id === "item-wing-1" && it.xCm === 150 && it.zCm === 10) {
-                updated = { ...updated, xCm: 147.5, zCm: -10 };
-              }
-              if (it.id === "item-chair-1" && it.xCm === -14 && it.zCm === 118) {
-                updated = { ...updated, xCm: -8, zCm: 106 };
-              }
-              return updated;
-            }),
+            items: migrateDemoItems(parsed.items),
           };
         }
       }
@@ -177,38 +198,7 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
               zCm: parsed.desk.zCm ?? 0,
               rotationDeg: parsed.desk.rotationDeg ?? 0,
             },
-            items: parsed.items.map((it) => {
-              let updated = it;
-              if (
-                it.id === "item-drawer-1" &&
-                it.kind === "drawer_unit" &&
-                it.drawerStyle !== "under_tray" &&
-                it.heightCm <= 15
-              ) {
-                updated = { ...updated, heightCm: 60 };
-              }
-              if (
-                (it.id === "item-shelf-1" || it.id === "item-wing-1" || it.id === "item-chair-1") &&
-                it.accentColor === "#38bdf8"
-              ) {
-                updated = {
-                  ...updated,
-                  accentColor:
-                    it.id === "item-chair-1"
-                      ? "#333b48"
-                      : it.id === "item-wing-1"
-                        ? "#1d222b"
-                        : "#1b1f26",
-                };
-              }
-              if (it.id === "item-wing-1" && it.xCm === 150 && it.zCm === 10) {
-                updated = { ...updated, xCm: 147.5, zCm: -10 };
-              }
-              if (it.id === "item-chair-1" && it.xCm === -14 && it.zCm === 118) {
-                updated = { ...updated, xCm: -8, zCm: 106 };
-              }
-              return updated;
-            }),
+            items: migrateDemoItems(parsed.items),
           };
         }
       }
@@ -226,11 +216,7 @@ export function DeskSpaceApp() {
   const initial = useMemo(loadInitialState, []);
   const [desk, setDesk] = useState<DeskSpec>(initial.desk);
   const [items, setItems] = useState<DeskItem[]>(initial.items);
-  const [selectedId, setSelectedId] = useState<string | null>(() =>
-    typeof window !== "undefined" && window.innerWidth < 640
-      ? null
-      : initial.items[0]?.id ?? null,
-  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [inspectorTab, setInspectorTab] = useState<"size" | "mods" | "mark">("size");
 
