@@ -20,6 +20,7 @@ import { snapToGrid } from "../core/fitMath";
 import { computeTightestMargin } from "../core/fitSolver";
 import type { LengthUnit } from "../core/units";
 import type {
+  AdjustmentSuggestion,
   CameraMode,
   DeskFitReport,
   DeskItem,
@@ -88,6 +89,7 @@ interface DeskStage3DProps {
   showDimensions?: boolean;
   unit?: LengthUnit;
   previewGhost?: { item: DeskItem; fits: boolean } | null;
+  adjustments?: readonly AdjustmentSuggestion[];
   pulseItemId?: string | null;
   focusItemSignal?: { itemId: string; seq: number } | null;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
@@ -132,6 +134,7 @@ export function DeskStage3D({
   showDimensions = false,
   unit = "cm",
   previewGhost = null,
+  adjustments = [],
   pulseItemId = null,
   focusItemSignal = null,
   onCanvasReady,
@@ -144,6 +147,7 @@ export function DeskStage3D({
 }: DeskStage3DProps) {
   const lightingMood = roomTheme.mood;
   const [draggingTarget, setDraggingTarget] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const draggingTargetRef = useRef<string | null>(null);
   draggingTargetRef.current = draggingTarget;
   const [puffBurst, setPuffBurst] = useState<SnapBurstSpec | null>(null);
@@ -257,6 +261,14 @@ export function DeskStage3D({
     () => (selectedId ? itemsById.get(selectedId) ?? null : null),
     [itemsById, selectedId],
   );
+  const hoveredItemObj = useMemo(
+    () => (hoveredId ? itemsById.get(hoveredId) ?? null : null),
+    [itemsById, hoveredId],
+  );
+  const activeSuggestion = useMemo(
+    () => (pulseItemId ? adjustments.find((a) => a.itemId === pulseItemId) ?? null : null),
+    [pulseItemId, adjustments],
+  );
   const tightestMargin = useMemo(
     () => (selectedItemObj ? computeTightestMargin(renderDesk, renderItems, selectedItemObj) : null),
     [renderDesk, renderItems, selectedItemObj],
@@ -270,11 +282,26 @@ export function DeskStage3D({
         fitReport,
         clearanceReport,
         selectedItem: hideItems ? null : selectedItemObj,
+        hoveredItem: hideItems || draggingTarget ? null : hoveredItemObj,
+        activeSuggestion: hideItems ? null : activeSuggestion,
         tightestMargin: hideItems ? null : tightestMargin,
         unit,
         showDimensions: rulersVisible,
       }),
-    [renderDesk, renderItems, fitReport, clearanceReport, hideItems, selectedItemObj, tightestMargin, unit, rulersVisible],
+    [
+      renderDesk,
+      renderItems,
+      fitReport,
+      clearanceReport,
+      hideItems,
+      draggingTarget,
+      selectedItemObj,
+      hoveredItemObj,
+      activeSuggestion,
+      tightestMargin,
+      unit,
+      rulersVisible,
+    ],
   );
   const dimLabelRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -537,9 +564,13 @@ export function DeskStage3D({
 
           <DeskRulers3D
             desk={renderDesk}
+            items={renderItems}
+            fitReport={fitReport}
+            clearanceReport={clearanceReport}
             showRulers={rulersVisible}
             selectedItem={hideItems ? null : selectedItemObj}
-            isBlueprint={(renderStyle as string) === "blueprint"}
+            activeSuggestion={hideItems ? null : activeSuggestion}
+            isBlueprint={renderStyle === "blueprint"}
           />
 
           {previewGhost && (
@@ -576,6 +607,7 @@ export function DeskStage3D({
                 reducedMotion={reducedMotion}
                 onSelect={onSelectItem}
                 onDragStart={handleItemDragStart}
+                onHover={(id, hovering) => setHoveredId((prev) => (hovering ? id : prev === id ? null : prev))}
               />
             );
           })}
@@ -1963,7 +1995,7 @@ function PostEffects({ renderStyle }: { renderStyle: RenderStyle }) {
       noise.dispose();
       composer.dispose();
     };
-  }, [gl, scene, camera, isToon]);
+  }, [gl, scene, camera, isToon, isBlueprint]);
 
   useEffect(() => {
     composerRef.current?.setSize(size.width, size.height);

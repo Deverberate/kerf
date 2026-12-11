@@ -66,6 +66,7 @@ interface DeskItemMeshProps {
   reducedMotion?: boolean;
   onSelect: (id: string) => void;
   onDragStart: (id: string, e: ThreeEvent<PointerEvent>) => void;
+  onHover?: (id: string, hovered: boolean) => void;
 }
 
 function finishProps(style: SurfaceFinishStyle | undefined, baseRough = 0.35, baseMetal = 0.4) {
@@ -93,6 +94,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   reducedMotion = false,
   onSelect,
   onDragStart,
+  onHover,
 }: DeskItemMeshProps) {
   const groupRef = useRef<THREE.Group>(null);
   const eff = effectiveBaseDimensions(item);
@@ -232,6 +234,13 @@ export const DeskItemMesh = memo(function DeskItemMesh({
         e.stopPropagation();
         onSelect(item.id);
         onDragStart(item.id, e);
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        onHover?.(item.id, true);
+      }}
+      onPointerOut={() => {
+        onHover?.(item.id, false);
       }}
     >
       <group

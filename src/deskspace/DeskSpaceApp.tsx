@@ -526,6 +526,13 @@ export function DeskSpaceApp() {
   const selectedFit = selectedItem ? fitReport.items[selectedItem.id] : undefined;
   const selectedClearance = selectedItem ? clearanceReport.items[selectedItem.id] : undefined;
   const selectedClearanceSpec = selectedItem ? getItemClearance(selectedItem) : undefined;
+  const tourBodyFull = tourStep !== null ? (GUIDED_TOUR_STEPS[tourStep]?.body ?? "") : "";
+  const { displayText: typedTourBody } = useTypewriterText(
+    tourBodyFull,
+    tourStep !== null ? `tour-${tourStep}` : null,
+    soundMuted,
+  );
+
   const fitSolverResult = useMemo(
     () =>
       fitCheckOpen
@@ -1181,6 +1188,7 @@ export function DeskSpaceApp() {
               ? { item: fitSolverResult.previewItem, fits: fitSolverResult.fits }
               : null
           }
+          adjustments={adjustments}
           pulseItemId={pulseItemId}
           focusItemSignal={focusItemSignal}
           selectedId={selectedId}
@@ -3681,8 +3689,8 @@ export function DeskSpaceApp() {
                   Skip Tour
                 </button>
               </div>
-              <p className="text-xs leading-relaxed text-white/85">
-                {GUIDED_TOUR_STEPS[tourStep]!.body}
+              <p className="min-h-[2.4rem] text-xs leading-relaxed text-white/85">
+                {typedTourBody || GUIDED_TOUR_STEPS[tourStep]!.body}
               </p>
               <div className="flex items-center justify-between pt-1">
                 <div className="flex items-center gap-1">

@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { effectiveBaseDimensions } from "../core/fitMath";
 import type { ClearanceEvaluation } from "../core/clearanceMath";
 import type { TightestMarginInfo } from "../core/fitSolver";
-import type { DeskFitReport, DeskItem, DeskSpec } from "../core/types";
+import type { AdjustmentSuggestion, DeskFitReport, DeskItem, DeskSpec } from "../core/types";
 import { formatDims, formatLen, type LengthUnit } from "../core/units";
 
 const CM_TO_M = 0.01;
@@ -25,6 +25,8 @@ export function buildDimensionLabels(params: {
   fitReport: DeskFitReport;
   clearanceReport?: ClearanceEvaluation;
   selectedItem: DeskItem | null;
+  hoveredItem?: DeskItem | null;
+  activeSuggestion?: AdjustmentSuggestion | null;
   tightestMargin: TightestMarginInfo | null;
   unit: LengthUnit;
   showDimensions: boolean;
@@ -35,11 +37,13 @@ export function buildDimensionLabels(params: {
     fitReport,
     clearanceReport,
     selectedItem,
+    hoveredItem = null,
+    activeSuggestion = null,
     tightestMargin,
     unit,
     showDimensions,
   } = params;
-  if (!showDimensions && !selectedItem) return [];
+  if (!showDimensions && !selectedItem && !hoveredItem && !activeSuggestion) return [];
 
   const labels: ProjectedLabelSpec[] = [];
   const topY = desk.heightCm;
@@ -59,6 +63,24 @@ export function buildDimensionLabels(params: {
     });
   }
 
+  if (hoveredItem && hoveredItem.id !== selectedItem?.id) {
+    const hoverY =
+      hoveredItem.placement === "under_desk"
+        ? hoveredItem.heightCm
+        : topY + hoveredItem.heightCm;
+    labels.push({
+      id: "hover-dims",
+      text: `${hoveredItem.label} · ${formatDims(
+        hoveredItem.widthCm,
+        hoveredItem.depthCm,
+        hoveredItem.heightCm,
+        unit,
+      )}`,
+      tone: "neutral",
+      localCm: [hoveredItem.xCm, hoverY + 10, hoveredItem.zCm],
+    });
+  }
+
   if (selectedItem) {
     const baseY = selectedItem.placement === "under_desk" ? selectedItem.heightCm : topY + selectedItem.heightCm;
     const dimsText = formatDims(
@@ -74,6 +96,16 @@ export function buildDimensionLabels(params: {
       localCm: [selectedItem.xCm, baseY + 12, selectedItem.zCm],
     });
 
+    const selClr = clearanceReport?.items[selectedItem.id];
+    if (selClr?.mechanismLabel) {
+      labels.push({
+        id: "sel-mech",
+        text: selClr.mechanismLabel,
+        tone: selClr.hasConflict ? "warn" : "accent",
+        localCm: [selectedItem.xCm, baseY + 22, selectedItem.zCm],
+      });
+    }
+
     if (tightestMargin) {
       labels.push({
         id: "sel-margin",
@@ -87,6 +119,21 @@ export function buildDimensionLabels(params: {
     }
   }
 
+  if (activeSuggestion && activeSuggestion.suggestedXCm !== null && activeSuggestion.suggestedZCm !== null) {
+    const target = items.find((it) => it.id === activeSuggestion.itemId);
+    if (target) {
+      const midX = (target.xCm + activeSuggestion.suggestedXCm) * 0.5;
+      const midZ = (target.zCm + activeSuggestion.suggestedZCm) * 0.5;
+      const arrowY = target.placement === "under_desk" ? target.heightCm + 14 : topY + target.heightCm + 14;
+      labels.push({
+        id: "sug-arrow",
+        text: `→ ${activeSuggestion.actionLabel}`,
+        tone: "good",
+        localCm: [midX, arrowY, midZ],
+      });
+    }
+  }
+
   if (showDimensions) {
     let warnShown = 0;
     for (const item of items) {
@@ -96,7 +143,7 @@ export function buildDimensionLabels(params: {
       const hasIssue = (st && !st.fits) || Boolean(clr?.hasConflict);
       if (!hasIssue || item.id === selectedItem?.id) continue;
       warnShown++;
-      const y = (item.placement === "under_desk" ? item.heightCm : topY + item.heightCm) + 10;
+      const y = (item.placement === "under_desk" ? item.heightCm : topY + item.heightCm) + 12;
       labels.push({
         id: `warn-${item.id}`,
         text: st && !st.fits ? `! ${item.label}: Fix fit` : `! ${item.label}: Clearance`,
@@ -114,13 +161,21 @@ export function buildDimensionLabels(params: {
  */
 export function DeskRulers3D({
   desk,
+  items = [],
+  fitReport,
+  clearanceReport,
   showRulers,
   selectedItem,
+  activeSuggestion = null,
   isBlueprint = false,
 }: {
   desk: DeskSpec;
+  items?: readonly DeskItem[];
+  fitReport?: DeskFitReport;
+  clearanceReport?: ClearanceEvaluation;
   showRulers: boolean;
   selectedItem: DeskItem | null;
+  activeSuggestion?: AdjustmentSuggestion | null;
   isBlueprint?: boolean;
 }) {
   const topY = desk.heightCm * CM_TO_M + 0.004;
@@ -148,39 +203,97 @@ export function DeskRulers3D({
     return out;
   }, [desk.depthCm]);
 
-  if (!showRulers && !selectedItem) return null;
+  const conflictingItems = useMemo(() => {
+    if (!showRulers || !fitReport) return [];
+    return items
+      .filter((it) => {
+        const st = fitReport.items[it.id];
+        const clr = clearanceReport?.items[it.id];
+        return (st && !st.fits) || Boolean(clr?.hasConflict);
+      })
+      .slice(0, 4);
+  }, [showRulers, fitReport, clearanceReport, items]);
+
+  const arrowSpec = useMemo(() => {
+    if (!activeSuggestion || activeSuggestion.suggestedXCm === null || activeSuggestion.suggestedZCm === null) {
+      return null;
+    }
+    const source = items.find((it) => it.id === activeSuggestion.itemId);
+    if (!source) return null;
+    const dx = (activeSuggestion.suggestedXCm - source.xCm) * CM_TO_M;
+    const dz = (activeSuggestion.suggestedZCm - source.zCm) * CM_TO_M;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.01) return null;
+    const y = (source.placement === "under_desk" ? source.heightCm : desk.heightCm + source.heightCm) * CM_TO_M + 0.06;
+    const midX = ((source.xCm + activeSuggestion.suggestedXCm) * 0.5) * CM_TO_M;
+    const midZ = ((source.zCm + activeSuggestion.suggestedZCm) * 0.5) * CM_TO_M;
+    const yaw = Math.atan2(dx, dz);
+    return {
+      midPos: [midX, y, midZ] as [number, number, number],
+      tipPos: [activeSuggestion.suggestedXCm * CM_TO_M, y, activeSuggestion.suggestedZCm * CM_TO_M] as [number, number, number],
+      len,
+      yaw,
+    };
+  }, [activeSuggestion, items, desk.heightCm]);
+
+  if (!showRulers && !selectedItem && !arrowSpec) return null;
 
   return (
     <group>
       {showRulers && (
         <>
-          {/* Front width bar */}
-          <mesh position={[0, topY, hd + 0.055]}>
-            <boxGeometry args={[wM, 0.003, 0.004]} />
-            <meshBasicMaterial color={lineColor} transparent opacity={0.85} />
-          </mesh>
-          {widthTicks.map((t) => (
-            <mesh key={`wt-${t.x.toFixed(3)}`} position={[t.x, topY, hd + (t.major ? 0.044 : 0.05)]}>
-              <boxGeometry args={[t.major ? 0.004 : 0.002, 0.003, t.major ? 0.026 : 0.014]} />
-              <meshBasicMaterial color={tickColor} transparent opacity={t.major ? 0.9 : 0.55} />
-            </mesh>
+          {/* Front & Back width bars + ticks */}
+          {[1, -1].map((side) => (
+            <group key={`wrail-${side}`}>
+              <mesh position={[0, topY, side * (hd + 0.055)]}>
+                <boxGeometry args={[wM, 0.003, 0.004]} />
+                <meshBasicMaterial color={lineColor} transparent opacity={side === 1 ? 0.85 : 0.45} />
+              </mesh>
+              {widthTicks.map((t) => (
+                <mesh
+                  key={`wt-${side}-${t.x.toFixed(3)}`}
+                  position={[t.x, topY, side * (hd + (t.major ? 0.044 : 0.05))]}
+                >
+                  <boxGeometry args={[t.major ? 0.004 : 0.002, 0.003, t.major ? 0.026 : 0.014]} />
+                  <meshBasicMaterial color={tickColor} transparent opacity={t.major ? 0.85 : 0.45} />
+                </mesh>
+              ))}
+            </group>
           ))}
 
-          {/* Right depth bar */}
-          <mesh position={[hw + 0.055, topY, 0]}>
-            <boxGeometry args={[0.004, 0.003, dM]} />
-            <meshBasicMaterial color={lineColor} transparent opacity={0.85} />
-          </mesh>
-          {depthTicks.map((t) => (
-            <mesh key={`dt-${t.z.toFixed(3)}`} position={[hw + (t.major ? 0.044 : 0.05), topY, t.z]}>
-              <boxGeometry args={[t.major ? 0.026 : 0.014, 0.003, t.major ? 0.004 : 0.002]} />
-              <meshBasicMaterial color={tickColor} transparent opacity={t.major ? 0.9 : 0.55} />
-            </mesh>
+          {/* Right & Left depth bars + ticks */}
+          {[1, -1].map((side) => (
+            <group key={`drail-${side}`}>
+              <mesh position={[side * (hw + 0.055), topY, 0]}>
+                <boxGeometry args={[0.004, 0.003, dM]} />
+                <meshBasicMaterial color={lineColor} transparent opacity={side === 1 ? 0.85 : 0.45} />
+              </mesh>
+              {depthTicks.map((t) => (
+                <mesh
+                  key={`dt-${side}-${t.z.toFixed(3)}`}
+                  position={[side * (hw + (t.major ? 0.044 : 0.05)), topY, t.z]}
+                >
+                  <boxGeometry args={[t.major ? 0.026 : 0.014, 0.003, t.major ? 0.004 : 0.002]} />
+                  <meshBasicMaterial color={tickColor} transparent opacity={t.major ? 0.85 : 0.45} />
+                </mesh>
+              ))}
+            </group>
           ))}
+
+          {/* 3D Warning Leader Lines pointing from conflicting items to floating warning tags */}
+          {conflictingItems.map((it) => {
+            const baseYM = (it.placement === "under_desk" ? it.heightCm : desk.heightCm + it.heightCm) * CM_TO_M;
+            return (
+              <mesh key={`lead-${it.id}`} position={[it.xCm * CM_TO_M, baseYM + 0.06, it.zCm * CM_TO_M]}>
+                <cylinderGeometry args={[0.0025, 0.0025, 0.12, 6]} />
+                <meshBasicMaterial color="#eb7366" transparent opacity={0.85} />
+              </mesh>
+            );
+          })}
         </>
       )}
 
-      {/* Selected item leader ticks to desk center edges */}
+      {/* Selected item leader ticks to desk back edge */}
       {selectedItem && selectedItem.placement === "on_desk" && (
         <group position={[0, topY + 0.002, 0]}>
           <mesh position={[selectedItem.xCm * CM_TO_M, 0, (-desk.depthCm / 2 + selectedItem.zCm) * 0.5 * CM_TO_M]}>
@@ -192,6 +305,24 @@ export function DeskRulers3D({
               ]}
             />
             <meshBasicMaterial color="#38bdf8" transparent opacity={0.4} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Interactive 3D direction arrow for clicked warning fly-to suggestion */}
+      {arrowSpec && (
+        <group>
+          <mesh position={arrowSpec.midPos} rotation={[0, arrowSpec.yaw, 0]} userData={{ skipToon: true }}>
+            <boxGeometry args={[0.014, 0.012, arrowSpec.len]} />
+            <meshBasicMaterial color="#5ec79a" />
+          </mesh>
+          <mesh
+            position={arrowSpec.tipPos}
+            rotation={[Math.PI / 2, arrowSpec.yaw, 0]}
+            userData={{ skipToon: true }}
+          >
+            <coneGeometry args={[0.028, 0.055, 8]} />
+            <meshBasicMaterial color="#5ec79a" />
           </mesh>
         </group>
       )}
