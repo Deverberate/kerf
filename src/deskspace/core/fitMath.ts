@@ -228,6 +228,9 @@ export function evaluateDeskFit(desk: DeskSpec, items: readonly DeskItem[]): Des
           "audio_interface",
           "notebook",
           "laptop",
+          "phone",
+          "mug",
+          "pen",
         ]);
         const supportKinds = new Set(["desk_shelf", "side_extension"]);
         if (

@@ -32,6 +32,9 @@ export type DeskItemKind =
   | "audio_interface"
   | "headphone_stand"
   | "notebook"
+  | "phone"
+  | "mug"
+  | "pen"
   | "pc_case"
   | "desk_shelf"
   | "drawer_unit"
@@ -153,6 +156,18 @@ export interface DeskItem {
   chairArmrests?: boolean;
   chairHeadrest?: boolean;
   chairBase?: "casters" | "sled" | "wooden_legs";
+
+  /** Phone options */
+  phoneFaceUp?: boolean;
+  phoneCameraCount?: 1 | 2 | 3;
+
+  /** Mug & beverage options */
+  mugStyle?: "classic" | "travel" | "espresso" | "barrel";
+  mugDrink?: "coffee" | "matcha" | "tea" | "cocoa" | "iced" | "water";
+  mugFillPct?: number; // 0..100
+
+  /** Pen / Pencil / Stylus options */
+  penStyle?: "pen" | "pencil" | "stylus";
 }
 
 export type DeskEdge = "left" | "right" | "front" | "back";

@@ -31,7 +31,6 @@ import {
   getContactShadowTexture,
   getPatternedRugTexture,
   getPegboardTexture,
-  getSteamPuffTexture,
   getToonHalftoneTexture,
   getWoodGrainTexture,
 } from "./proceduralTextures";
@@ -366,7 +365,7 @@ export function DeskStage3D({
         shadows
         dpr={isLowEnd ? [1, 1.25] : [1, 1.75]}
         camera={{
-          fov: typeof window !== "undefined" && window.innerWidth < 640 ? 44 : 36,
+          fov: typeof window !== "undefined" && window.innerWidth < 640 ? 42 : 36,
           near: 0.05,
           far: 30,
           position: [1.32, 1.02, 1.62],
@@ -429,7 +428,6 @@ export function DeskStage3D({
             renderStyle={renderStyle}
             deskSelected={!selectedId}
             hideItems={hideItems}
-            reducedMotion={reducedMotion}
             onDeskPointerDown={handleDeskDragStart}
           />
 
@@ -957,11 +955,11 @@ function RoomArchitecture({
         >
           {[-0.36, 0, 0.36].map((offsetX, i) => (
             <mesh key={i} position={[offsetX, 0, 0]}>
-              <planeGeometry args={[0.18, 1.35]} />
+              <planeGeometry args={[0.12, 1.35]} />
               <meshBasicMaterial
                 color="#ffd59e"
                 transparent
-                opacity={isToon ? 0.06 : 0.085}
+                opacity={isToon ? 0.02 : 0.035}
                 depthWrite={false}
               />
             </mesh>
@@ -1034,13 +1032,13 @@ function RoomArchitecture({
                 <boxGeometry args={[0.92, 0.84, 0.036]} />
                 <meshStandardMaterial color="#3c2a1f" roughness={0.68} />
               </mesh>
-              {/* Warm sunlit glass panes (below bloom threshold so no overblown light panel) */}
-              <mesh position={[0, 0, 0.015]}>
+              {/* Warm sunlit glass panes (in front of the frame slab so they actually show) */}
+              <mesh position={[0, 0, 0.0195]}>
                 <planeGeometry args={[0.8, 0.72]} />
                 <meshStandardMaterial
                   color="#ffd294"
                   emissive="#ffaa52"
-                  emissiveIntensity={0.62}
+                  emissiveIntensity={0.72}
                   roughness={0.35}
                 />
               </mesh>
@@ -1111,7 +1109,7 @@ function RoomArchitecture({
           </mesh>
           <mesh position={[0, 0, 0.013]}>
             <planeGeometry args={[0.37, 0.47]} />
-            <meshStandardMaterial color="#cfc8bc" roughness={0.9} />
+            <meshStandardMaterial color="#c7c1b4" roughness={0.97} />
           </mesh>
           <mesh position={[0, 0.05, 0.016]}>
             <circleGeometry args={[0.09, 24]} />
@@ -1196,7 +1194,7 @@ function RoomArchitecture({
             </mesh>
             <mesh position={[0, 0, 0.012]}>
               <planeGeometry args={[0.32, 0.42]} />
-              <meshStandardMaterial color="#cfc8bc" roughness={0.9} />
+              <meshStandardMaterial color="#c7c1b4" roughness={0.97} />
             </mesh>
             <mesh position={[0, 0.04, 0.015]}>
               <circleGeometry args={[0.075, 24]} />
@@ -1214,7 +1212,7 @@ function RoomArchitecture({
         ref={washLightRef}
         position={[wallLeftX + 0.35, 1.3, wallBackZ + 0.35]}
         color={roomTheme.accentColor}
-        intensity={1.15}
+        intensity={0.85}
         distance={4.2}
         decay={2}
       />
@@ -1528,19 +1526,15 @@ function DeskMesh({
   renderStyle,
   deskSelected,
   hideItems,
-  reducedMotion,
   onDeskPointerDown,
 }: {
   desk: DeskSpec;
   renderStyle: RenderStyle;
   deskSelected: boolean;
   hideItems: boolean;
-  reducedMotion: boolean;
   onDeskPointerDown: (e: ThreeEvent<PointerEvent>) => void;
 }) {
   const deskGroupRef = useRef<THREE.Group>(null);
-  const steamARef = useRef<THREE.Sprite>(null);
-  const steamBRef = useRef<THREE.Sprite>(null);
   const w = desk.widthCm * CM_TO_M;
   const d = desk.depthCm * CM_TO_M;
   const h = desk.heightCm * CM_TO_M;
@@ -1552,13 +1546,11 @@ function DeskMesh({
     return null;
   }, [desk.material]);
   const contactTex = useMemo(() => getContactShadowTexture(), []);
-  const steamTex = useMemo(() => getSteamPuffTexture(), []);
   const deskTopGeo = useMemo(() => getRoundedBoxGeometry(w, topThickness, d, 0.003, 2), [w, d]);
   const deskChamferGeo = useMemo(
     () => getRoundedBoxGeometry(Math.max(0.2, w - 0.016), 0.008, Math.max(0.2, d - 0.016), 0.002, 2),
     [w, d],
   );
-  const phoneGeo = useMemo(() => getRoundedBoxGeometry(0.072, 0.008, 0.146, 0.003, 2), []);
 
   const grommetX = THREE.MathUtils.clamp(-0.1, -w / 2 + 0.12, w / 2 - 0.12);
   const grommetZ = -d / 2 + 0.085;
@@ -1579,30 +1571,6 @@ function DeskMesh({
   useLayoutEffect(() => {
     applyRenderStyleToGroup(deskGroupRef.current, renderStyle);
   }, [renderStyle, hideItems]);
-
-  useFrame(({ clock }) => {
-    if (reducedMotion || hideItems) return;
-    const t = clock.elapsedTime;
-    if (steamARef.current) {
-      const phase = (t * 0.28) % 1;
-      steamARef.current.position.y = h + 0.095 + phase * 0.075;
-      steamARef.current.position.x = Math.sin(t * 1.4) * 0.006;
-      steamARef.current.material.opacity = Math.sin(phase * Math.PI) * 0.42;
-      const sc = 0.042 + phase * 0.028;
-      steamARef.current.scale.set(sc, sc, 1);
-    }
-    if (steamBRef.current) {
-      const phase = ((t * 0.28) + 0.5) % 1;
-      steamBRef.current.position.y = h + 0.095 + phase * 0.075;
-      steamBRef.current.position.x = -Math.sin(t * 1.2 + 1) * 0.006;
-      steamBRef.current.material.opacity = Math.sin(phase * Math.PI) * 0.36;
-      const sc = 0.038 + phase * 0.025;
-      steamBRef.current.scale.set(sc, sc, 1);
-    }
-  });
-
-  const propBaseX = THREE.MathUtils.clamp(0.48, -w / 2 + 0.18, w / 2 - 0.18);
-  const propBaseZ = THREE.MathUtils.clamp(0.22, -d / 2 + 0.16, d / 2 - 0.14);
 
   return (
     <group ref={deskGroupRef}>
@@ -1651,52 +1619,6 @@ function DeskMesh({
             <mesh position={[0.1, -0.015, 0]} userData={{ skipToon: true }}>
               <boxGeometry args={[0.014, 0.004, 0.014]} />
               <meshBasicMaterial color="#e58f3c" />
-            </mesh>
-          </group>
-
-          {/* Humanized props: ceramic mug (+ rising steam), pen, and face-down phone */}
-          <group position={[propBaseX, 0, propBaseZ]}>
-            {/* Ceramic coffee mug */}
-            <group position={[0, 0, 0]}>
-              <mesh position={[0, h + 0.046, 0]} castShadow>
-                <cylinderGeometry args={[0.04, 0.036, 0.092, 18]} />
-                <meshStandardMaterial color="#e8eaef" roughness={0.35} metalness={0.05} />
-              </mesh>
-              <mesh position={[0, h + 0.088, 0]}>
-                <cylinderGeometry args={[0.035, 0.035, 0.006, 16]} />
-                <meshStandardMaterial color="#2f1c12" roughness={0.28} />
-              </mesh>
-              <mesh position={[0.042, h + 0.048, 0]} rotation={[0, 0, -Math.PI / 2]}>
-                <torusGeometry args={[0.02, 0.005, 8, 16, Math.PI]} />
-                <meshStandardMaterial color="#e8eaef" roughness={0.35} />
-              </mesh>
-              {!reducedMotion && (
-                <>
-                  <sprite ref={steamARef} position={[0, h + 0.11, 0]} scale={[0.045, 0.045, 1]}>
-                    <spriteMaterial map={steamTex} transparent opacity={0.3} depthWrite={false} />
-                  </sprite>
-                  <sprite ref={steamBRef} position={[0, h + 0.13, 0]} scale={[0.04, 0.04, 1]}>
-                    <spriteMaterial map={steamTex} transparent opacity={0.25} depthWrite={false} />
-                  </sprite>
-                </>
-              )}
-            </group>
-
-            {/* Face-down smartphone */}
-            <group position={[-0.12, h + 0.004, 0.02]} rotation={[0, 0.24, 0]}>
-              <mesh geometry={phoneGeo} castShadow>
-                <meshStandardMaterial color="#202632" roughness={0.32} metalness={0.65} />
-              </mesh>
-              <mesh position={[-0.018, 0.005, -0.052]}>
-                <boxGeometry args={[0.022, 0.003, 0.026]} />
-                <meshStandardMaterial color="#101319" roughness={0.22} metalness={0.8} />
-              </mesh>
-            </group>
-
-            {/* Pen */}
-            <mesh position={[-0.055, h + 0.004, 0.075]} rotation={[Math.PI / 2, 0, -0.45]} castShadow>
-              <cylinderGeometry args={[0.004, 0.004, 0.135, 10]} />
-              <meshStandardMaterial color="#c9a36b" roughness={0.3} metalness={0.75} />
             </mesh>
           </group>
         </group>
@@ -1941,16 +1863,19 @@ function CameraRig({
         }
       } else {
         const aspect = Math.max(0.4, size.width / Math.max(1, size.height));
-        const portraitPull = aspect < 0.95 ? THREE.MathUtils.clamp(0.88 / aspect, 1.0, 1.56) : 1.0;
-        const elevBoost = aspect < 0.95 ? 1.15 : 1.0;
+        const isPortrait = aspect < 0.95;
+        // Portrait: stay close enough that the desk fills the frame, but cap the
+        // pullback so a 235 cm desk still clears both edges on a phone.
+        const portraitPull = isPortrait ? THREE.MathUtils.clamp(0.94 / aspect, 1.0, 1.2) : 1.0;
+        const elevBoost = isPortrait ? 1.06 : 1.0;
         _targetPos.set(
           cx + deskSpan * 1.18 * portraitPull,
           deskTopY + 0.92 * elevBoost,
           cz + deskSpan * 1.48 * portraitPull,
         );
         _targetLook.set(
-          cx + 0.04,
-          deskTopY + (aspect < 0.85 ? 0.04 : 0.14),
+          cx + (isPortrait ? 0.1 : 0.04),
+          deskTopY + (isPortrait ? 0.1 : 0.14),
           cz + 0.06,
         );
       }
@@ -1970,7 +1895,7 @@ function CameraRig({
 
     if (camera instanceof THREE.PerspectiveCamera) {
       const aspect = Math.max(0.4, size.width / Math.max(1, size.height));
-      const baseFov = aspect < 0.85 ? 48 : 36;
+      const baseFov = aspect < 0.85 ? 42 : 36;
       const targetFov = hasSelection ? baseFov - 1.5 : baseFov;
       const nextFov = reducedMotion ? targetFov : THREE.MathUtils.damp(camera.fov, targetFov, 6, delta);
       if (Math.abs(camera.fov - nextFov) > 0.01) {

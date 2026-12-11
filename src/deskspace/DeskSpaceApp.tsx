@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Coffee,
   Cpu,
   Download,
   Eye,
@@ -27,9 +28,11 @@ import {
   Mouse,
   Palette,
   PanelLeft,
+  PenTool,
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
+  Smartphone,
   Sparkles,
   Speaker,
   Square,
@@ -99,6 +102,9 @@ const KIND_ICONS: Record<DeskItemKind, typeof Monitor> = {
   audio_interface: SlidersHorizontal,
   headphone_stand: Headphones,
   notebook: BookOpen,
+  phone: Smartphone,
+  mug: Coffee,
+  pen: PenTool,
   pc_case: Cpu,
   desk_shelf: Layers,
   drawer_unit: Archive,
@@ -112,10 +118,12 @@ const MARKABLE_KINDS = new Set<DeskItem["kind"]>([
   "pc_case",
   "speaker",
   "console",
+  "phone",
+  "mug",
 ]);
 
 function migrateDemoItems(items: DeskItem[]): DeskItem[] {
-  return items.map((it) => {
+  const next = items.map((it) => {
     let updated = it;
     if (
       it.id === "item-drawer-1" &&
@@ -164,6 +172,32 @@ function migrateDemoItems(items: DeskItem[]): DeskItem[] {
     }
     return updated;
   });
+
+  // Backfill interactive phone/mug/pen for older cached layouts once
+  const hasPhone = next.some((it) => it.kind === "phone");
+  const hasMug = next.some((it) => it.kind === "mug");
+  const hasPen = next.some((it) => it.kind === "pen");
+  for (const def of DEFAULT_DEMO_ITEMS) {
+    if (
+      (def.kind === "phone" && !hasPhone) ||
+      (def.kind === "mug" && !hasMug) ||
+      (def.kind === "pen" && !hasPen)
+    ) {
+      next.push(def);
+    }
+  }
+  return next;
+}
+
+// Saved layouts may predate a preset (e.g. a 235 cm desk stored as "deep-180").
+// Re-attach the matching preset so the header and the highlighted chip agree.
+function normalizeDeskIdentity(desk: DeskSpec): DeskSpec {
+  if (desk.id === "custom") return desk;
+  const match = DESK_PRESETS.find(
+    (preset) => preset.widthCm === desk.widthCm && preset.depthCm === desk.depthCm,
+  );
+  if (!match || (match.id === desk.id && match.label === desk.label)) return desk;
+  return { ...desk, id: match.id, label: match.label };
 }
 
 function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
@@ -177,12 +211,12 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
         };
         if (parsed.desk && Array.isArray(parsed.items)) {
           return {
-            desk: {
+            desk: normalizeDeskIdentity({
               ...parsed.desk,
               xCm: parsed.desk.xCm ?? 0,
               zCm: parsed.desk.zCm ?? 0,
               rotationDeg: parsed.desk.rotationDeg ?? 0,
-            },
+            }),
             items: migrateDemoItems(parsed.items),
           };
         }
@@ -192,12 +226,12 @@ function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
         const parsed = JSON.parse(saved) as { desk?: DeskSpec; items?: DeskItem[] };
         if (parsed.desk && Array.isArray(parsed.items)) {
           return {
-            desk: {
+            desk: normalizeDeskIdentity({
               ...parsed.desk,
               xCm: parsed.desk.xCm ?? 0,
               zCm: parsed.desk.zCm ?? 0,
               rotationDeg: parsed.desk.rotationDeg ?? 0,
-            },
+            }),
             items: migrateDemoItems(parsed.items),
           };
         }
@@ -611,20 +645,26 @@ export function DeskSpaceApp() {
         kind === "laptop"
           ? "#2d3440"
           : kind === "pc_case"
-            ? "#141821"
+            ? "#2a2f38"
             : kind === "desk_shelf" || kind === "side_extension"
               ? "#2b1b12"
               : kind === "chair"
                 ? "#1d222b"
-                : undefined,
-      markShape: kind === "laptop" ? "ring" : "none",
-      markSize: 0.7,
+                : kind === "mug"
+                  ? "#e6e8ed"
+                  : kind === "phone"
+                    ? "#202632"
+                    : kind === "pen"
+                      ? "#c9a36b"
+                      : undefined,
+      markShape: kind === "laptop" || kind === "phone" ? "ring" : "none",
+      markSize: kind === "phone" ? 0.55 : 0.7,
       markOpacity: 0.8,
       lidOpen: kind === "laptop" ? true : undefined,
       lampOn: kind === "lamp" ? true : undefined,
-      screenMode: kind === "monitor" || kind === "laptop" ? "animated" : undefined,
-      animatedWallpaper: kind === "monitor" ? "aurora" : kind === "laptop" ? "waves" : undefined,
-      screenPattern: kind === "monitor" ? "gradient" : kind === "laptop" ? "waves" : undefined,
+      screenMode: kind === "monitor" || kind === "laptop" || kind === "phone" ? "animated" : undefined,
+      animatedWallpaper: kind === "monitor" ? "aurora" : kind === "laptop" || kind === "phone" ? "waves" : undefined,
+      screenPattern: kind === "monitor" ? "gradient" : kind === "laptop" || kind === "phone" ? "waves" : undefined,
       screenColor: "#2580c2",
       accentColor: kind === "pc_case" || kind === "console" ? "#34d399" : "#2580c2",
       accentIntensity: 1.4,
@@ -643,6 +683,12 @@ export function DeskSpaceApp() {
       chairArmrests: kind === "chair" ? true : undefined,
       chairHeadrest: kind === "chair" ? true : undefined,
       chairBase: kind === "chair" ? "casters" : undefined,
+      phoneFaceUp: kind === "phone" ? false : undefined,
+      phoneCameraCount: kind === "phone" ? 3 : undefined,
+      mugStyle: kind === "mug" ? "classic" : undefined,
+      mugDrink: kind === "mug" ? "coffee" : undefined,
+      mugFillPct: kind === "mug" ? 78 : undefined,
+      penStyle: kind === "pen" ? "pen" : undefined,
     };
     setItems((prev) => [...prev, newItem]);
     setSelectedId(id);
@@ -838,12 +884,12 @@ export function DeskSpaceApp() {
                 ) : (
                   <AlertTriangle className="size-3 shrink-0 sm:size-3.5" aria-hidden="true" />
                 )}
-                <span className="sm:hidden">
+                <span className="whitespace-nowrap sm:hidden">
                   {fitReport.allFit
                     ? `${items.length} · ${fitReport.freeAreaPct}%`
                     : `${adjustments.length} fix · ${fitReport.freeAreaPct}%`}
                 </span>
-                <span className="hidden sm:inline">{fitReport.summary}</span>
+                <span className="hidden whitespace-nowrap sm:inline">{fitReport.summary}</span>
                 <ChevronDown
                   className={cx(
                     "size-3 shrink-0 opacity-75 transition-transform duration-200 sm:size-3.5",
@@ -1387,7 +1433,23 @@ export function DeskSpaceApp() {
                                     drawerStyle: p.id === "tray" ? "under_tray" : "3_drawer",
                                     placement: "under_desk",
                                   }
-                                : {}),
+                                : selectedItem.kind === "mug" &&
+                                    (p.id === "classic" || p.id === "travel" || p.id === "espresso")
+                                  ? { mugStyle: p.id }
+                                  : selectedItem.kind === "pen" &&
+                                      (p.id === "std" || p.id === "stylus")
+                                    ? { penStyle: p.id === "stylus" ? "stylus" : "pen" }
+                                    : selectedItem.kind === "chair" &&
+                                        (p.id === "ergo" ||
+                                          p.id === "gaming" ||
+                                          p.id === "wooden" ||
+                                          p.id === "stool" ||
+                                          p.id === "accent")
+                                      ? {
+                                          chairStyle: p.id,
+                                          chairBase: p.id === "wooden" ? "wooden_legs" : "casters",
+                                        }
+                                      : {}),
                             })
                           }
                           className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-white/80 hover:border-[#e58f3c] hover:text-white"
@@ -2054,6 +2116,225 @@ export function DeskSpaceApp() {
                         </>
                       )}
 
+                  {/* Phone Mods: Flip, Camera Count, Screen Toggle & Wallpaper Accent */}
+                  {selectedItem.kind === "phone" && (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[9px] uppercase text-white/50">
+                          Placement
+                        </span>
+                        <div className="flex gap-1">
+                          {(
+                            [
+                              { faceUp: false, label: "Face Down" },
+                              { faceUp: true, label: "Face Up" },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.label}
+                              type="button"
+                              onClick={() => handleUpdateSelected({ phoneFaceUp: opt.faceUp })}
+                              className={cx(
+                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                                (selectedItem.phoneFaceUp ?? false) === opt.faceUp
+                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                                  : "border-white/15 text-white/60",
+                              )}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[9px] uppercase text-white/50">
+                          Cameras
+                        </span>
+                        <div className="flex gap-1">
+                          {([1, 2, 3] as const).map((cnt) => (
+                            <button
+                              key={cnt}
+                              type="button"
+                              onClick={() => handleUpdateSelected({ phoneCameraCount: cnt })}
+                              className={cx(
+                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                                (selectedItem.phoneCameraCount ?? 3) === cnt
+                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                                  : "border-white/15 text-white/60",
+                              )}
+                            >
+                              {cnt} Lens
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[9px] uppercase text-white/50">
+                          Screen
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateSelected({
+                                screenMode:
+                                  selectedItem.screenMode === "off" ? "animated" : "off",
+                                phoneFaceUp:
+                                  selectedItem.screenMode === "off"
+                                    ? true
+                                    : selectedItem.phoneFaceUp,
+                              })
+                            }
+                            className={cx(
+                              "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                              selectedItem.screenMode !== "off"
+                                ? "border-[#5ec79a]/60 bg-[#5ec79a]/20 text-[#5ec79a]"
+                                : "border-white/15 text-white/60",
+                            )}
+                          >
+                            {selectedItem.screenMode === "off" ? "OFF" : "ON"}
+                          </button>
+                          <input
+                            type="color"
+                            aria-label="Phone screen glow color"
+                            value={selectedItem.screenColor ?? "#38bdf8"}
+                            onChange={(e) =>
+                              handleUpdateSelected({ screenColor: e.target.value })
+                            }
+                            className="size-4 cursor-pointer rounded border border-white/20 bg-transparent p-0"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {/* Mug Mods: Vessel Type, Drink, Fill Level Scale & Ceramic Color */}
+                  {selectedItem.kind === "mug" && (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[9px] uppercase text-white/50">
+                          Mug Type
+                        </span>
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {(
+                            [
+                              { id: "classic", label: "Classic" },
+                              { id: "barrel", label: "Barrel" },
+                              { id: "travel", label: "Travel" },
+                              { id: "espresso", label: "Espresso" },
+                            ] as const
+                          ).map((st) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => handleUpdateSelected({ mugStyle: st.id })}
+                              className={cx(
+                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                                (selectedItem.mugStyle ?? "classic") === st.id
+                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                                  : "border-white/15 text-white/60",
+                              )}
+                            >
+                              {st.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[9px] uppercase text-white/50">
+                          Drink
+                        </span>
+                        <div className="flex flex-wrap justify-end gap-1">
+                          {(
+                            [
+                              { id: "coffee", label: "Coffee" },
+                              { id: "matcha", label: "Matcha" },
+                              { id: "tea", label: "Tea" },
+                              { id: "cocoa", label: "Cocoa" },
+                              { id: "iced", label: "Iced" },
+                              { id: "water", label: "Water" },
+                            ] as const
+                          ).map((dr) => (
+                            <button
+                              key={dr.id}
+                              type="button"
+                              onClick={() => handleUpdateSelected({ mugDrink: dr.id })}
+                              className={cx(
+                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                                (selectedItem.mugDrink ?? "coffee") === dr.id
+                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                                  : "border-white/15 text-white/60",
+                              )}
+                            >
+                              {dr.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between font-mono text-[9px] text-white/65">
+                          <span className="uppercase text-white/50">Fill Level</span>
+                          <span className="tabular-nums text-white">
+                            {selectedItem.mugFillPct ?? 78}%
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={2}
+                          value={selectedItem.mugFillPct ?? 78}
+                          onChange={(e) =>
+                            handleUpdateSelected({ mugFillPct: Number(e.target.value) })
+                          }
+                          className="h-1.5 w-full cursor-pointer accent-[#e58f3c]"
+                        />
+                      </div>
+                    </>
+                  )}
+
+                  {/* Pen / Pencil / Stylus Mods */}
+                  {selectedItem.kind === "pen" && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[9px] uppercase text-white/50">
+                        Type
+                      </span>
+                      <div className="flex gap-1">
+                        {(
+                          [
+                            { id: "pen", label: "Pen" },
+                            { id: "pencil", label: "Pencil" },
+                            { id: "stylus", label: "Stylus" },
+                          ] as const
+                        ).map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() =>
+                              handleUpdateSelected({
+                                penStyle: st.id,
+                                finishColor:
+                                  st.id === "pencil"
+                                    ? "#eab308"
+                                    : st.id === "stylus"
+                                      ? "#e2e8f0"
+                                      : "#c9a36b",
+                              })
+                            }
+                            className={cx(
+                              "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                              (selectedItem.penStyle ?? "pen") === st.id
+                                ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                                : "border-white/15 text-white/60",
+                            )}
+                          >
+                            {st.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Keyboard Wrist Rest */}
                   {selectedItem.kind === "keyboard" && (
                     <button
@@ -2179,6 +2460,14 @@ export function DeskSpaceApp() {
                           style={{ backgroundColor: fin.hex }}
                         />
                       ))}
+                      <input
+                        type="color"
+                        aria-label="Custom finish color"
+                        title="Custom color"
+                        value={selectedItem.finishColor ?? "#2a2f38"}
+                        onChange={(e) => handleUpdateSelected({ finishColor: e.target.value })}
+                        className="size-4 cursor-pointer rounded-full border border-white/20 bg-transparent p-0"
+                      />
                     </div>
                   </div>
 
