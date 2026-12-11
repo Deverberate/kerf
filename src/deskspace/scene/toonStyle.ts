@@ -11,6 +11,15 @@ const outlineMaterial = new THREE.LineBasicMaterial({
   opacity: 0.96,
 });
 
+const bpOutlineMaterial = new THREE.LineBasicMaterial({
+  color: "#e0f2fe",
+  transparent: true,
+  opacity: 0.92,
+});
+
+const _bpFill = new THREE.Color("#0e346b");
+const _bpEmissive = new THREE.Color("#061a3b");
+
 const hullMaterial = new THREE.MeshBasicMaterial({
   color: "#06080d",
   side: THREE.BackSide,
@@ -56,20 +65,58 @@ function syncMaterialToonSurface(mat: THREE.Material, style: RenderStyle): void 
   ) {
     return;
   }
-  if (style === "toon") {
-    if (mat.userData._studioRoughness === undefined) {
-      mat.userData._studioRoughness = mat.roughness;
-      mat.userData._studioMetalness = mat.metalness;
-      if (mat instanceof THREE.MeshPhysicalMaterial) {
-        mat.userData._studioClearcoat = mat.clearcoat;
-      }
+
+  if (mat.userData._studioRoughness === undefined) {
+    mat.userData._studioRoughness = mat.roughness;
+    mat.userData._studioMetalness = mat.metalness;
+    mat.userData._studioColor = mat.color.clone();
+    mat.userData._studioEmissive = mat.emissive.clone();
+    mat.userData._studioEmissiveIntensity = mat.emissiveIntensity;
+    mat.userData._studioMap = mat.map;
+    if (mat instanceof THREE.MeshPhysicalMaterial) {
+      mat.userData._studioClearcoat = mat.clearcoat;
     }
+  }
+
+  if (style === "blueprint") {
+    mat.color.copy(_bpFill);
+    mat.emissive.copy(_bpEmissive);
+    mat.emissiveIntensity = 0.35;
+    if (mat.map !== null) {
+      mat.map = null;
+      mat.needsUpdate = true;
+    }
+    mat.roughness = 0.92;
+    mat.metalness = 0.04;
+    if (mat instanceof THREE.MeshPhysicalMaterial) {
+      mat.clearcoat = 0;
+    }
+    return;
+  }
+
+  // Restore studio/original albedo + emissive + map when leaving blueprint
+  if (mat.userData._studioColor instanceof THREE.Color) {
+    mat.color.copy(mat.userData._studioColor);
+  }
+  if (mat.userData._studioEmissive instanceof THREE.Color) {
+    mat.emissive.copy(mat.userData._studioEmissive);
+  }
+  if (mat.userData._studioEmissiveIntensity !== undefined) {
+    mat.emissiveIntensity = mat.userData._studioEmissiveIntensity as number;
+  }
+  const origMap = (mat.userData._studioMap as THREE.Texture | null | undefined) ?? null;
+  if (mat.map !== origMap) {
+    mat.map = origMap;
+    mat.needsUpdate = true;
+  }
+
+  if (style === "toon") {
     mat.roughness = 0.96;
     mat.metalness = 0.02;
     if (mat instanceof THREE.MeshPhysicalMaterial) {
       mat.clearcoat = 0;
     }
-  } else if (mat.userData._studioRoughness !== undefined) {
+  } else {
     mat.roughness = mat.userData._studioRoughness as number;
     mat.metalness = mat.userData._studioMetalness as number;
     if (mat instanceof THREE.MeshPhysicalMaterial && mat.userData._studioClearcoat !== undefined) {
@@ -111,7 +158,7 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
       }
     }
 
-    if (style !== "toon") {
+    if (style === "studio") {
       if (outline) outline.visible = false;
       if (hull) hull.visible = false;
       return;
@@ -132,13 +179,23 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
         }
         edgeGeoCache.set(obj.geometry, edgeGeo);
       }
-      outline = new THREE.LineSegments(edgeGeo, outlineMaterial);
+      outline = new THREE.LineSegments(
+        edgeGeo,
+        style === "blueprint" ? bpOutlineMaterial : outlineMaterial,
+      );
       outline.userData.isToonOutline = true;
       outline.raycast = () => {};
       outline.renderOrder = 2;
       obj.add(outline);
+    } else {
+      outline.material = style === "blueprint" ? bpOutlineMaterial : outlineMaterial;
     }
     outline.visible = true;
+
+    if (style === "blueprint") {
+      if (hull) hull.visible = false;
+      return;
+    }
 
     const hullScale = getHullScale(obj.geometry);
     if (hullScale) {

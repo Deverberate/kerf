@@ -211,7 +211,7 @@ export interface AdjustmentSuggestion {
 
 export type CameraMode = "hero" | "top" | "seated" | "sweep";
 
-export type RenderStyle = "toon" | "studio";
+export type RenderStyle = "toon" | "studio" | "blueprint";
 
 export type LightingMood = "golden_hour" | "studio_overcast" | "late_night";
 

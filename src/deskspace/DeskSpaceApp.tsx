@@ -91,6 +91,22 @@ const GLASS_STUDIO =
   "bg-[#0b0e14]/48 backdrop-blur-xl border border-white/14 ring-1 ring-inset ring-white/10 shadow-[0_18px_52px_rgba(0,0,0,0.42)] text-[#edf1f5]";
 const TOON_SURFACE =
   "bg-[#172030]/88 backdrop-blur-md border-2 border-[#080a0f] shadow-[4px_4px_0_rgba(8,10,15,0.92)] text-[#edf1f5]";
+const BLUEPRINT_SURFACE =
+  "bg-[#071c3e]/88 backdrop-blur-md border border-[#38bdf8]/45 ring-1 ring-inset ring-[#7dd3fc]/15 shadow-[0_16px_42px_rgba(3,12,30,0.62)] text-[#e0f2fe]";
+
+function formatSunClock(val: number): string {
+  const totalMins = Math.round(6 * 60 + (val / 100) * (17.5 * 60));
+  const hh = Math.floor(totalMins / 60) % 24;
+  const mm = Math.floor((totalMins % 60) / 15) * 15;
+  const phase = val < 22 ? "Dawn" : val < 58 ? "Daylight" : val < 82 ? "Golden Hour" : "Night";
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")} · ${phase}`;
+}
+
+function formatRenderStyleLabel(style: RenderStyle): string {
+  if (style === "toon") return "Toon";
+  if (style === "blueprint") return "Blueprint";
+  return "Studio";
+}
 
 const KIND_ICONS: Record<DeskItemKind, typeof Monitor> = {
   monitor: Monitor,
@@ -338,6 +354,7 @@ export function DeskSpaceApp() {
   const [sceneMenuOpen, setSceneMenuOpen] = useState(false);
   const [resetRevision, setResetRevision] = useState(0);
   const [renderStyle, setRenderStyle] = useState<RenderStyle>("toon");
+  const [timeOfDay, setTimeOfDay] = useState<number | null>(null);
   const [explodeMode, setExplodeMode] = useState(false);
   const [hideItems, setHideItems] = useState(false);
   const [showClearances, setShowClearances] = useState(false);
@@ -382,7 +399,12 @@ export function DeskSpaceApp() {
   }, []);
   const reducedMotion = useReducedMotion();
   const popupTimerRef = useRef<number | null>(null);
-  const panelSurface = renderStyle === "toon" ? TOON_SURFACE : GLASS_STUDIO;
+  const panelSurface =
+    renderStyle === "toon"
+      ? TOON_SURFACE
+      : renderStyle === "blueprint"
+        ? BLUEPRINT_SURFACE
+        : GLASS_STUDIO;
 
   const triggerActionPopup = useCallback((label: string, color = "#e58f3c") => {
     if (popupTimerRef.current !== null) {
@@ -972,7 +994,7 @@ export function DeskSpaceApp() {
     ctx.fillStyle = "#e58f3c";
     ctx.font = "600 20px ui-monospace, Menlo, monospace";
     ctx.fillText(
-      `${renderStyle === "toon" ? "TOON" : "STUDIO"} · ${ROOM_MOOD_PRESETS[roomTheme.mood].label.toUpperCase()}`,
+      `${formatRenderStyleLabel(renderStyle).toUpperCase()} · ${ROOM_MOOD_PRESETS[roomTheme.mood].label.toUpperCase()}`,
       width - 64,
       height - 46,
     );
@@ -1047,6 +1069,7 @@ export function DeskSpaceApp() {
           selectedId={selectedId}
           cameraMode={cameraMode}
           roomTheme={roomTheme}
+          timeOfDay={timeOfDay}
           resetRevision={resetRevision}
           renderStyle={renderStyle}
           explodeMode={explodeMode}
@@ -1280,7 +1303,7 @@ export function DeskSpaceApp() {
               >
                 <SlidersHorizontal className="size-3 text-[#38bdf8] sm:size-3.5" aria-hidden="true" />
                 <span>Scene</span>
-                <span className="hidden text-white/45 sm:inline">· {renderStyle === "toon" ? "Toon" : "Studio"} · {ROOM_MOOD_PRESETS[roomTheme.mood].label}</span>
+                <span className="hidden text-white/45 sm:inline">· {formatRenderStyleLabel(renderStyle)} · {ROOM_MOOD_PRESETS[roomTheme.mood].label}</span>
                 <ChevronDown
                   className={cx(
                     "size-3 opacity-75 transition-transform duration-200 sm:size-3.5",
@@ -1312,17 +1335,37 @@ export function DeskSpaceApp() {
                   </div>
                   <div>
                     <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">Style</span>
-                    <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
-                      {([{ id: "toon", label: "Toon" }, { id: "studio", label: "Studio" }] as const).map((opt) => (
+                    <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+                      {(
+                        [
+                          { id: "toon", label: "Toon" },
+                          { id: "studio", label: "Studio" },
+                          { id: "blueprint", label: "Blueprint" },
+                        ] as const
+                      ).map((opt) => (
                         <button
                           key={opt.id}
                           type="button"
                           aria-pressed={renderStyle === opt.id}
                           onClick={() => {
                             setRenderStyle(opt.id);
-                            triggerActionPopup(opt.id === "toon" ? "TOON DIORAMA" : "STUDIO PBR", opt.id === "toon" ? "#ff85b3" : "#38bdf8");
+                            triggerActionPopup(
+                              opt.id === "toon"
+                                ? "TOON DIORAMA"
+                                : opt.id === "blueprint"
+                                  ? "BLUEPRINT CAD"
+                                  : "STUDIO PBR",
+                              opt.id === "toon"
+                                ? "#ff85b3"
+                                : opt.id === "blueprint"
+                                  ? "#7dd3fc"
+                                  : "#38bdf8",
+                            );
                           }}
-                          className={cx("rounded-lg py-1.5 text-[10px] font-medium transition-colors", renderStyle === opt.id ? "bg-white text-[#090b0e]" : "text-white/70 hover:text-white")}
+                          className={cx(
+                            "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
+                            renderStyle === opt.id ? "bg-white text-[#090b0e]" : "text-white/70 hover:text-white",
+                          )}
                         >
                           {opt.label}
                         </button>
@@ -1355,14 +1398,15 @@ export function DeskSpaceApp() {
                             key={m}
                             type="button"
                             aria-pressed={roomTheme.mood === m}
-                            onClick={() =>
+                            onClick={() => {
+                              setTimeOfDay(null);
                               setRoomTheme({
                                 mood: preset.mood,
                                 wallColor: preset.wallColor,
                                 floorColor: preset.floorColor,
                                 accentColor: preset.accentColor,
-                              })
-                            }
+                              });
+                            }}
                             className={cx(
                               "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
                               roomTheme.mood === m
@@ -1374,6 +1418,47 @@ export function DeskSpaceApp() {
                           </button>
                         );
                       })}
+                    </div>
+
+                    <div className="mt-2 rounded-xl border border-white/10 bg-black/25 px-2.5 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/55">
+                          Sun / Time
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[9px] text-[#fbbf77]">
+                            {timeOfDay !== null
+                              ? formatSunClock(timeOfDay)
+                              : ROOM_MOOD_PRESETS[roomTheme.mood].label}
+                          </span>
+                          {timeOfDay !== null && (
+                            <button
+                              type="button"
+                              onClick={() => setTimeOfDay(null)}
+                              className="font-mono text-[9px] text-white/50 hover:text-white"
+                            >
+                              Auto
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        aria-label="Sun time of day"
+                        value={
+                          timeOfDay ??
+                          (roomTheme.mood === "studio_overcast"
+                            ? 40
+                            : roomTheme.mood === "golden_hour"
+                              ? 72
+                              : 98)
+                        }
+                        onChange={(e) => setTimeOfDay(Number(e.target.value))}
+                        className="mt-1.5 h-1.5 w-full cursor-pointer accent-[#e58f3c]"
+                      />
                     </div>
 
                     {roomPanelOpen && (

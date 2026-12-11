@@ -74,6 +74,7 @@ interface DeskStage3DProps {
   selectedId: string | null;
   cameraMode: CameraMode;
   roomTheme: RoomThemeSpec;
+  timeOfDay?: number | null;
   resetRevision: number;
   renderStyle?: RenderStyle;
   explodeMode?: boolean;
@@ -117,6 +118,7 @@ export function DeskStage3D({
   selectedId,
   cameraMode,
   roomTheme,
+  timeOfDay = null,
   resetRevision,
   renderStyle = "toon",
   explodeMode = false,
@@ -404,7 +406,16 @@ export function DeskStage3D({
     return activeScreen?.screenColor || activeScreen?.accentColor || roomTheme.accentColor;
   }, [renderItems, roomTheme.accentColor]);
 
-  const bgColor = roomTheme.floorColor || MOOD_BG[lightingMood];
+  const isBlueprint = renderStyle === "blueprint";
+  const sunSpec = useMemo(
+    () => resolveSunLighting(lightingMood, timeOfDay, isBlueprint),
+    [lightingMood, timeOfDay, isBlueprint],
+  );
+  const bgColor = isBlueprint
+    ? "#061836"
+    : timeOfDay !== null
+      ? sunSpec.bgColor
+      : roomTheme.floorColor || MOOD_BG[lightingMood];
   const deskRotY = (-renderDesk.rotationDeg * Math.PI) / 180;
 
   const initialBgRef = useRef(bgColor);
@@ -441,6 +452,8 @@ export function DeskStage3D({
 
         <StudioLighting
           lightingMood={lightingMood}
+          timeOfDay={timeOfDay}
+          isBlueprint={isBlueprint}
           bgColor={bgColor}
           desk={renderDesk}
           shadowSize={isLowEnd ? 512 : 1024}
@@ -457,9 +470,9 @@ export function DeskStage3D({
           focusItemSignal={focusItemSignal}
         />
 
-        {!isLowEnd && <PostEffects isToon={renderStyle === "toon"} />}
+        {!isLowEnd && <PostEffects renderStyle={renderStyle} />}
         {!isLowEnd && <FpsGuardrail onDegrade={() => setPerfDegraded(true)} />}
-        {!isLowEnd && !reducedMotion && renderStyle !== "toon" && (
+        {!isLowEnd && !reducedMotion && renderStyle === "studio" && (
           <DustMotes desk={renderDesk} />
         )}
         <DimensionsProjectionBridge
@@ -472,6 +485,7 @@ export function DeskStage3D({
         <RoomArchitecture
           desk={renderDesk}
           roomTheme={roomTheme}
+          timeOfDay={timeOfDay}
           biasGlowColor={screenBiasColor}
           renderStyle={renderStyle}
           isLowEnd={isLowEnd}
@@ -732,14 +746,154 @@ const MOOD_LIGHT_SPEC: Record<
   },
 };
 
+function lerpHex(hexA: string, hexB: string, t: number): string {
+  _targetColorA.set(hexA);
+  _targetColorB.set(hexB);
+  _targetColorA.lerp(_targetColorB, t);
+  return `#${_targetColorA.getHexString()}`;
+}
+
+interface ResolvedLightSpec {
+  ambientIntensity: number;
+  ambientColor: string;
+  hemiIntensity: number;
+  hemiSky: string;
+  hemiGround: string;
+  keyPos: [number, number, number];
+  keyIntensity: number;
+  keyColor: string;
+  fillPos: [number, number, number];
+  fillIntensity: number;
+  rimColor: string;
+  spotIntensity: number;
+  bgColor: string;
+  causticStrength: number;
+}
+
+const SUN_KEYSTOPS: Array<{ at: number; bg: string; caustic: number; spec: (typeof MOOD_LIGHT_SPEC)[LightingMood] }> = [
+  {
+    at: 0,
+    bg: "#17131a",
+    caustic: 0.7,
+    spec: {
+      ambientIntensity: 0.48,
+      ambientColor: "#ffd6ba",
+      hemiIntensity: 0.58,
+      hemiSky: "#ffe4d4",
+      hemiGround: "#3b2a28",
+      keyPos: [-2.8, 1.35, 1.45],
+      keyIntensity: 2.8,
+      keyColor: "#ffbe96",
+      fillPos: [2.1, 1.75, -1.7],
+      fillIntensity: 1.65,
+      rimColor: "#93c5fd",
+      spotIntensity: 0.6,
+    },
+  },
+  {
+    at: 40,
+    bg: "#14181e",
+    caustic: 0.45,
+    spec: MOOD_LIGHT_SPEC.studio_overcast,
+  },
+  {
+    at: 72,
+    bg: "#121012",
+    caustic: 1,
+    spec: MOOD_LIGHT_SPEC.golden_hour,
+  },
+  {
+    at: 100,
+    bg: "#06080c",
+    caustic: 0,
+    spec: MOOD_LIGHT_SPEC.late_night,
+  },
+];
+
+function resolveSunLighting(
+  lightingMood: LightingMood,
+  timeOfDay: number | null,
+  isBlueprint: boolean,
+): ResolvedLightSpec {
+  if (isBlueprint) {
+    return {
+      ambientIntensity: 0.85,
+      ambientColor: "#e0f2fe",
+      hemiIntensity: 0.72,
+      hemiSky: "#f0f9ff",
+      hemiGround: "#082047",
+      keyPos: [-1.4, 2.8, 1.9],
+      keyIntensity: 1.75,
+      keyColor: "#ffffff",
+      fillPos: [2.0, 2.1, -1.5],
+      fillIntensity: 1.25,
+      rimColor: "#38bdf8",
+      spotIntensity: 0,
+      bgColor: "#061836",
+      causticStrength: 0,
+    };
+  }
+
+  if (timeOfDay === null) {
+    const base = MOOD_LIGHT_SPEC[lightingMood];
+    return {
+      ...base,
+      bgColor: MOOD_BG[lightingMood],
+      causticStrength: lightingMood === "golden_hour" ? 1 : lightingMood === "studio_overcast" ? 0.35 : 0,
+    };
+  }
+
+  const clamped = THREE.MathUtils.clamp(timeOfDay, 0, 100);
+  let k0 = SUN_KEYSTOPS[0]!;
+  let k1 = SUN_KEYSTOPS[SUN_KEYSTOPS.length - 1]!;
+  for (let i = 0; i < SUN_KEYSTOPS.length - 1; i++) {
+    if (clamped >= SUN_KEYSTOPS[i]!.at && clamped <= SUN_KEYSTOPS[i + 1]!.at) {
+      k0 = SUN_KEYSTOPS[i]!;
+      k1 = SUN_KEYSTOPS[i + 1]!;
+      break;
+    }
+  }
+  const span = Math.max(1, k1.at - k0.at);
+  const t = (clamped - k0.at) / span;
+  const arc = (clamped / 100) * Math.PI * 0.92;
+  const sunX = -2.6 * Math.cos(arc);
+  const sunY = 1.25 + Math.sin(arc) * 1.65;
+  const sunZ = 1.75 - Math.cos(arc) * 0.25;
+
+  return {
+    ambientIntensity: THREE.MathUtils.lerp(k0.spec.ambientIntensity, k1.spec.ambientIntensity, t),
+    ambientColor: lerpHex(k0.spec.ambientColor, k1.spec.ambientColor, t),
+    hemiIntensity: THREE.MathUtils.lerp(k0.spec.hemiIntensity, k1.spec.hemiIntensity, t),
+    hemiSky: lerpHex(k0.spec.hemiSky, k1.spec.hemiSky, t),
+    hemiGround: lerpHex(k0.spec.hemiGround, k1.spec.hemiGround, t),
+    keyPos: [sunX, sunY, sunZ],
+    keyIntensity: THREE.MathUtils.lerp(k0.spec.keyIntensity, k1.spec.keyIntensity, t),
+    keyColor: lerpHex(k0.spec.keyColor, k1.spec.keyColor, t),
+    fillPos: [
+      THREE.MathUtils.lerp(k0.spec.fillPos[0], k1.spec.fillPos[0], t),
+      THREE.MathUtils.lerp(k0.spec.fillPos[1], k1.spec.fillPos[1], t),
+      THREE.MathUtils.lerp(k0.spec.fillPos[2], k1.spec.fillPos[2], t),
+    ],
+    fillIntensity: THREE.MathUtils.lerp(k0.spec.fillIntensity, k1.spec.fillIntensity, t),
+    rimColor: lerpHex(k0.spec.rimColor, k1.spec.rimColor, t),
+    spotIntensity: THREE.MathUtils.lerp(k0.spec.spotIntensity, k1.spec.spotIntensity, t),
+    bgColor: lerpHex(k0.bg, k1.bg, t),
+    causticStrength: THREE.MathUtils.lerp(k0.caustic, k1.caustic, t),
+  };
+}
+
 function StudioLighting({
   lightingMood,
+  timeOfDay = null,
+  isBlueprint = false,
   bgColor,
   desk,
   shadowSize,
   reducedMotion,
 }: {
   lightingMood: LightingMood;
+  timeOfDay?: number | null;
+  isBlueprint?: boolean;
   bgColor: string;
   desk: DeskSpec;
   shadowSize: number;
@@ -770,11 +924,11 @@ function StudioLighting({
 
   useEffect(() => {
     lightingSettledRef.current = false;
-  }, [lightingMood, bgColor, reducedMotion]);
+  }, [lightingMood, timeOfDay, isBlueprint, bgColor, reducedMotion]);
 
   useFrame((_, delta) => {
     if (lightingSettledRef.current) return;
-    const spec = MOOD_LIGHT_SPEC[lightingMood];
+    const spec = resolveSunLighting(lightingMood, timeOfDay, isBlueprint);
     const dt = Math.min(delta, 0.05);
     const alpha = reducedMotion ? 1 : 1 - Math.exp(-5.5 * dt);
 
@@ -837,7 +991,7 @@ function StudioLighting({
     }
   });
 
-  const initialSpec = MOOD_LIGHT_SPEC[lightingMood];
+  const initialSpec = resolveSunLighting(lightingMood, timeOfDay, isBlueprint);
 
   return (
     <>
@@ -885,6 +1039,7 @@ function StudioLighting({
 function RoomArchitecture({
   desk,
   roomTheme,
+  timeOfDay = null,
   biasGlowColor,
   renderStyle,
   isLowEnd,
@@ -892,6 +1047,7 @@ function RoomArchitecture({
 }: {
   desk: DeskSpec;
   roomTheme: RoomThemeSpec;
+  timeOfDay?: number | null;
   biasGlowColor: string;
   renderStyle: RenderStyle;
   isLowEnd: boolean;
@@ -909,15 +1065,24 @@ function RoomArchitecture({
   const biasLightRef = useRef<THREE.PointLight>(null);
   const glowSettledRef = useRef(false);
   const isToon = renderStyle === "toon";
+  const isBlueprint = renderStyle === "blueprint";
+  const effectiveWallColor = isBlueprint ? "#082047" : roomTheme.wallColor;
+  const effectiveFloorColor = isBlueprint ? "#061836" : roomTheme.floorColor;
+  const causticStrength = useMemo(
+    () => (isBlueprint ? 0 : resolveSunLighting(roomTheme.mood, timeOfDay, false).causticStrength),
+    [isBlueprint, roomTheme.mood, timeOfDay],
+  );
 
-  const toonFloorMap = useMemo(
-    () => (isToon ? getToonHalftoneTexture(roomTheme.floorColor, "rgba(8, 12, 20, 0.36)") : null),
-    [isToon, roomTheme.floorColor],
-  );
-  const toonWallMap = useMemo(
-    () => (isToon ? getToonHalftoneTexture(roomTheme.wallColor, "rgba(8, 12, 20, 0.32)") : null),
-    [isToon, roomTheme.wallColor],
-  );
+  const toonFloorMap = useMemo(() => {
+    if (isBlueprint) return getToonHalftoneTexture("#061836", "rgba(56, 189, 248, 0.16)");
+    if (isToon) return getToonHalftoneTexture(effectiveFloorColor, "rgba(8, 12, 20, 0.36)");
+    return null;
+  }, [isBlueprint, isToon, effectiveFloorColor]);
+  const toonWallMap = useMemo(() => {
+    if (isBlueprint) return getToonHalftoneTexture("#082047", "rgba(56, 189, 248, 0.12)");
+    if (isToon) return getToonHalftoneTexture(effectiveWallColor, "rgba(8, 12, 20, 0.32)");
+    return null;
+  }, [isBlueprint, isToon, effectiveWallColor]);
   const rugMap = useMemo(() => {
     if (roomTheme.mood === "golden_hour") {
       return getPatternedRugTexture("#543123", "#6a4030", "#7d513e");
@@ -983,16 +1148,16 @@ function RoomArchitecture({
     <group>
       <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[18, 18]} />
-        {isLowEnd || isToon ? (
+        {isLowEnd || isToon || isBlueprint ? (
           <meshStandardMaterial
-            color={isToon ? "#ffffff" : roomTheme.floorColor}
+            color={isToon || isBlueprint ? "#ffffff" : effectiveFloorColor}
             map={toonFloorMap}
-            roughness={isToon ? 0.92 : 0.6}
-            metalness={isToon ? 0.04 : 0.1}
+            roughness={isToon || isBlueprint ? 0.92 : 0.6}
+            metalness={isToon || isBlueprint ? 0.04 : 0.1}
           />
         ) : (
           <meshPhysicalMaterial
-            color={roomTheme.floorColor}
+            color={effectiveFloorColor}
             roughness={0.55}
             metalness={0.12}
             clearcoat={0.25}
@@ -1000,29 +1165,29 @@ function RoomArchitecture({
           />
         )}
       </mesh>
-      {isToon && (
+      {(isToon || isBlueprint) && (
         <gridHelper
           args={[
             8,
             32,
-            roomTheme.mood === "studio_overcast" ? "#b6c0ce" : "#283244",
-            roomTheme.mood === "studio_overcast" ? "#cfd7e2" : "#181e29",
+            isBlueprint ? "#38bdf8" : roomTheme.mood === "studio_overcast" ? "#b6c0ce" : "#283244",
+            isBlueprint ? "#133b76" : roomTheme.mood === "studio_overcast" ? "#cfd7e2" : "#181e29",
           ]}
           position={[0, 0.001, 0]}
         />
       )}
       <mesh position={[0, wallH / 2, wallBackZ]} receiveShadow>
         <planeGeometry args={[wallLen, wallH]} />
-        {isLowEnd || isToon ? (
+        {isLowEnd || isToon || isBlueprint ? (
           <meshStandardMaterial
-            color={isToon ? "#ffffff" : roomTheme.wallColor}
+            color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
             map={toonWallMap ?? wallTex}
-            roughness={isToon ? 0.92 : 0.56}
-            metalness={isToon ? 0.02 : 0.04}
+            roughness={isToon || isBlueprint ? 0.92 : 0.56}
+            metalness={isToon || isBlueprint ? 0.02 : 0.04}
           />
         ) : (
           <meshPhysicalMaterial
-            color={roomTheme.wallColor}
+            color={effectiveWallColor}
             map={wallTex}
             roughness={0.56}
             metalness={0.04}
@@ -1032,11 +1197,11 @@ function RoomArchitecture({
           />
         )}
       </mesh>
-      {roomTheme.mood === "golden_hour" && (
+      {causticStrength > 0.05 && (
         <group
           ref={causticsGroupRef}
           position={[0.45, 1.32, wallBackZ + 0.008]}
-          rotation={[0, 0, -0.34]}
+          rotation={[0, 0, -0.34 + (timeOfDay !== null ? (timeOfDay - 72) * 0.005 : 0)]}
         >
           {[-0.36, 0, 0.36].map((offsetX, i) => (
             <mesh key={i} position={[offsetX, 0, 0]}>
@@ -1044,7 +1209,7 @@ function RoomArchitecture({
               <meshBasicMaterial
                 color="#ffd59e"
                 transparent
-                opacity={isToon ? 0.02 : 0.035}
+                opacity={(isToon ? 0.02 : 0.038) * causticStrength}
                 depthWrite={false}
               />
             </mesh>
@@ -1057,16 +1222,16 @@ function RoomArchitecture({
       </mesh>
       <mesh position={[wallLeftX, wallH / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
         <planeGeometry args={[wallLen, wallH]} />
-        {isLowEnd || isToon ? (
+        {isLowEnd || isToon || isBlueprint ? (
           <meshStandardMaterial
-            color={isToon ? "#ffffff" : roomTheme.wallColor}
+            color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
             map={toonWallMap ?? wallTex}
-            roughness={isToon ? 0.92 : 0.56}
-            metalness={isToon ? 0.02 : 0.04}
+            roughness={isToon || isBlueprint ? 0.92 : 0.56}
+            metalness={isToon || isBlueprint ? 0.02 : 0.04}
           />
         ) : (
           <meshPhysicalMaterial
-            color={roomTheme.wallColor}
+            color={effectiveWallColor}
             map={wallTex}
             roughness={0.56}
             metalness={0.04}
@@ -1751,7 +1916,9 @@ function DeskMesh({
   );
 }
 
-function PostEffects({ isToon }: { isToon: boolean }) {
+function PostEffects({ renderStyle }: { renderStyle: RenderStyle }) {
+  const isToon = renderStyle === "toon";
+  const isBlueprint = renderStyle === "blueprint";
   const { gl, scene, camera, size } = useThree();
   const composerRef = useRef<EffectComposer | null>(null);
 
@@ -1766,20 +1933,20 @@ function PostEffects({ isToon }: { isToon: boolean }) {
       mipmapBlur: true,
       luminanceThreshold: 1.08,
       luminanceSmoothing: 0.12,
-      intensity: isToon ? 0.3 : 0.56,
+      intensity: isBlueprint ? 0.08 : isToon ? 0.3 : 0.56,
       radius: 0.52,
     });
     const toneMapping = new ToneMappingEffect({
-      mode: isToon ? ToneMappingMode.LINEAR : ToneMappingMode.ACES_FILMIC,
+      mode: isToon || isBlueprint ? ToneMappingMode.LINEAR : ToneMappingMode.ACES_FILMIC,
     });
     const vignette = new VignetteEffect({
       offset: 0.36,
-      darkness: isToon ? 0.18 : 0.42,
+      darkness: isBlueprint ? 0.14 : isToon ? 0.18 : 0.42,
     });
     const noise = new NoiseEffect({
       blendFunction: BlendFunction.SOFT_LIGHT,
     });
-    noise.blendMode.opacity.value = isToon ? 0 : 0.025;
+    noise.blendMode.opacity.value = isToon || isBlueprint ? 0 : 0.025;
 
     const effectPass = new EffectPass(camera, bloom, toneMapping, vignette, noise);
     composer.addPass(renderPass);
