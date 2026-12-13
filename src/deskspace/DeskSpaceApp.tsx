@@ -5,7 +5,10 @@ import {
   Check,
   ChevronDown,
   Command,
+  Disc3,
+  LayoutGrid,
   LocateFixed,
+  MessageSquare,
   Move,
   Orbit,
   Redo2,
@@ -52,6 +55,9 @@ import type {
 } from "./core/types";
 import { copyTextWithFallback, downloadCanvasPng } from "./core/clipboard";
 import { playBumpSound, playSnapSound, playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
+import { AMBIENT_TRACKS, ambientEngine, type AmbientTrack } from "./core/ambientAudio";
+import type { ShowcaseSetup } from "./core/showcaseStore";
+import { AmbientSoundDrawer } from "./components/AmbientSoundDrawer";
 import { BottomItemDock } from "./components/BottomItemDock";
 import { CommandPaletteModal } from "./components/CommandPaletteModal";
 import { DesktopInspectorPanel } from "./components/DesktopInspectorPanel";
@@ -65,6 +71,7 @@ import {
   formatSunClock,
   SceneMenuDrawer,
 } from "./components/SceneMenuDrawer";
+import { ShowcaseView } from "./components/ShowcaseView";
 import { StageErrorBoundary } from "./components/StageErrorBoundary";
 import {
   STORAGE_KEY,
@@ -304,8 +311,17 @@ export function DeskSpaceApp() {
   const pulseTimerRef = useRef<number | null>(null);
   const [actionPopup, setActionPopup] = useState<{ label: string; color: string; seq: number } | null>(null);
   const [soundMuted, setSoundMuted] = useState(false);
+  const [showcaseOpen, setShowcaseOpen] = useState(false);
+  const [soundDrawerOpen, setSoundDrawerOpen] = useState(false);
+  const [ambientPlaying, setAmbientPlaying] = useState(false);
+  const [ambientTrackId, setAmbientTrackId] = useState<AmbientTrack["id"]>("late_night_hum");
+  const [ambientVolume, setAmbientVolume] = useState(0.55);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const renderNowRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    ambientEngine.setMuted(soundMuted);
+  }, [soundMuted]);
 
   // Feedback (local, no login). Name persists for 2 days.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -1324,6 +1340,57 @@ export function DeskSpaceApp() {
     triggerActionPopup(tpl.name.toUpperCase(), "#5ec79a");
   };
 
+  const handleImportShowcaseSetup = (setup: ShowcaseSetup) => {
+    commitLayout({ ...setup.desk }, setup.items.map((it) => ({ ...it })));
+    const moodPreset = ROOM_MOOD_PRESETS[setup.mood];
+    setTimeOfDay(null);
+    setRoomTheme({
+      mood: moodPreset.mood,
+      wallColor: moodPreset.wallColor,
+      floorColor: moodPreset.floorColor,
+      accentColor: moodPreset.accentColor,
+    });
+    setRenderStyle(setup.renderStyle);
+    setSelectedId(null);
+    setExplodeMode(false);
+    setHideItems(false);
+    setAssembleRevision((n) => n + 1);
+    setShowcaseOpen(false);
+    toast.success(`Imported "${setup.title}" — give it your own twist!`);
+    triggerActionPopup(setup.title.toUpperCase(), "#e58f3c");
+  };
+
+  const handleToggleAmbientPlay = () => {
+    if (ambientPlaying) {
+      ambientEngine.pause();
+      setAmbientPlaying(false);
+    } else {
+      ambientEngine.setVolume(ambientVolume);
+      ambientEngine.setMuted(soundMuted);
+      ambientEngine.play(ambientTrackId);
+      setAmbientPlaying(true);
+    }
+  };
+
+  const handleSelectAmbientTrack = (id: AmbientTrack["id"]) => {
+    setAmbientTrackId(id);
+    ambientEngine.setVolume(ambientVolume);
+    ambientEngine.setMuted(soundMuted);
+    ambientEngine.play(id);
+    setAmbientPlaying(true);
+  };
+
+  const handleStepAmbientTrack = (dir: -1 | 1) => {
+    const idx = AMBIENT_TRACKS.findIndex((t) => t.id === ambientTrackId);
+    const next = AMBIENT_TRACKS[(idx + dir + AMBIENT_TRACKS.length) % AMBIENT_TRACKS.length]!;
+    handleSelectAmbientTrack(next.id);
+  };
+
+  const handleChangeAmbientVolume = (v: number) => {
+    setAmbientVolume(v);
+    ambientEngine.setVolume(v);
+  };
+
   const goToTourStep = (stepIndex: number | null, completed = false) => {
     setTourStep(stepIndex);
     if (stepIndex === null) {
@@ -1969,6 +2036,70 @@ export function DeskSpaceApp() {
                 </button>
               </div>
             )}
+
+            <button
+              type="button"
+              aria-expanded={showcaseOpen}
+              onClick={() => {
+                setShowcaseOpen(true);
+                setSceneMenuOpen(false);
+                setAdjustmentsOpen(false);
+                setFitCheckOpen(false);
+              }}
+              className={cx(
+                panelSurface,
+                "spring-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/90 transition-colors hover:border-[#e58f3c]/50 hover:text-white sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[11px]",
+              )}
+            >
+              <LayoutGrid className="size-3 text-[#e58f3c] sm:size-3.5" aria-hidden="true" />
+              <span className="hidden min-[460px]:inline">Showcase</span>
+            </button>
+
+            <button
+              type="button"
+              aria-expanded={soundDrawerOpen}
+              aria-label="Open ambient soundstage"
+              title="Ambient Soundstage"
+              onClick={() => {
+                unlockAudioFromGesture();
+                setSoundDrawerOpen((o) => !o);
+                setSceneMenuOpen(false);
+                setAdjustmentsOpen(false);
+              }}
+              className={cx(
+                panelSurface,
+                "spring-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:text-white sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]",
+                ambientPlaying && !soundMuted ? "border-[#e58f3c]/60 text-[#fbbf77]" : "text-white/85",
+              )}
+            >
+              <Disc3
+                className={cx(
+                  "size-3 sm:size-3.5",
+                  ambientPlaying && !soundMuted ? "animate-spin text-[#e58f3c]" : "text-[#38bdf8]",
+                )}
+                style={{ animationDuration: "4s" }}
+                aria-hidden="true"
+              />
+              <span className="hidden xl:inline">Sound</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setFeedbackOpen(true);
+                setSceneMenuOpen(false);
+                setAdjustmentsOpen(false);
+              }}
+              aria-label="Open feedback"
+              title="Feedback & Bug Report"
+              className={cx(
+                panelSurface,
+                "spring-pill hidden shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] text-white/85 transition-colors hover:text-white md:inline-flex",
+              )}
+            >
+              <MessageSquare className="size-3.5 text-[#38bdf8]" aria-hidden="true" />
+              <span className="hidden xl:inline">Feedback</span>
+            </button>
 
             <button
               type="button"
@@ -2622,6 +2753,35 @@ export function DeskSpaceApp() {
             handleAddItem(kind);
             handleDragMotion();
           }}
+        />
+
+        {/* Setup Showcase Page (smooth transition, browse/publish/import & twist) */}
+        <ShowcaseView
+          open={showcaseOpen}
+          panelSurface={panelSurface}
+          currentDesk={desk}
+          currentItems={items}
+          currentMood={roomTheme.mood}
+          currentRenderStyle={renderStyle}
+          onImportSetup={handleImportShowcaseSetup}
+          onOpenFeedback={() => setFeedbackOpen(true)}
+          onClose={() => setShowcaseOpen(false)}
+        />
+
+        {/* Mac4-inspired Ambient Soundstage Drawer */}
+        <AmbientSoundDrawer
+          open={soundDrawerOpen}
+          panelSurface={panelSurface}
+          isPlaying={ambientPlaying}
+          trackId={ambientTrackId}
+          volume={ambientVolume}
+          muted={soundMuted}
+          onTogglePlay={handleToggleAmbientPlay}
+          onSelectTrack={handleSelectAmbientTrack}
+          onStepTrack={handleStepAmbientTrack}
+          onChangeVolume={handleChangeAmbientVolume}
+          onToggleMuted={() => setSoundMuted((m) => !m)}
+          onClose={() => setSoundDrawerOpen(false)}
         />
       </div>
     </div>
