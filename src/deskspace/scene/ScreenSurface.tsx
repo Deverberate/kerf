@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
 import { useReducedMotion } from "@/lib/useReducedMotion";
@@ -295,6 +295,7 @@ function AnimatedShaderScreen({
   brightness: number;
   reducedMotion: boolean;
 }) {
+  const invalidate = useThree((s) => s.invalidate);
   const matRef = useRef<THREE.ShaderMaterial>(null);
   const uniforms = useMemo(
     () => ({
@@ -317,6 +318,7 @@ function AnimatedShaderScreen({
   useFrame(({ clock }) => {
     if (!matRef.current || reducedMotion) return;
     matRef.current.uniforms.uTime!.value = 2.4 + clock.getElapsedTime();
+    invalidate();
   });
 
   return (
@@ -351,8 +353,15 @@ function LocalMediaScreen({
   colorHex: string;
   reducedMotion: boolean;
 }) {
+  const invalidate = useThree((s) => s.invalidate);
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
   const [failed, setFailed] = useState(false);
+
+  useFrame(() => {
+    if (kind === "video" && !reducedMotion && !failed) {
+      invalidate();
+    }
+  });
 
   useEffect(() => {
     let disposed = false;
