@@ -10,14 +10,7 @@ interface QrVersionSpec {
   eccCodewords: number;
 }
 
-const VERSIONS_EC_M: readonly QrVersionSpec[] = [
-  { version: 1, size: 21, dataCodewords: 16, eccCodewords: 10 },
-  { version: 2, size: 25, dataCodewords: 28, eccCodewords: 16 },
-  { version: 3, size: 29, dataCodewords: 44, eccCodewords: 26 },
-  { version: 4, size: 33, dataCodewords: 64, eccCodewords: 36 }, // up to 62 byte URLs (2 blocks of 32/18 simplified as 1? wait: V4-M uses 2 blocks!)
-];
-
-// Single-block EC-M versions guarantee clean single RS polynomial across all supported URLs:
+// Single-block EC-M/L versions guarantee clean single RS polynomial across all supported URLs:
 // V1-M (16 data, 10 ECC -> max 14 bytes), V2-M (28 data, 16 ECC -> max 26 bytes),
 // V3-M (44 data, 26 ECC -> max 42 bytes), V4-L (80 data, 20 ECC -> max 78 bytes),
 // V5-L (108 data, 26 ECC -> max 106 bytes) — Level L on V4/V5 has single RS block!
@@ -28,9 +21,6 @@ const VERSIONS_SINGLE_BLOCK: readonly (QrVersionSpec & { ecBits: number; align: 
   { version: 4, size: 33, dataCodewords: 80, eccCodewords: 20, ecBits: 0b01, align: [6, 26] }, // EC L = 01 (single block)
   { version: 5, size: 37, dataCodewords: 108, eccCodewords: 26, ecBits: 0b01, align: [6, 30] },
 ];
-
-// Avoid unused constant warning while keeping reference table readable
-void VERSIONS_EC_M;
 
 const GF_EXP = new Uint8Array(512);
 const GF_LOG = new Uint8Array(256);
@@ -243,7 +233,7 @@ export function drawQrToCanvas(
 ): void {
   const matrix = generateQrMatrix(text);
   const N = matrix.length;
-  const quiet = 2;
+  const quiet = 4;
   const cell = sizePx / (N + quiet * 2);
 
   ctx.save();

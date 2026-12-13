@@ -1,0 +1,353 @@
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  Archive,
+  Armchair,
+  BookOpen,
+  Box,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Coffee,
+  Cpu,
+  Gamepad2,
+  GripVertical,
+  Headphones,
+  Keyboard,
+  Laptop,
+  Layers,
+  Lightbulb,
+  LocateFixed,
+  Mic,
+  Monitor,
+  Mouse,
+  PanelLeft,
+  PenTool,
+  Piano,
+  Printer,
+  ScanLine,
+  SlidersHorizontal,
+  Smartphone,
+  Speaker,
+  Square,
+} from "lucide-react";
+
+import { cx } from "@/lib/cx";
+import { ITEM_TEMPLATES } from "../core/presets";
+import type { DeskItemKind, RenderStyle } from "../core/types";
+
+const KIND_ICONS: Record<DeskItemKind, typeof Monitor> = {
+  monitor: Monitor,
+  laptop: Laptop,
+  laptop_stand: Layers,
+  keyboard: Keyboard,
+  mouse: Mouse,
+  mousepad: Square,
+  lamp: Lightbulb,
+  speaker: Speaker,
+  console: Gamepad2,
+  microphone: Mic,
+  mic_arm: Mic,
+  audio_interface: SlidersHorizontal,
+  headphone_stand: Headphones,
+  notebook: BookOpen,
+  phone: Smartphone,
+  mug: Coffee,
+  pen: PenTool,
+  pc_case: Cpu,
+  desk_shelf: Layers,
+  drawer_unit: Archive,
+  side_extension: PanelLeft,
+  chair: Armchair,
+  printer: Printer,
+  printer_3d: Box,
+  scanner: ScanLine,
+  piano_keyboard: Piano,
+};
+
+type DockCategory = "all" | "displays" | "input" | "audio" | "desk" | "extras";
+
+const DOCK_CATEGORIES: ReadonlyArray<{ id: DockCategory; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "displays", label: "Displays" },
+  { id: "input", label: "Input" },
+  { id: "audio", label: "Audio" },
+  { id: "desk", label: "Desk & Room" },
+  { id: "extras", label: "Extras" },
+];
+
+const KIND_CATEGORY: Record<DeskItemKind, Exclude<DockCategory, "all">> = {
+  monitor: "displays",
+  laptop: "displays",
+  laptop_stand: "displays",
+  phone: "displays",
+  keyboard: "input",
+  mouse: "input",
+  mousepad: "input",
+  pen: "input",
+  piano_keyboard: "input",
+  speaker: "audio",
+  microphone: "audio",
+  mic_arm: "audio",
+  audio_interface: "audio",
+  headphone_stand: "audio",
+  desk_shelf: "desk",
+  drawer_unit: "desk",
+  side_extension: "desk",
+  chair: "desk",
+  lamp: "desk",
+  pc_case: "extras",
+  console: "extras",
+  notebook: "extras",
+  mug: "extras",
+  printer: "extras",
+  printer_3d: "extras",
+  scanner: "extras",
+};
+
+interface BottomItemDockProps {
+  panelSurface: string;
+  renderStyle: RenderStyle;
+  dockOpen: boolean;
+  dockOffset: { x: number; y: number };
+  dockMoved: boolean;
+  hiddenOnMobile: boolean;
+  onSetDockOpen: (open: boolean) => void;
+  onResetDockOffset: () => void;
+  onDockDragStart: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  onDockDragMove: (e: ReactPointerEvent<HTMLDivElement>) => void;
+  onDockDragEnd: () => void;
+  onAddItem: (kind: DeskItemKind) => void;
+}
+
+export function BottomItemDock({
+  panelSurface,
+  renderStyle,
+  dockOpen,
+  dockOffset,
+  dockMoved,
+  hiddenOnMobile,
+  onSetDockOpen,
+  onResetDockOffset,
+  onDockDragStart,
+  onDockDragMove,
+  onDockDragEnd,
+  onAddItem,
+}: BottomItemDockProps) {
+  const [activeCategory, setActiveCategory] = useState<DockCategory>("all");
+  const trackRef = useRef<HTMLDivElement | null>(null);
+
+  const visibleTemplates =
+    activeCategory === "all"
+      ? ITEM_TEMPLATES
+      : ITEM_TEMPLATES.filter((t) => KIND_CATEGORY[t.kind] === activeCategory);
+
+  const scrollTrackBy = (delta: number) => {
+    trackRef.current?.scrollBy({ left: delta, behavior: "smooth" });
+  };
+
+  return (
+    <div
+      style={{
+        transform: `translate3d(${dockOffset.x}px, ${dockOffset.y}px, 0)`,
+      }}
+      className={cx(
+        "pointer-events-none absolute inset-x-0 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-1.5 px-2.5 sm:bottom-3.5 sm:px-4",
+        hiddenOnMobile && "max-[899px]:hidden",
+      )}
+    >
+      {dockOpen ? (
+        <div className="pointer-events-auto flex max-w-full flex-col items-center gap-1.5">
+          {/* Compact Category Filter Pill Bar */}
+          <div
+            role="tablist"
+            aria-label="Filter dock items by category"
+            className={cx(
+              panelSurface,
+              "no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-full px-1.5 py-1",
+            )}
+          >
+            {DOCK_CATEGORIES.map((cat) => {
+              const active = activeCategory === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setActiveCategory(cat.id);
+                    trackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+                  }}
+                  className={cx(
+                    "spring-pill shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[10px] tracking-[0.06em] transition-colors",
+                    active
+                      ? renderStyle === "toon"
+                        ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
+                        : "bg-white font-semibold text-[#090b0e]"
+                      : "text-white/60 hover:bg-white/10 hover:text-white",
+                  )}
+                >
+                  {cat.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Main Floating Item Dock (scrollbar-free with clean edge fade & arrow buttons) */}
+          <div
+            className={cx(
+              panelSurface,
+              "flex max-w-[min(860px,calc(100vw-1.5rem))] items-center gap-1 rounded-2xl p-1.5 transition-all duration-200 sm:gap-1.5 sm:p-2",
+            )}
+          >
+            <div
+              onPointerDown={onDockDragStart}
+              onPointerMove={onDockDragMove}
+              onPointerUp={onDockDragEnd}
+              onPointerCancel={onDockDragEnd}
+              title="Drag dock anywhere"
+              className="flex shrink-0 cursor-grab items-center px-1 text-white/40 hover:text-white/80 active:cursor-grabbing"
+            >
+              <GripVertical className="size-4" />
+            </div>
+
+            {visibleTemplates.length > 5 && (
+              <button
+                type="button"
+                onClick={() => scrollTrackBy(-260)}
+                aria-label="Scroll items left"
+                className="hidden size-7 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/65 transition-colors hover:bg-white/15 hover:text-white sm:inline-flex"
+              >
+                <ChevronLeft className="size-3.5" />
+              </button>
+            )}
+
+            <div
+              ref={trackRef}
+              className={cx(
+                "no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scroll-smooth px-1.5 py-0.5 sm:gap-1.5",
+                visibleTemplates.length > 5 &&
+                  "[mask-image:linear-gradient(to_right,transparent,black_12px,black_calc(100%-16px),transparent)]",
+              )}
+            >
+              {visibleTemplates.map((tpl) => {
+                const Icon = KIND_ICONS[tpl.kind] ?? Box;
+                return (
+                  <button
+                    key={tpl.kind}
+                    type="button"
+                    onClick={() => onAddItem(tpl.kind)}
+                    onPointerMove={(e) => {
+                      if (e.pointerType === "touch") return;
+                      const el = e.currentTarget;
+                      const rect = el.getBoundingClientRect();
+                      const mx = e.clientX - rect.left;
+                      const my = e.clientY - rect.top;
+                      const pullX = ((mx - rect.width / 2) / Math.max(1, rect.width / 2)) * 3.5;
+                      const pullY = ((my - rect.height / 2) / Math.max(1, rect.height / 2)) * 2.5;
+                      el.style.setProperty("--mx", `${mx}px`);
+                      el.style.setProperty("--my", `${my}px`);
+                      el.style.setProperty("--pull-x", `${pullX.toFixed(2)}px`);
+                      el.style.setProperty("--pull-y", `${pullY.toFixed(2)}px`);
+                      el.style.setProperty("--mag-active", "1");
+                    }}
+                    onPointerLeave={(e) => {
+                      const el = e.currentTarget;
+                      el.style.setProperty("--pull-x", "0px");
+                      el.style.setProperty("--pull-y", "0px");
+                      el.style.setProperty("--mag-active", "0");
+                    }}
+                    style={{
+                      transform:
+                        "translate3d(var(--pull-x, 0px), var(--pull-y, 0px), 0)",
+                    }}
+                    className={cx(
+                      "group relative flex shrink-0 items-center gap-1.5 overflow-hidden rounded-lg px-2 py-1 text-left transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out will-change-transform motion-reduce:!transform-none sm:gap-2 sm:rounded-xl sm:px-2.5 sm:py-1.5",
+                      renderStyle === "toon"
+                        ? "border-2 border-[#080a0f] bg-[#212d42] shadow-[0_2px_0_#080a0f] hover:border-[#e58f3c]/80 hover:bg-[#2a3852] active:translate-y-[1px] active:shadow-none"
+                        : "border border-white/10 bg-white/[0.04] hover:border-[#e58f3c]/60 hover:bg-white/[0.09]",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-[inherit] opacity-[var(--mag-active,0)] transition-opacity duration-150"
+                      style={{
+                        background:
+                          "radial-gradient(72px circle at var(--mx, 50%) var(--my, 50%), rgba(229, 143, 60, 0.24), transparent 70%)",
+                      }}
+                    />
+                    <span
+                      className={cx(
+                        "relative z-10 flex size-5 shrink-0 items-center justify-center rounded-md sm:size-7 sm:rounded-lg",
+                        renderStyle === "toon"
+                          ? "border border-[#080a0f] bg-[#38bdf8]/20 text-[#7dd3fc]"
+                          : "bg-white/[0.07] text-[#e58f3c] group-hover:bg-[#e58f3c]/15",
+                      )}
+                    >
+                      <Icon className="size-3 sm:size-3.5" />
+                    </span>
+                    <span className="relative z-10 flex flex-col leading-tight">
+                      <span className="whitespace-nowrap text-[10px] font-semibold text-white sm:text-[11px]">
+                        {tpl.label}
+                      </span>
+                      <span className="hidden font-mono text-[9px] tabular-nums text-white/50 sm:block">
+                        {tpl.widthCm}×{tpl.depthCm} cm
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {visibleTemplates.length > 5 && (
+              <button
+                type="button"
+                onClick={() => scrollTrackBy(260)}
+                aria-label="Scroll items right"
+                className="hidden size-7 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/65 transition-colors hover:bg-white/15 hover:text-white sm:inline-flex"
+              >
+                <ChevronRight className="size-3.5" />
+              </button>
+            )}
+
+            {dockMoved && (
+              <button
+                type="button"
+                onClick={onResetDockOffset}
+                title="Snap dock back to bottom"
+                className="spring-pill ml-0.5 inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 font-mono text-[10px] text-white"
+              >
+                <LocateFixed className="size-3 text-[#e58f3c]" />
+                <span>Snap</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onSetDockOpen(false)}
+              aria-label="Retract item dock"
+              title="Hide dock"
+              className="spring-pill ml-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 hover:bg-white/15 hover:text-white"
+            >
+              <ChevronDown className="size-3.5" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onSetDockOpen(true)}
+          aria-label="Expand item dock"
+          className={cx(
+            panelSurface,
+            "pointer-events-auto spring-pill inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-[11px] text-white/80 hover:text-white",
+          )}
+        >
+          <ChevronUp className="size-3.5 text-[#e58f3c]" />
+          <span>Add Items</span>
+        </button>
+      )}
+    </div>
+  );
+}

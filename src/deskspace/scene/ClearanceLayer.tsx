@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import * as THREE from "three";
 
 import type { ClearanceEvaluation } from "../core/clearanceMath";
@@ -59,7 +61,7 @@ function RectOutline({
   );
 }
 
-export function ClearanceLayer({
+export const ClearanceLayer = memo(function ClearanceLayer({
   clearance,
   selectedId,
   showAll,
@@ -184,4 +186,4 @@ export function ClearanceLayer({
       )}
     </group>
   );
-}
+});

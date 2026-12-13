@@ -1,94 +1,87 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, startTransition, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
-  Archive,
-  Armchair,
-  BookOpen,
-  Box,
   Check,
   ChevronDown,
-  ChevronUp,
-  Coffee,
-  Cpu,
-  Download,
-  Eye,
-  EyeOff,
-  Gamepad2,
-  GripVertical,
-  Headphones,
-  Keyboard,
-  Laptop,
-  Layers,
-  Lightbulb,
+  Command,
   LocateFixed,
-  Lock,
-  Mic,
-  Monitor,
-  Mouse,
-  Palette,
-  PanelLeft,
-  PenTool,
-  RotateCcw,
-  RotateCw,
+  Redo2,
+  Ruler,
+  ShieldAlert,
   SlidersHorizontal,
-  Smartphone,
   Sparkles,
-  Speaker,
-  Square,
-  Trash2,
   Undo2,
-  Unlock,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
 
-import { CopyActionButton } from "@/components/ui/TactileControls";
 import { cx } from "@/lib/cx";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
+import { APP_FILE_PREFIX, APP_WORDMARK } from "./brand";
 import { evaluateClearances, type ClearanceZoneResult } from "./core/clearanceMath";
 import { evaluateDeskFit, getAdjustmentSuggestions } from "./core/fitMath";
-import { findBestFitSpot } from "./core/fitSolver";
+import { findBestFitSpot, relocateItemToBestFit } from "./core/fitSolver";
 import { LAYOUT_TEMPLATES, type DeskLayoutTemplate } from "./core/layoutTemplates";
-import { exportPlanSheetPng } from "./core/planSheetExport";
+import { exportPlanSheetPng, type PlanSheetOrientation } from "./core/planSheetExport";
 import {
-  ACCENT_GLOW_OPTIONS,
-  ANIMATED_WALLPAPERS,
-  CATEGORY_SIZE_PRESETS,
-  DEFAULT_DEMO_DESK,
-  DEFAULT_DEMO_ITEMS,
+  detectLowEndDevice,
+  loadLiteModePreference,
+  saveLiteModePreference,
+} from "./core/devicePerf";
+import {
   DESK_PRESETS,
   getItemClearance,
-  HARDWARE_FINISHES,
   ITEM_PURPOSE,
   ITEM_TEMPLATES,
-  LID_MARK_OPTIONS,
-  MARK_COLOR_OPTIONS,
   ROOM_MOOD_PRESETS,
-  SCREEN_PATTERNS,
 } from "./core/presets";
 import type {
-  AnimatedWallpaperKind,
   CameraMode,
   DeskItem,
   DeskItemKind,
   DeskSpec,
-  LidMarkKind,
-  LightingMood,
   RenderStyle,
   RoomThemeSpec,
   RotationDeg,
-  ScreenModeKind,
-  ScreenPatternKind,
-  SurfaceFinishStyle,
 } from "./core/types";
-import { playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
-import { cmToDisplay, displayToCm, formatDims, formatLen, type LengthUnit } from "./core/units";
-import { DeskStage3D, type SnapBurstSpec } from "./scene/DeskStage3D";
+import { copyTextWithFallback, downloadCanvasPng } from "./core/clipboard";
+import { playBumpSound, playSnapSound, playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
+import { BottomItemDock } from "./components/BottomItemDock";
+import { CommandPaletteModal } from "./components/CommandPaletteModal";
+import { DesktopInspectorPanel } from "./components/DesktopInspectorPanel";
+import { FeedbackModal, type FeedbackItem } from "./components/FeedbackModal";
+import { FirstRunChooser, markEntryChooserSeen, shouldShowEntryChooser } from "./components/FirstRunChooser";
+import { FitCheckModal } from "./components/FitCheckModal";
+import { GUIDED_TOUR_STEPS, GuidedTourBar } from "./components/GuidedTourBar";
+import { MobileInspectorSheet } from "./components/MobileInspectorSheet";
+import {
+  formatRenderStyleLabel,
+  formatSunClock,
+  SceneMenuDrawer,
+} from "./components/SceneMenuDrawer";
+import { StageErrorBoundary } from "./components/StageErrorBoundary";
+import {
+  STORAGE_KEY,
+  clearLayoutSlot,
+  compareLayoutToSlot,
+  encodeShareLayoutUrl,
+  loadInitialState,
+  loadLayoutSlots,
+  safeStorageSet,
+  sanitizeLayoutForPersistence,
+  saveLayoutSlot,
+  type LayoutSlotId,
+  type LayoutSlots,
+} from "./core/persistence";
+import type { LengthUnit } from "./core/units";
+import type { SnapBurstSpec } from "./scene/DeskStage3D";
 
-const STORAGE_KEY = "deskspace.layout.v7";
+const DeskStage3D = lazy(() =>
+  import("./scene/DeskStage3D").then((m) => ({ default: m.DeskStage3D })),
+);
 const GLASS_STUDIO =
   "bg-[#0b0e14]/48 backdrop-blur-xl border border-white/14 ring-1 ring-inset ring-white/10 shadow-[0_18px_52px_rgba(0,0,0,0.42)] text-[#edf1f5]";
 const TOON_SURFACE =
@@ -96,91 +89,6 @@ const TOON_SURFACE =
 const BLUEPRINT_SURFACE =
   "bg-[#071c3e]/88 backdrop-blur-md border border-[#38bdf8]/45 ring-1 ring-inset ring-[#7dd3fc]/15 shadow-[0_16px_42px_rgba(3,12,30,0.62)] text-[#e0f2fe]";
 
-function formatSunClock(val: number): string {
-  const totalMins = Math.round(6 * 60 + (val / 100) * (17.5 * 60));
-  const hh = Math.floor(totalMins / 60) % 24;
-  const mm = Math.floor((totalMins % 60) / 15) * 15;
-  const phase = val < 22 ? "Dawn" : val < 58 ? "Daylight" : val < 82 ? "Golden Hour" : "Night";
-  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")} · ${phase}`;
-}
-
-function formatRenderStyleLabel(style: RenderStyle): string {
-  if (style === "toon") return "Toon";
-  if (style === "blueprint") return "Blueprint";
-  return "Studio";
-}
-
-const GUIDED_TOUR_STEPS: readonly {
-  title: string;
-  body: string;
-  camera: CameraMode;
-  rulers: boolean;
-  clearances: boolean;
-  style?: RenderStyle;
-}[] = [
-  {
-    title: "1 / 5 · Size Your Desk",
-    body: "Drag green handles directly on the desk edges or pick cm / inch presets in the Inspector.",
-    camera: "hero",
-    rulers: false,
-    clearances: false,
-  },
-  {
-    title: "2 / 5 · Plan View & Rulers",
-    body: "Switch to Plan view for 10 cm / 50 cm perimeter ticks and live margin badges to neighbors.",
-    camera: "top",
-    rulers: true,
-    clearances: false,
-  },
-  {
-    title: "3 / 5 · Live Clearances",
-    body: "Clearances animate drawer pull-outs, laptop lids, and chair pull-back — clamping at obstructions.",
-    camera: "hero",
-    rulers: false,
-    clearances: true,
-  },
-  {
-    title: "4 / 5 · Sun Arc & Blueprint CAD",
-    body: "Sweep the Sun / Time slider from Dawn to Late Night, or toggle Toon, Studio, and Blueprint styles.",
-    camera: "sweep",
-    rulers: true,
-    clearances: false,
-    style: "blueprint",
-  },
-  {
-    title: "5 / 5 · Export Spec Sheet",
-    body: "Download a 1920×1080 Plan Sheet with Hero 3D, scaled 2D plan, inventory, and scannable QR link.",
-    camera: "hero",
-    rulers: false,
-    clearances: false,
-    style: "studio",
-  },
-];
-
-const KIND_ICONS: Record<DeskItemKind, typeof Monitor> = {
-  monitor: Monitor,
-  laptop: Laptop,
-  laptop_stand: Layers,
-  keyboard: Keyboard,
-  mouse: Mouse,
-  mousepad: Square,
-  lamp: Lightbulb,
-  speaker: Speaker,
-  console: Gamepad2,
-  microphone: Mic,
-  mic_arm: Mic,
-  audio_interface: SlidersHorizontal,
-  headphone_stand: Headphones,
-  notebook: BookOpen,
-  phone: Smartphone,
-  mug: Coffee,
-  pen: PenTool,
-  pc_case: Cpu,
-  desk_shelf: Layers,
-  drawer_unit: Archive,
-  side_extension: PanelLeft,
-  chair: Armchair,
-};
 
 const MARKABLE_KINDS = new Set<DeskItem["kind"]>([
   "laptop",
@@ -192,134 +100,70 @@ const MARKABLE_KINDS = new Set<DeskItem["kind"]>([
   "mug",
 ]);
 
-function migrateDemoItems(items: DeskItem[]): DeskItem[] {
-  const next = items.map((it) => {
-    let updated = it;
-    if (
-      it.id === "item-drawer-1" &&
-      it.kind === "drawer_unit" &&
-      it.drawerStyle !== "under_tray" &&
-      it.heightCm <= 15
-    ) {
-      updated = { ...updated, heightCm: 60 };
-    }
-    if (it.id === "item-pc-1" && it.kind === "pc_case" && it.finishColor === "#d5dbe3") {
-      updated = { ...updated, finishColor: "#2a2f38" };
-    }
-    if (
-      (it.id === "item-shelf-1" || it.id === "item-wing-1" || it.id === "item-chair-1") &&
-      it.accentColor === "#38bdf8"
-    ) {
-      updated = {
-        ...updated,
-        accentColor:
-          it.id === "item-chair-1"
-            ? "#3b4252"
-            : it.id === "item-wing-1"
-              ? "#1d222b"
-              : "#1b1f26",
-      };
-    }
-    if (it.id === "item-wing-1" && it.xCm === 150 && it.zCm === 10) {
-      updated = { ...updated, xCm: 147.5, zCm: -10, extensionStyle: "open_shelf" };
-    } else if (it.id === "item-wing-1" && !it.extensionStyle) {
-      updated = { ...updated, extensionStyle: "open_shelf" };
-    }
-    if (it.id === "item-chair-1" && (it.widthCm === 116 || it.zCm >= 106)) {
-      updated = {
-        ...updated,
-        label: "Ergo Mesh",
-        widthCm: 64,
-        depthCm: 64,
-        heightCm: 112,
-        xCm: -14,
-        zCm: 76,
-        chairStyle: "ergo",
-        chairBase: "casters",
-        finishColor: "#1c2029",
-        accentColor: "#3b4252",
-      };
-    }
-    return updated;
-  });
-
-  // Backfill interactive phone/mug/pen for older cached layouts once
-  const hasPhone = next.some((it) => it.kind === "phone");
-  const hasMug = next.some((it) => it.kind === "mug");
-  const hasPen = next.some((it) => it.kind === "pen");
-  for (const def of DEFAULT_DEMO_ITEMS) {
-    if (
-      (def.kind === "phone" && !hasPhone) ||
-      (def.kind === "mug" && !hasMug) ||
-      (def.kind === "pen" && !hasPen)
-    ) {
-      next.push(def);
-    }
-  }
-  return next;
-}
-
-// Saved layouts may predate a preset (e.g. a 235 cm desk stored as "deep-180").
-// Re-attach the matching preset so the header and the highlighted chip agree.
-function normalizeDeskIdentity(desk: DeskSpec): DeskSpec {
-  if (desk.id === "custom") return desk;
-  const match = DESK_PRESETS.find(
-    (preset) => preset.widthCm === desk.widthCm && preset.depthCm === desk.depthCm,
-  );
-  if (!match || (match.id === desk.id && match.label === desk.label)) return desk;
-  return { ...desk, id: match.id, label: match.label };
-}
-
-function loadInitialState(): { desk: DeskSpec; items: DeskItem[] } {
-  if (typeof window !== "undefined") {
-    try {
-      const hash = window.location.hash;
-      if (hash.startsWith("#layout=")) {
-        const parsed = JSON.parse(decodeURIComponent(hash.slice(8))) as {
-          desk?: DeskSpec;
-          items?: DeskItem[];
-        };
-        if (parsed.desk && Array.isArray(parsed.items)) {
-          return {
-            desk: normalizeDeskIdentity({
-              ...parsed.desk,
-              xCm: parsed.desk.xCm ?? 0,
-              zCm: parsed.desk.zCm ?? 0,
-              rotationDeg: parsed.desk.rotationDeg ?? 0,
-            }),
-            items: migrateDemoItems(parsed.items),
-          };
-        }
-      }
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as { desk?: DeskSpec; items?: DeskItem[] };
-        if (parsed.desk && Array.isArray(parsed.items)) {
-          return {
-            desk: normalizeDeskIdentity({
-              ...parsed.desk,
-              xCm: parsed.desk.xCm ?? 0,
-              zCm: parsed.desk.zCm ?? 0,
-              rotationDeg: parsed.desk.rotationDeg ?? 0,
-            }),
-            items: migrateDemoItems(parsed.items),
-          };
-        }
-      }
-    } catch {
-      // Ignore malformed state
-    }
-  }
+function getCategoryItemDefaults(kind: DeskItemKind): Partial<DeskItem> {
   return {
-    desk: DEFAULT_DEMO_DESK,
-    items: [...DEFAULT_DEMO_ITEMS],
+    finishColor:
+      kind === "laptop"
+        ? "#2d3440"
+        : kind === "pc_case"
+          ? "#2a2f38"
+          : kind === "desk_shelf" || kind === "side_extension"
+            ? "#2b1b12"
+            : kind === "chair"
+              ? "#1d222b"
+              : kind === "mug"
+                ? "#e6e8ed"
+                : kind === "phone"
+                  ? "#202632"
+                  : kind === "pen"
+                    ? "#c9a36b"
+                    : undefined,
+    markShape: kind === "laptop" || kind === "phone" ? "ring" : "none",
+    markSize: kind === "phone" ? 0.55 : 0.7,
+    markOpacity: 0.8,
+    lidOpen: kind === "laptop" ? true : undefined,
+    lampOn: kind === "lamp" ? true : undefined,
+    screenMode: kind === "monitor" || kind === "laptop" || kind === "phone" ? "animated" : undefined,
+    animatedWallpaper: kind === "monitor" ? "aurora" : kind === "laptop" || kind === "phone" ? "waves" : undefined,
+    screenPattern: kind === "monitor" ? "gradient" : kind === "laptop" || kind === "phone" ? "waves" : undefined,
+    screenColor: "#2580c2",
+    accentColor: kind === "pc_case" || kind === "console" ? "#34d399" : "#2580c2",
+    accentIntensity: 1.4,
+    panelLook: kind === "pc_case" ? "smoked_glass" : undefined,
+    orientation: kind === "pc_case" || kind === "console" ? "upright" : undefined,
+    ventStyle: kind === "console" ? "slots" : undefined,
+    standType: kind === "monitor" ? "center_foot" : undefined,
+    standStyle: kind === "headphone_stand" ? "u_arch" : undefined,
+    speakerPair: kind === "speaker" ? true : undefined,
+    noteTitle: kind === "notebook" ? "Desk Plan" : undefined,
+    noteBody: kind === "notebook" ? "Measure twice, buy once" : undefined,
+    shelfStyle: kind === "desk_shelf" ? "riser" : undefined,
+    drawerStyle: kind === "drawer_unit" ? "3_drawer" : undefined,
+    extensionStyle: kind === "side_extension" ? "l_wing" : undefined,
+    chairStyle: kind === "chair" ? "ergo" : undefined,
+    chairArmrests: kind === "chair" ? true : undefined,
+    chairHeadrest: kind === "chair" ? true : undefined,
+    chairBase: kind === "chair" ? "casters" : undefined,
+    phoneFaceUp: kind === "phone" ? false : undefined,
+    phoneCameraCount: kind === "phone" ? 3 : undefined,
+    mugStyle: kind === "mug" ? "classic" : undefined,
+    mugDrink: kind === "mug" ? "coffee" : undefined,
+    mugFillPct: kind === "mug" ? 78 : undefined,
+    penStyle: kind === "pen" ? "pen" : undefined,
   };
 }
+
+
 
 export function DeskSpaceApp() {
   const initial = useMemo(loadInitialState, []);
   const [desk, setDeskState] = useState<DeskSpec>(initial.desk);
   const [items, setItemsState] = useState<DeskItem[]>(initial.items);
+  useEffect(() => {
+    if (initial.loadWarning) {
+      toast.warning(initial.loadWarning);
+    }
+  }, [initial.loadWarning]);
   const deskRef = useRef(desk);
   deskRef.current = desk;
   const itemsRef = useRef(items);
@@ -392,18 +236,43 @@ export function DeskSpaceApp() {
   useEffect(() => {
     setMobileSheetExpanded(false);
   }, [selectedId]);
-  const [cameraMode, setCameraMode] = useState<CameraMode>("hero");
-  const [roomTheme, setRoomTheme] = useState<RoomThemeSpec>(() => ({
-    mood: ROOM_MOOD_PRESETS.late_night.mood,
-    wallColor: ROOM_MOOD_PRESETS.late_night.wallColor,
-    floorColor: ROOM_MOOD_PRESETS.late_night.floorColor,
-    accentColor: ROOM_MOOD_PRESETS.late_night.accentColor,
-  }));
+  const [cameraMode, setCameraMode] = useState<CameraMode>(
+    () => initial.initialView?.cameraMode ?? "hero",
+  );
+  const [roomTheme, setRoomTheme] = useState<RoomThemeSpec>(() => {
+    if (initial.initialView?.mood) {
+      const preset = ROOM_MOOD_PRESETS[initial.initialView.mood];
+      return {
+        mood: preset.mood,
+        wallColor: preset.wallColor,
+        floorColor: preset.floorColor,
+        accentColor: preset.accentColor,
+      };
+    }
+    if (initial.savedView?.roomTheme) {
+      return initial.savedView.roomTheme;
+    }
+    const preset = ROOM_MOOD_PRESETS.late_night;
+    return {
+      mood: preset.mood,
+      wallColor: preset.wallColor,
+      floorColor: preset.floorColor,
+      accentColor: preset.accentColor,
+    };
+  });
   const [roomPanelOpen, setRoomPanelOpen] = useState(false);
   const [sceneMenuOpen, setSceneMenuOpen] = useState(false);
+  const [rightRailTab, setRightRailTab] = useState<"inspector" | "scene">("inspector");
+  const [desktopRailOpen, setDesktopRailOpen] = useState(true);
   const [resetRevision, setResetRevision] = useState(0);
-  const [renderStyle, setRenderStyle] = useState<RenderStyle>("toon");
-  const [timeOfDay, setTimeOfDay] = useState<number | null>(null);
+  const [renderStyle, setRenderStyle] = useState<RenderStyle>(
+    () => initial.initialView?.renderStyle ?? initial.savedView?.renderStyle ?? "toon",
+  );
+  const renderStyleRef = useRef(renderStyle);
+  renderStyleRef.current = renderStyle;
+  const [timeOfDay, setTimeOfDay] = useState<number | null>(() =>
+    initial.initialView?.mood ? null : (initial.savedView?.timeOfDay ?? null),
+  );
   const [explodeMode, setExplodeMode] = useState(false);
   const [hideItems, setHideItems] = useState(false);
   const [showClearances, setShowClearances] = useState(false);
@@ -416,6 +285,14 @@ export function DeskSpaceApp() {
   const [fitQueryD, setFitQueryD] = useState(21);
   const [fitQueryH, setFitQueryH] = useState(44);
   const [tourStep, setTourStep] = useState<number | null>(null);
+  const [liteMode, setLiteMode] = useState<boolean>(
+    () => loadLiteModePreference() ?? detectLowEndDevice(),
+  );
+  const [showEntryChooser, setShowEntryChooser] = useState<boolean>(() => shouldShowEntryChooser());
+  const [layoutSlots, setLayoutSlots] = useState<LayoutSlots>(() => loadLayoutSlots());
+  const [compareSlotId, setCompareSlotId] = useState<LayoutSlotId | null>(null);
+  const [sceneSectionsOpen, setSceneSectionsOpen] = useState<Record<string, boolean>>({});
+  const [clearanceEditorOpen, setClearanceEditorOpen] = useState(false);
   const [pulseItemId, setPulseItemId] = useState<string | null>(null);
   const [focusItemSignal, setFocusItemSignal] = useState<{ itemId: string; seq: number } | null>(null);
   const [assembleRevision, setAssembleRevision] = useState(0);
@@ -424,9 +301,9 @@ export function DeskSpaceApp() {
   const [actionPopup, setActionPopup] = useState<{ label: string; color: string; seq: number } | null>(null);
   const [soundMuted, setSoundMuted] = useState(false);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
+  const renderNowRef = useRef<(() => void) | null>(null);
 
   // Feedback (local, no login). Name persists for 2 days.
-  type FeedbackItem = { id: string; name: string; message: string; at: number };
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackName, setFeedbackName] = useState("");
   const [feedbackMsg, setFeedbackMsg] = useState("");
@@ -449,7 +326,138 @@ export function DeskSpaceApp() {
     } catch {}
   }, []);
   const reducedMotion = useReducedMotion();
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [themeReveal, setThemeReveal] = useState<{ x: number; y: number; color: string; seq: number } | null>(null);
+  const themeRevealTimerRef = useRef<number | null>(null);
+  const styleRevealCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const styleRevealRafRef = useRef<number | null>(null);
+  const [stageReady, setStageReady] = useState(false);
+  const stageFadeTimerRef = useRef<number | null>(null);
+  const storageWarnedRef = useRef(false);
+  const perfDegradeWarnedRef = useRef(false);
   const popupTimerRef = useRef<number | null>(null);
+  const blobUrlsRef = useRef<Set<string>>(new Set());
+
+  const runViewTransitionFromOrigin = useCallback(
+    (origin: { x: number; y: number } | undefined, update: () => void, color = "#38bdf8") => {
+      if (origin && !reducedMotion) {
+        if (themeRevealTimerRef.current !== null) window.clearTimeout(themeRevealTimerRef.current);
+        setThemeReveal((prev) => ({ x: origin.x, y: origin.y, color, seq: (prev?.seq ?? 0) + 1 }));
+        themeRevealTimerRef.current = window.setTimeout(() => {
+          setThemeReveal(null);
+          themeRevealTimerRef.current = null;
+        }, 540);
+      }
+      update();
+    },
+    [reducedMotion],
+  );
+
+  const triggerStyleTransition = useCallback(
+    (nextStyle: RenderStyle, origin?: { x: number; y: number }) => {
+      if (nextStyle === renderStyleRef.current) return;
+      if (styleRevealRafRef.current !== null) {
+        cancelAnimationFrame(styleRevealRafRef.current);
+        styleRevealRafRef.current = null;
+      }
+
+      const srcCanvas = canvasElementRef.current;
+      const overlay = styleRevealCanvasRef.current;
+      if (!reducedMotion && srcCanvas && overlay && srcCanvas.width > 0 && srcCanvas.height > 0) {
+        renderNowRef.current?.();
+        overlay.width = srcCanvas.width;
+        overlay.height = srcCanvas.height;
+        const ctx = overlay.getContext("2d");
+        if (ctx) {
+          ctx.clearRect(0, 0, overlay.width, overlay.height);
+          ctx.drawImage(srcCanvas, 0, 0);
+
+          const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+          const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+          const cx = origin && origin.x < vw / 2 ? "0%" : "100%";
+          const cy = origin && origin.y >= vh / 2 ? "100%" : "0%";
+          const durationMs = 520;
+          const startAt = performance.now();
+
+          overlay.style.display = "block";
+          overlay.style.opacity = "1";
+          const initMask = `radial-gradient(circle at ${cx} ${cy}, transparent -35%, rgba(0,0,0,0.45) -17.5%, black 0%)`;
+          overlay.style.maskImage = initMask;
+          overlay.style.webkitMaskImage = initMask;
+
+          const step = (now: number) => {
+            const elapsed = now - startAt;
+            const t = Math.min(1, elapsed / durationMs);
+            const ease = 1 - Math.pow(1 - t, 3);
+            const outerPct = ease * 175;
+            const innerPct = outerPct - 35;
+            const midPct = outerPct - 17.5;
+            const mask = `radial-gradient(circle at ${cx} ${cy}, transparent ${innerPct.toFixed(1)}%, rgba(0,0,0,0.45) ${midPct.toFixed(1)}%, black ${outerPct.toFixed(1)}%)`;
+            overlay.style.maskImage = mask;
+            overlay.style.webkitMaskImage = mask;
+            overlay.style.opacity = t > 0.75 ? String(Math.max(0, 1 - (t - 0.75) / 0.25)) : "1";
+
+            if (t < 1) {
+              styleRevealRafRef.current = requestAnimationFrame(step);
+            } else {
+              styleRevealRafRef.current = null;
+              overlay.style.display = "none";
+              overlay.style.maskImage = "";
+              overlay.style.webkitMaskImage = "";
+              overlay.style.opacity = "1";
+            }
+          };
+          styleRevealRafRef.current = requestAnimationFrame(step);
+        }
+      }
+
+      startTransition(() => setRenderStyle(nextStyle));
+    },
+    [reducedMotion],
+  );
+
+  useEffect(() => () => {
+    if (themeRevealTimerRef.current !== null) window.clearTimeout(themeRevealTimerRef.current);
+    if (styleRevealRafRef.current !== null) cancelAnimationFrame(styleRevealRafRef.current);
+  }, []);
+
+  useEffect(() => () => {
+    if (stageFadeTimerRef.current !== null) window.clearTimeout(stageFadeTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    const urls = blobUrlsRef.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
+
+  const handleLocalMediaSelected = useCallback(
+    (file: File) => {
+      if (!selectedId) return;
+      const url = URL.createObjectURL(file);
+      blobUrlsRef.current.add(url);
+      const mediaKind = file.type.startsWith("video/") ? "video" : "image";
+      setItems((prev) =>
+        prev.map((it) => {
+          if (it.id !== selectedId) return it;
+          if (it.screenMediaUrl?.startsWith("blob:")) {
+            URL.revokeObjectURL(it.screenMediaUrl);
+            blobUrlsRef.current.delete(it.screenMediaUrl);
+          }
+          return {
+            ...it,
+            screenMode: "local",
+            screenMediaUrl: url,
+            screenMediaKind: mediaKind,
+          };
+        }),
+      );
+      toast.success("Loaded local wallpaper");
+    },
+    [selectedId, setItems],
+  );
   const panelSurface =
     renderStyle === "toon"
       ? TOON_SURFACE
@@ -457,6 +465,8 @@ export function DeskSpaceApp() {
         ? BLUEPRINT_SURFACE
         : GLASS_STUDIO;
 
+  const toggleSceneSection = (id: string, fallbackOpen: boolean) =>
+    setSceneSectionsOpen((prev) => ({ ...prev, [id]: !(prev[id] ?? fallbackOpen) }));
   const triggerActionPopup = useCallback((label: string, color = "#e58f3c") => {
     if (popupTimerRef.current !== null) {
       window.clearTimeout(popupTimerRef.current);
@@ -505,7 +515,16 @@ export function DeskSpaceApp() {
   const onPanelDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const drag = panelDragRef.current;
     if (!drag.kind) return;
-    const next = { x: drag.origX + (e.clientX - drag.startX), y: drag.origY + (e.clientY - drag.startY) };
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    const rawX = drag.origX + (e.clientX - drag.startX);
+    const rawY = drag.origY + (e.clientY - drag.startY);
+    const minX = Math.min(-24, -(vw - 340));
+    const maxY = Math.max(40, vh - 220);
+    const next = {
+      x: Math.max(minX, Math.min(24, rawX)),
+      y: Math.max(-48, Math.min(maxY, rawY)),
+    };
     if (drag.kind === "scene") setSceneOffset(next);
     else setInspectOffset(next);
   };
@@ -516,9 +535,14 @@ export function DeskSpaceApp() {
     () => evaluateClearances(desk, items, fitReport),
     [desk, items, fitReport],
   );
+  const deferredDeskForSuggestions = useDeferredValue(desk);
+  const deferredItemsForSuggestions = useDeferredValue(items);
   const adjustments = useMemo(
-    () => getAdjustmentSuggestions(desk, items, fitReport),
-    [desk, items, fitReport],
+    () =>
+      fitReport.issueCount > 0 || clearanceReport.conflictCount > 0
+        ? getAdjustmentSuggestions(deferredDeskForSuggestions, deferredItemsForSuggestions, fitReport)
+        : [],
+    [deferredDeskForSuggestions, deferredItemsForSuggestions, fitReport, clearanceReport.conflictCount],
   );
   const selectedItem = useMemo(
     () => items.find((it) => it.id === selectedId) ?? null,
@@ -553,6 +577,7 @@ export function DeskSpaceApp() {
     const id = `${fitQueryKind}-${Date.now().toString(36)}`;
     const spot = fitSolverResult.bestSpot;
     const newItem: DeskItem = {
+      ...getCategoryItemDefaults(fitQueryKind),
       ...fitSolverResult.previewItem,
       id,
       xCm: spot.xCm,
@@ -591,16 +616,55 @@ export function DeskSpaceApp() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ desk, items }));
-      } catch {
-        // Ignore quota errors
+      const ok = safeStorageSet(
+        STORAGE_KEY,
+        JSON.stringify(
+          sanitizeLayoutForPersistence(desk, items, { renderStyle, roomTheme, timeOfDay }),
+        ),
+      );
+      if (!ok && !storageWarnedRef.current) {
+        storageWarnedRef.current = true;
+        toast.warning("Storage is full or private — copy a share link to save your layout.");
       }
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [desk, items]);
+  }, [desk, items, renderStyle, roomTheme, timeOfDay]);
 
   useEffect(() => {
+    saveLiteModePreference(liteMode);
+  }, [liteMode]);
+
+  const nudgeStartSnapshotRef = useRef<{ desk: DeskSpec; items: DeskItem[] } | null>(null);
+  const nudgePendingRef = useRef<{ id: string; dx: number; dz: number } | null>(null);
+  const nudgeRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const flushNudge = () => {
+      nudgeRafRef.current = null;
+      const pending = nudgePendingRef.current;
+      if (!pending) return;
+      nudgePendingRef.current = null;
+      setItemsState((prev) =>
+        prev.map((it) =>
+          it.id === pending.id ? { ...it, xCm: it.xCm + pending.dx, zCm: it.zCm + pending.dz } : it,
+        ),
+      );
+    };
+
+    const commitNudgeHistory = () => {
+      if (nudgeRafRef.current !== null) {
+        cancelAnimationFrame(nudgeRafRef.current);
+        flushNudge();
+      }
+      if (nudgeStartSnapshotRef.current) {
+        pastRef.current.push(nudgeStartSnapshotRef.current);
+        if (pastRef.current.length > 50) pastRef.current.shift();
+        futureRef.current = [];
+        nudgeStartSnapshotRef.current = null;
+        setHistoryTick((t) => t + 1);
+      }
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isEditingText =
@@ -629,13 +693,63 @@ export function DeskSpaceApp() {
         return;
       }
 
+      if (e.key === "?" || (e.shiftKey && e.key === "/")) {
+        e.preventDefault();
+        setShortcutsOpen((o) => !o);
+        return;
+      }
+
       if (e.key === "Escape") {
         setPaletteOpen(false);
+        setShortcutsOpen(false);
+        setShowEntryChooser(false);
+        markEntryChooserSeen();
         setAdjustmentsOpen(false);
         setSceneMenuOpen(false);
         setRoomPanelOpen(false);
         setFeedbackOpen(false);
+        setFitCheckOpen(false);
         setSelectedId(null);
+        return;
+      }
+
+      if ((e.key === "t" || e.key === "T") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        const order: RenderStyle[] = ["toon", "studio", "blueprint"];
+        const nextStyle = order[(order.indexOf(renderStyleRef.current) + 1) % order.length]!;
+        triggerStyleTransition(nextStyle);
+        triggerActionPopup(
+          nextStyle === "toon"
+            ? "TOON DIORAMA"
+            : nextStyle === "blueprint"
+              ? "BLUEPRINT CAD"
+              : "STUDIO PBR",
+          nextStyle === "toon" ? "#ff85b3" : nextStyle === "blueprint" ? "#7dd3fc" : "#38bdf8",
+        );
+        return;
+      }
+
+      if ((e.key === "m" || e.key === "M") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        unlockAudioFromGesture();
+        setSoundMuted((prev) => {
+          const next = !prev;
+          if (!next) playWooshSound(false);
+          triggerActionPopup(next ? "SOUND MUTED" : "SOUND ON", next ? "#94a3b8" : "#5ec79a");
+          toast(next ? "Sound muted" : "Sound unmuted");
+          return next;
+        });
+        return;
+      }
+
+      if ((e.key === "l" || e.key === "L") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setLiteMode((prev) => {
+          const next = !prev;
+          triggerActionPopup(next ? "LITE MODE ON" : "FULL QUALITY", next ? "#5ec79a" : "#38bdf8");
+          toast(next ? "Lite mode on — smoother FPS" : "Lite mode off — full quality");
+          return next;
+        });
         return;
       }
 
@@ -681,16 +795,43 @@ export function DeskSpaceApp() {
           return;
         }
         e.preventDefault();
-        setItems((prev) =>
-          prev.map((it) =>
-            it.id === activeId ? { ...it, xCm: it.xCm + dx, zCm: it.zCm + dz } : it,
-          ),
-        );
+        if (!nudgeStartSnapshotRef.current) {
+          nudgeStartSnapshotRef.current = { desk: deskRef.current, items: itemsRef.current };
+        }
+        const existing = nudgePendingRef.current;
+        if (existing && existing.id === activeId) {
+          existing.dx += dx;
+          existing.dz += dz;
+        } else {
+          nudgePendingRef.current = { id: activeId, dx, dz };
+        }
+        if (nudgeRafRef.current === null) {
+          nudgeRafRef.current = requestAnimationFrame(flushNudge);
+        }
       }
     };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight" ||
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown"
+      ) {
+        commitNudgeHistory();
+      }
+    };
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedId, handleUndo, handleRedo, setItems]);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", commitNudgeHistory);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", commitNudgeHistory);
+      commitNudgeHistory();
+    };
+  }, [selectedId, handleUndo, handleRedo, setItems, runViewTransitionFromOrigin, triggerActionPopup]);
 
   const fitItemsRef = useRef(fitReport.items);
   fitItemsRef.current = fitReport.items;
@@ -718,6 +859,22 @@ export function DeskSpaceApp() {
   }, [fitReport.items]);
 
   const handleMoveItem = useCallback((id: string, xCm: number, zCm: number) => {
+    const cur = itemsRef.current;
+    const movingCur = cur.find((it) => it.id === id);
+    if (!movingCur || movingCur.locked) return;
+
+    if (movingCur.kind === "laptop") {
+      const stand = cur.find(
+        (it) => it.kind === "laptop_stand" && Math.hypot(xCm - it.xCm, zCm - it.zCm) <= 10,
+      );
+      if (stand && (movingCur.xCm !== stand.xCm || movingCur.zCm !== stand.zCm)) {
+        triggerSnapBurst(stand.xCm, stand.zCm, deskRef.current.heightCm + 12, "#5ec79a");
+        triggerActionPopup("STACKED ON STAND", "#5ec79a");
+        playSnapSound(soundMuted);
+        navigator.vibrate?.(10);
+      }
+    }
+
     setItems((prev) => {
       const moving = prev.find((it) => it.id === id);
       if (!moving || moving.locked) return prev;
@@ -726,7 +883,6 @@ export function DeskSpaceApp() {
       let nextZ = zCm;
 
       // Magnetic snap when dragging a laptop within 10 cm of a laptop_stand
-      let snappedStand = false;
       if (moving.kind === "laptop") {
         const stand = prev.find(
           (it) => it.kind === "laptop_stand" && Math.hypot(xCm - it.xCm, zCm - it.zCm) <= 10,
@@ -734,20 +890,12 @@ export function DeskSpaceApp() {
         if (stand) {
           nextX = stand.xCm;
           nextZ = stand.zCm;
-          if (moving.xCm !== stand.xCm || moving.zCm !== stand.zCm) {
-            snappedStand = true;
-          }
         }
       }
 
       const dx = nextX - moving.xCm;
       const dz = nextZ - moving.zCm;
       if (dx === 0 && dz === 0) return prev;
-
-      if (snappedStand) {
-        triggerSnapBurst(nextX, nextZ, desk.heightCm + 12, "#5ec79a");
-        triggerActionPopup("STACKED ON STAND", "#5ec79a");
-      }
 
       const fitItems = fitItemsRef.current;
       return prev.map((it) => {
@@ -763,7 +911,20 @@ export function DeskSpaceApp() {
         return it;
       });
     });
-  }, [desk.heightCm, triggerActionPopup, triggerSnapBurst]);
+  }, [setItems, soundMuted, triggerActionPopup, triggerSnapBurst]);
+
+  const handleMoveItems = useCallback(
+    (moves: ReadonlyArray<{ id: string; xCm: number; zCm: number }>) => {
+      if (moves.length === 0) return;
+      setItems((prev) =>
+        prev.map((it) => {
+          const m = moves.find((mv) => mv.id === it.id);
+          return m && !it.locked ? { ...it, xCm: m.xCm, zCm: m.zCm } : it;
+        }),
+      );
+    },
+    [],
+  );
 
   const handleMoveDesk = useCallback((xCm: number, zCm: number) => {
     setDesk((d) => (d.locked || (d.xCm === xCm && d.zCm === zCm) ? d : { ...d, xCm, zCm }));
@@ -792,6 +953,7 @@ export function DeskSpaceApp() {
   }, []);
 
   const handleDragMotion = useCallback(() => {
+    setMobileSheetExpanded(false);
     // Sound is user-feedback (not motion) — respect mute, not reduced-motion.
     playWooshSound(soundMuted);
   }, [soundMuted]);
@@ -898,6 +1060,36 @@ export function DeskSpaceApp() {
     }
   };
 
+  const handlePlacePerfectly = () => {
+    if (!selectedItem) return;
+    if (selectedItem.locked) {
+      toast("Item is locked — unlock to place perfectly");
+      return;
+    }
+    const res = relocateItemToBestFit(desk, items, selectedItem);
+    if (!res.fits || !res.bestSpot) {
+      toast(`No fitting spot — ${res.verdict}`);
+      return;
+    }
+    const spot = res.bestSpot;
+    setItems((prev) =>
+      prev.map((it) =>
+        it.id === selectedItem.id
+          ? { ...it, xCm: spot.xCm, zCm: spot.zCm, rotationDeg: spot.rotationDeg }
+          : it,
+      ),
+    );
+    triggerSnapBurst(
+      spot.xCm,
+      spot.zCm,
+      selectedItem.placement === "under_desk" ? 6 : desk.heightCm + 4,
+      "#5ec79a",
+    );
+    triggerActionPopup("PLACED PERFECTLY", "#5ec79a");
+    toast.success(`Placed ${selectedItem.label} in the best 1 cm spot`);
+  };
+
+
   const handleAddItem = (kind: DeskItem["kind"]) => {
     const tpl = ITEM_TEMPLATES.find((t) => t.kind === kind);
     if (!tpl) return;
@@ -920,7 +1112,7 @@ export function DeskSpaceApp() {
         : kind === "desk_shelf"
           ? -Math.round(desk.depthCm / 2 - tpl.depthCm / 2 - 4)
           : 0;
-    let rotationDeg: 0 | 90 | 180 | 270 = 0;
+    let rotationDeg: 0 | 90 | 180 | 270 = kind === "chair" ? 180 : 0;
 
     if (
       (tpl.defaultPlacement === "on_desk" && kind !== "side_extension") ||
@@ -955,54 +1147,7 @@ export function DeskSpaceApp() {
       zCm,
       rotationDeg,
       placement: tpl.defaultPlacement,
-      finishColor:
-        kind === "laptop"
-          ? "#2d3440"
-          : kind === "pc_case"
-            ? "#2a2f38"
-            : kind === "desk_shelf" || kind === "side_extension"
-              ? "#2b1b12"
-              : kind === "chair"
-                ? "#1d222b"
-                : kind === "mug"
-                  ? "#e6e8ed"
-                  : kind === "phone"
-                    ? "#202632"
-                    : kind === "pen"
-                      ? "#c9a36b"
-                      : undefined,
-      markShape: kind === "laptop" || kind === "phone" ? "ring" : "none",
-      markSize: kind === "phone" ? 0.55 : 0.7,
-      markOpacity: 0.8,
-      lidOpen: kind === "laptop" ? true : undefined,
-      lampOn: kind === "lamp" ? true : undefined,
-      screenMode: kind === "monitor" || kind === "laptop" || kind === "phone" ? "animated" : undefined,
-      animatedWallpaper: kind === "monitor" ? "aurora" : kind === "laptop" || kind === "phone" ? "waves" : undefined,
-      screenPattern: kind === "monitor" ? "gradient" : kind === "laptop" || kind === "phone" ? "waves" : undefined,
-      screenColor: "#2580c2",
-      accentColor: kind === "pc_case" || kind === "console" ? "#34d399" : "#2580c2",
-      accentIntensity: 1.4,
-      panelLook: kind === "pc_case" ? "smoked_glass" : undefined,
-      orientation: kind === "pc_case" || kind === "console" ? "upright" : undefined,
-      ventStyle: kind === "console" ? "slots" : undefined,
-      standType: kind === "monitor" ? "center_foot" : undefined,
-      standStyle: kind === "headphone_stand" ? "u_arch" : undefined,
-      speakerPair: kind === "speaker" ? true : undefined,
-      noteTitle: kind === "notebook" ? "Desk Plan" : undefined,
-      noteBody: kind === "notebook" ? "Measure twice, buy once" : undefined,
-      shelfStyle: kind === "desk_shelf" ? "riser" : undefined,
-      drawerStyle: kind === "drawer_unit" ? "3_drawer" : undefined,
-      extensionStyle: kind === "side_extension" ? "l_wing" : undefined,
-      chairStyle: kind === "chair" ? "ergo" : undefined,
-      chairArmrests: kind === "chair" ? true : undefined,
-      chairHeadrest: kind === "chair" ? true : undefined,
-      chairBase: kind === "chair" ? "casters" : undefined,
-      phoneFaceUp: kind === "phone" ? false : undefined,
-      phoneCameraCount: kind === "phone" ? 3 : undefined,
-      mugStyle: kind === "mug" ? "classic" : undefined,
-      mugDrink: kind === "mug" ? "coffee" : undefined,
-      mugFillPct: kind === "mug" ? 78 : undefined,
-      penStyle: kind === "pen" ? "pen" : undefined,
+      ...getCategoryItemDefaults(kind),
     };
     setItems((prev) => [...prev, newItem]);
     setSelectedId(id);
@@ -1019,10 +1164,12 @@ export function DeskSpaceApp() {
 
   const handleCopyShareLink = async (): Promise<boolean> => {
     try {
-      const payload = encodeURIComponent(JSON.stringify({ desk, items }));
-      const url = `${window.location.origin}/#layout=${payload}`;
-      await navigator.clipboard.writeText(url);
-      return true;
+      const url = encodeShareLayoutUrl(window.location.origin, desk, items, {
+        cameraMode,
+        renderStyle,
+        mood: roomTheme.mood,
+      });
+      return await copyTextWithFallback(url);
     } catch {
       return false;
     }
@@ -1044,6 +1191,7 @@ export function DeskSpaceApp() {
     }
     setSnapshotMode(true);
     await waitForCleanFrame();
+    renderNowRef.current?.();
     try {
     const width = 1920;
     const height = 1080;
@@ -1081,7 +1229,7 @@ export function DeskSpaceApp() {
 
     ctx.fillStyle = "#edf1f5";
     ctx.font = "700 36px Georgia, serif";
-    ctx.fillText("DESKSPACE", 64, height - 86);
+    ctx.fillText(APP_WORDMARK, 64, height - 86);
 
     ctx.fillStyle = "#a6b1bc";
     ctx.font = "500 22px ui-monospace, Menlo, monospace";
@@ -1100,10 +1248,7 @@ export function DeskSpaceApp() {
       height - 46,
     );
 
-    const link = document.createElement("a");
-    link.download = `deskspace-${desk.widthCm}x${desk.depthCm}.png`;
-    link.href = out.toDataURL("image/png");
-    link.click();
+    downloadCanvasPng(out, `${APP_FILE_PREFIX}-${desk.widthCm}x${desk.depthCm}.png`);
     toast.success("Hero poster exported (1920×1080)");
     triggerActionPopup("POSTER SAVED", "#e58f3c");
     } finally {
@@ -1111,7 +1256,7 @@ export function DeskSpaceApp() {
     }
   };
 
-  const handleExportPlanSheet = async () => {
+  const handleExportPlanSheet = async (orientation: PlanSheetOrientation = "landscape") => {
     const srcCanvas = canvasElementRef.current;
     if (!srcCanvas) {
       toast("3D canvas not ready yet");
@@ -1119,11 +1264,18 @@ export function DeskSpaceApp() {
     }
     setSnapshotMode(true);
     await waitForCleanFrame();
+    renderNowRef.current?.();
     try {
       const lightingLabel =
         timeOfDay !== null ? formatSunClock(timeOfDay) : ROOM_MOOD_PRESETS[roomTheme.mood].label;
       const shareUrl =
-        typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : "https://deskspace.embarko.app";
+        typeof window !== "undefined"
+          ? encodeShareLayoutUrl(window.location.origin, desk, items, {
+              cameraMode,
+              renderStyle,
+              mood: roomTheme.mood,
+            })
+          : "https://deskspace.embarko.app";
       exportPlanSheetPng({
         srcCanvas,
         desk,
@@ -1134,8 +1286,13 @@ export function DeskSpaceApp() {
         lightingLabel,
         unit,
         shareUrl,
+        orientation,
       });
-      toast.success("Full Plan Sheet exported (1920×1080)");
+      toast.success(
+        orientation === "portrait"
+          ? "Portrait Plan Sheet exported (1080×1350)"
+          : "Full Plan Sheet exported (1920×1080)",
+      );
       triggerActionPopup("PLAN SHEET SAVED", "#7dd3fc");
     } finally {
       setSnapshotMode(false);
@@ -1143,8 +1300,7 @@ export function DeskSpaceApp() {
   };
 
   const handleApplyTemplate = (tpl: DeskLayoutTemplate) => {
-    setDesk({ ...tpl.desk });
-    setItems(tpl.items.map((it) => ({ ...it })));
+    commitLayout({ ...tpl.desk }, tpl.items.map((it) => ({ ...it })));
     const moodPreset = ROOM_MOOD_PRESETS[tpl.mood];
     setTimeOfDay(null);
     setRoomTheme({
@@ -1162,9 +1318,18 @@ export function DeskSpaceApp() {
     triggerActionPopup(tpl.name.toUpperCase(), "#5ec79a");
   };
 
-  const goToTourStep = (stepIndex: number | null) => {
+  const goToTourStep = (stepIndex: number | null, completed = false) => {
     setTourStep(stepIndex);
-    if (stepIndex === null) return;
+    if (stepIndex === null) {
+      if (completed) {
+        triggerSnapBurst(0, 0, desk.heightCm + 12, "#5ec79a");
+        triggerActionPopup("TOUR COMPLETE", "#5ec79a");
+        playSnapSound(soundMuted);
+        navigator.vibrate?.(12);
+        toast.success("Tour complete — your desk is ready!");
+      }
+      return;
+    }
     const step = GUIDED_TOUR_STEPS[stepIndex];
     if (!step) return;
     setCameraMode(step.camera);
@@ -1184,6 +1349,55 @@ export function DeskSpaceApp() {
     setSceneMenuOpen(false);
   };
 
+  const closeEntryChooser = useCallback(() => {
+    markEntryChooserSeen();
+    setShowEntryChooser(false);
+  }, []);
+
+  const handleEntryTemplate = (tpl: DeskLayoutTemplate) => {
+    closeEntryChooser();
+    handleApplyTemplate(tpl);
+  };
+
+  const handleEntryGuided = (preset: DeskSpec) => {
+    closeEntryChooser();
+    commitLayout({ ...preset, xCm: 0, zCm: 0, rotationDeg: 0 }, []);
+    setSelectedId(null);
+    toast.success(`Guided start — your ${preset.widthCm}×${preset.depthCm} cm desk`);
+    goToTourStep(0);
+  };
+
+  const handleEntryBlank = () => {
+    closeEntryChooser();
+    setItems([]);
+    setSelectedId(null);
+    toast.success("Blank desk — add gear from the dock");
+  };
+
+  const handlePinSlot = (slotId: LayoutSlotId) => {
+    setLayoutSlots(saveLayoutSlot(slotId, desk, items));
+    setCompareSlotId(slotId);
+    toast.success(`Pinned this layout as ${slotId.toUpperCase()} — keep editing to compare`);
+  };
+
+  const handleRestoreSlot = (slotId: LayoutSlotId) => {
+    const slot = layoutSlots[slotId];
+    if (!slot) return;
+    commitLayout(slot.desk, slot.items.map((it) => ({ ...it })));
+    setSelectedId(null);
+    toast.success(`Restored layout ${slotId.toUpperCase()}`);
+  };
+
+  const handleClearSlot = (slotId: LayoutSlotId) => {
+    setLayoutSlots(clearLayoutSlot(slotId));
+    if (compareSlotId === slotId) setCompareSlotId(null);
+    toast(`Cleared layout ${slotId.toUpperCase()}`);
+  };
+
+  const compareSlot = compareSlotId ? layoutSlots[compareSlotId] : undefined;
+  const layoutComparison =
+    compareSlotId && compareSlot ? compareLayoutToSlot(desk, items, compareSlot) : null;
+
   const submitFeedback = () => {
     const name = (feedbackName.trim() || "Anonymous").slice(0, 24);
     const message = feedbackMsg.trim().slice(0, 280);
@@ -1192,10 +1406,8 @@ export function DeskSpaceApp() {
     const next = [entry, ...feedbackItems].slice(0, 20);
     setFeedbackItems(next);
     setFeedbackMsg("");
-    try {
-      localStorage.setItem("deskspace-feedback-v1", JSON.stringify(next));
-      localStorage.setItem("deskspace-feedback-name-v1", JSON.stringify({ name, expiresAt: Date.now() + (2 * 24 * 60 * 60 * 1000) }));
-    } catch {}
+    safeStorageSet("deskspace-feedback-v1", JSON.stringify(next));
+    safeStorageSet("deskspace-feedback-name-v1", JSON.stringify({ name, expiresAt: Date.now() + (2 * 24 * 60 * 60 * 1000) }));
     setFeedbackName(name);
     toast("Thanks for the feedback");
   };
@@ -1213,9 +1425,15 @@ export function DeskSpaceApp() {
 
   const onDockDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dockDragRef.current.active) return;
+    const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
+    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+    const rawX = dockDragRef.current.origX + (e.clientX - dockDragRef.current.startX);
+    const rawY = dockDragRef.current.origY + (e.clientY - dockDragRef.current.startY);
+    const maxX = Math.max(120, Math.round(vw * 0.35));
+    const minY = -Math.max(180, vh - 160);
     setDockOffset({
-      x: dockDragRef.current.origX + (e.clientX - dockDragRef.current.startX),
-      y: dockDragRef.current.origY + (e.clientY - dockDragRef.current.startY),
+      x: Math.max(-maxX, Math.min(maxX, rawX)),
+      y: Math.max(minY, Math.min(12, rawY)),
     });
   };
 
@@ -1228,53 +1446,170 @@ export function DeskSpaceApp() {
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#07090d] text-[#edf1f5]" onPointerDown={() => unlockAudioFromGesture()}>
       <div className="relative h-full w-full overflow-hidden">
-        <DeskStage3D
-          desk={desk}
-          items={items}
-          fitReport={fitReport}
-          clearanceReport={clearanceReport}
-          showClearances={showClearances}
-          showDimensions={showDimensions}
-          snapshotMode={snapshotMode}
-          unit={unit}
-          previewGhost={
-            fitSolverResult
-              ? { item: fitSolverResult.previewItem, fits: fitSolverResult.fits }
-              : null
-          }
-          adjustments={adjustments}
-          pulseItemId={pulseItemId}
-          focusItemSignal={focusItemSignal}
-          selectedId={selectedId}
-          cameraMode={cameraMode}
-          roomTheme={roomTheme}
-          timeOfDay={timeOfDay}
-          resetRevision={resetRevision}
-          renderStyle={renderStyle}
-          explodeMode={explodeMode}
-          hideItems={hideItems}
-          hasSelection={Boolean(selectedId)}
-          assembleRevision={assembleRevision}
-          reducedMotion={reducedMotion}
-          snapBurst={snapBurst}
-          onCanvasReady={(el) => {
-            canvasElementRef.current = el;
+        <StageErrorBoundary
+          onEnableLiteAndRetry={() => setLiteMode(true)}
+          onResetLayoutAndReload={() => {
+            try {
+              localStorage.removeItem(STORAGE_KEY);
+            } catch {}
+            window.location.reload();
           }}
-          onSelectItem={setSelectedId}
-          onMoveItem={handleMoveItem}
-          onMoveDesk={handleMoveDesk}
-          onResizeItem={handleResizeItem}
-          onResizeDesk={handleResizeDesk}
-          onDragMotion={handleDragMotion}
+        >
+          <Suspense
+            fallback={
+              <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#07090d]">
+                <div
+                  className="pointer-events-none absolute inset-0 opacity-20"
+                  style={{
+                    backgroundImage:
+                      "linear-gradient(to right, rgba(125,211,252,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(125,211,252,0.18) 1px, transparent 1px)",
+                    backgroundSize: "40px 40px",
+                  }}
+                />
+                <div className="relative flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-[#0d1118]/80 px-6 py-5 backdrop-blur-xl">
+                  <div className="h-10 w-24 animate-pulse rounded-lg border border-sky-400/40 bg-sky-400/10" />
+                  <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-sky-200/80">
+                    Preparing 3D Stage
+                  </div>
+                </div>
+              </div>
+            }
+          >
+            <DeskStage3D
+              desk={desk}
+              items={items}
+              fitReport={fitReport}
+              clearanceReport={clearanceReport}
+              showClearances={showClearances}
+              showDimensions={showDimensions}
+              snapshotMode={snapshotMode}
+              liteMode={liteMode}
+              unit={unit}
+              previewGhost={
+                fitSolverResult
+                  ? { item: fitSolverResult.previewItem, fits: fitSolverResult.fits }
+                  : null
+              }
+              adjustments={adjustments}
+              pulseItemId={pulseItemId}
+              focusItemSignal={focusItemSignal}
+              selectedId={selectedId}
+              cameraMode={cameraMode}
+              roomTheme={roomTheme}
+              timeOfDay={timeOfDay}
+              resetRevision={resetRevision}
+              renderStyle={renderStyle}
+              explodeMode={explodeMode}
+              hideItems={hideItems}
+              hasSelection={Boolean(selectedId)}
+              assembleRevision={assembleRevision}
+              reducedMotion={reducedMotion}
+              snapBurst={snapBurst}
+              onCanvasReady={(el) => {
+                canvasElementRef.current = el;
+                if (!stageReady) {
+                  if (stageFadeTimerRef.current !== null) window.clearTimeout(stageFadeTimerRef.current);
+                  stageFadeTimerRef.current = window.setTimeout(() => setStageReady(true), 180);
+                }
+              }}
+              onRenderNowReady={(fn) => {
+                renderNowRef.current = fn;
+              }}
+              onSelectItem={setSelectedId}
+              onMoveItem={handleMoveItem}
+              onMoveItems={handleMoveItems}
+              onMoveDesk={handleMoveDesk}
+              onResizeItem={handleResizeItem}
+              onResizeDesk={handleResizeDesk}
+              onDragMotion={handleDragMotion}
+              onPerfDegrade={() => {
+                if (!perfDegradeWarnedRef.current) {
+                  perfDegradeWarnedRef.current = true;
+                  toast("Switched to Lite mode for smoother FPS");
+                }
+              }}
+              onAlignSnap={() => {
+                playSnapSound(soundMuted);
+                navigator.vibrate?.(10);
+              }}
+              onEdgeBump={() => {
+                playBumpSound(soundMuted);
+                navigator.vibrate?.(10);
+              }}
+            />
+          </Suspense>
+        </StageErrorBoundary>
+
+        <div
+          aria-hidden="true"
+          className={cx(
+            "pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#07090d] transition-opacity duration-300 ease-out",
+            stageReady ? "opacity-0" : "opacity-100",
+          )}
+        >
+          <div
+            className="absolute inset-0 opacity-20"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, rgba(125,211,252,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(125,211,252,0.18) 1px, transparent 1px)",
+              backgroundSize: "40px 40px",
+            }}
+          />
+          <div className="relative flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-[#0d1118]/80 px-6 py-5 backdrop-blur-xl">
+            <div className="h-10 w-24 animate-pulse rounded-lg border border-sky-400/40 bg-sky-400/10" />
+            <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-sky-200/80">
+              Preparing 3D Stage
+            </div>
+          </div>
+        </div>
+
+        <canvas
+          ref={styleRevealCanvasRef}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-20 hidden h-full w-full"
         />
 
+        {compareSlotId && layoutComparison && (
+          <div
+            role="status"
+            className={cx(
+              panelSurface,
+              "pointer-events-auto absolute left-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+8.2rem)] z-30 flex max-w-[calc(100vw-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/85",
+            )}
+          >
+            <span className="font-semibold uppercase">Layout {compareSlotId} pinned</span>
+            <span className={layoutComparison.usedDeltaPct > 0 ? "text-[#e58f3c]" : "text-[#5ec79a]"}>
+              {layoutComparison.usedDeltaPct > 0
+                ? `+${layoutComparison.usedDeltaPct}% used`
+                : layoutComparison.usedDeltaPct < 0
+                  ? `${layoutComparison.usedDeltaPct}% used`
+                  : "same % used"}
+            </span>
+            <span className="text-white/60">
+              {layoutComparison.currentIssues} issue{layoutComparison.currentIssues === 1 ? "" : "s"} now ·{" "}
+              {layoutComparison.slotIssues} pinned
+            </span>
+            <button
+              type="button"
+              onClick={() => setCompareSlotId(null)}
+              aria-label="Stop comparing layouts"
+              className="flex min-h-8 min-w-8 items-center justify-center rounded-full hover:bg-white/10"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {/* Top HUD Bar — Single-Row Responsive Controls */}
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-1.5 p-2.5 sm:gap-3 sm:p-5">
+        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-1.5 p-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:gap-3 sm:p-5">
           <div className="pointer-events-auto relative flex min-w-0 items-center gap-1.5 sm:gap-2">
             <div className={cx(panelSurface, "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 sm:gap-2 sm:px-3.5 sm:py-1.5")}>
-              <span className="size-1.5 rounded-full bg-[#e58f3c] sm:size-2" />
+              <svg viewBox="0 0 64 64" className="size-2.5 shrink-0 text-white sm:size-3" aria-hidden="true" fill="none">
+                <path d="M10.41 10.41H50.41L10.41 50.41Z" fill="#e58f3c" />
+                <path d="M53.59 13.59V53.59H13.59Z" fill="currentColor" />
+              </svg>
               <span className="font-mono text-[10px] font-semibold tracking-[0.14em] text-white sm:text-xs sm:tracking-[0.2em]">
-                <span className="hidden min-[380px]:inline">DESKSPACE</span>
+                {APP_WORDMARK}
               </span>
             </div>
 
@@ -1309,17 +1644,17 @@ export function DeskSpaceApp() {
                 )}
                 <span className="whitespace-nowrap sm:hidden">
                   {fitReport.allFit && clearanceReport.conflictCount === 0
-                    ? `${items.length} · ${fitReport.freeAreaPct}%`
+                    ? `${100 - fitReport.freeAreaPct}% used`
                     : `${adjustments.length + clearanceReport.conflictCount} issue${
                         adjustments.length + clearanceReport.conflictCount === 1 ? "" : "s"
-                      } · ${fitReport.freeAreaPct}%`}
+                      } · ${100 - fitReport.freeAreaPct}% used`}
                 </span>
                 <span className="hidden whitespace-nowrap sm:inline lg:hidden">
                   {fitReport.allFit && clearanceReport.conflictCount === 0
-                    ? `${items.length} fit · ${fitReport.freeAreaPct}%`
+                    ? `${100 - fitReport.freeAreaPct}% of desk used`
                     : `${adjustments.length + clearanceReport.conflictCount} issue${
                         adjustments.length + clearanceReport.conflictCount === 1 ? "" : "s"
-                      } · ${fitReport.freeAreaPct}%`}
+                      } · ${100 - fitReport.freeAreaPct}% used`}
                 </span>
                 <span className="hidden whitespace-nowrap lg:inline">
                   {clearanceReport.conflictCount > 0 && fitReport.allFit
@@ -1456,7 +1791,173 @@ export function DeskSpaceApp() {
 
           </div>
 
-          <div className="pointer-events-auto relative ml-auto flex flex-nowrap items-center gap-1.5 sm:gap-2">
+          {/* Center Floating Viewport Control Bar (Desktop >= 960px) */}
+          <div
+            role="toolbar"
+            aria-label="Viewport controls"
+            className={cx(
+              panelSurface,
+              "pointer-events-auto hidden items-center gap-1 rounded-full px-1.5 py-1 min-[960px]:flex",
+            )}
+          >
+            {(
+              [
+                { id: "hero", label: "Hero" },
+                { id: "top", label: "Top" },
+                { id: "seated", label: "Seated" },
+                { id: "sweep", label: "Sweep" },
+              ] as const
+            ).map((cam) => (
+              <button
+                key={cam.id}
+                type="button"
+                aria-pressed={cameraMode === cam.id}
+                onClick={() => {
+                  setCameraMode(cam.id);
+                  setResetRevision((n) => n + 1);
+                }}
+                className={cx(
+                  "spring-pill rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                  cameraMode === cam.id
+                    ? "bg-white font-semibold text-[#090b0e]"
+                    : "text-white/65 hover:bg-white/10 hover:text-white",
+                )}
+              >
+                {cam.label}
+              </button>
+            ))}
+
+            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
+
+            <button
+              type="button"
+              aria-pressed={showDimensions}
+              onClick={() => {
+                setShowDimensions((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
+                  return next;
+                });
+              }}
+              title="Toggle desk rulers"
+              className={cx(
+                "spring-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                showDimensions
+                  ? "bg-[#e58f3c]/20 text-[#e58f3c]"
+                  : "text-white/65 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              <Ruler className="size-3" aria-hidden="true" />
+              <span>Rulers</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={showClearances}
+              onClick={() => {
+                setShowClearances((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
+                  return next;
+                });
+              }}
+              title="Toggle clearance envelopes"
+              className={cx(
+                "spring-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                showClearances
+                  ? "bg-[#38bdf8]/20 text-[#7dd3fc]"
+                  : "text-white/65 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              <ShieldAlert className="size-3" aria-hidden="true" />
+              <span>Clearance</span>
+            </button>
+
+            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
+
+            <button
+              type="button"
+              disabled={pastRef.current.length === 0}
+              onClick={handleUndo}
+              aria-label="Undo"
+              title="Undo (⌘Z)"
+              className="flex size-7 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
+            >
+              <Undo2 className="size-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              disabled={futureRef.current.length === 0}
+              onClick={handleRedo}
+              aria-label="Redo"
+              title="Redo (⌘⇧Z)"
+              className="flex size-7 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
+            >
+              <Redo2 className="size-3.5" aria-hidden="true" />
+            </button>
+
+            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open command palette"
+              title="Command Palette (⌘K)"
+              className="spring-pill inline-flex items-center gap-1 rounded-full px-2 py-1 font-mono text-[10px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <Command className="size-3" aria-hidden="true" />
+              <span>K</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                unlockAudioFromGesture();
+                setSoundMuted((prev) => {
+                  const next = !prev;
+                  if (!next) playWooshSound(false);
+                  triggerActionPopup(next ? "SOUND MUTED" : "SOUND ON", next ? "#94a3b8" : "#5ec79a");
+                  return next;
+                });
+              }}
+              aria-label={soundMuted ? "Unmute sound" : "Mute sound"}
+              title={soundMuted ? "Unmute sound (M)" : "Mute sound (M)"}
+              className="flex size-7 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              {soundMuted ? (
+                <VolumeX className="size-3.5 text-white/45" aria-hidden="true" />
+              ) : (
+                <Volume2 className="size-3.5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          <div className="pointer-events-auto relative flex flex-nowrap items-center gap-1.5 sm:gap-2">
+            {(pastRef.current.length > 0 || futureRef.current.length > 0) && (
+              <div className={cx(panelSurface, "flex items-center rounded-full p-0.5 min-[900px]:hidden")}>
+                <button
+                  type="button"
+                  disabled={pastRef.current.length === 0}
+                  onClick={handleUndo}
+                  aria-label="Undo"
+                  title="Undo"
+                  className="flex min-h-8 min-w-8 items-center justify-center rounded-full text-white/85 hover:bg-white/10 disabled:opacity-35"
+                >
+                  <Undo2 className="size-3.5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  disabled={futureRef.current.length === 0}
+                  onClick={handleRedo}
+                  aria-label="Redo"
+                  title="Redo"
+                  className="flex min-h-8 min-w-8 items-center justify-center rounded-full text-white/85 hover:bg-white/10 disabled:opacity-35"
+                >
+                  <Redo2 className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
             <button
               type="button"
               aria-expanded={fitCheckOpen}
@@ -1480,9 +1981,19 @@ export function DeskSpaceApp() {
             <div className="relative">
               <button
                 type="button"
-                aria-expanded={sceneMenuOpen}
+                aria-expanded={sceneMenuOpen || (desktopRailOpen && rightRailTab === "scene")}
                 onClick={() => {
-                  setSceneMenuOpen((o) => !o);
+                  if (typeof window !== "undefined" && window.innerWidth >= 900) {
+                    if (desktopRailOpen && rightRailTab === "scene") {
+                      setDesktopRailOpen(false);
+                    } else {
+                      setRightRailTab("scene");
+                      setDesktopRailOpen(true);
+                    }
+                    setFitCheckOpen(false);
+                  } else {
+                    setSceneMenuOpen((o) => !o);
+                  }
                   setAdjustmentsOpen(false);
                   setRoomPanelOpen(false);
                 }}
@@ -1497,469 +2008,10 @@ export function DeskSpaceApp() {
                 <ChevronDown
                   className={cx(
                     "size-3 opacity-75 transition-transform duration-200 sm:size-3.5",
-                    sceneMenuOpen ? "rotate-180" : "",
+                    sceneMenuOpen || (desktopRailOpen && rightRailTab === "scene") ? "rotate-180" : "",
                   )}
                 />
               </button>
-
-              {sceneMenuOpen && (
-                <div
-                  style={{ transform: `translate3d(${sceneOffset.x}px, ${sceneOffset.y}px, 0)` }}
-                  className={cx(
-                    panelSurface,
-                    "absolute right-0 top-full z-40 mt-2 flex max-h-[calc(100dvh-11rem)] w-[min(310px,calc(100vw-1.25rem))] flex-col gap-3 overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl p-3.5 sm:w-[320px]",
-                  )}
-                >
-                  <div
-                    onPointerDown={onPanelDragStart("scene")}
-                    onPointerMove={onPanelDragMove}
-                    onPointerUp={onPanelDragEnd}
-                    onPointerCancel={onPanelDragEnd}
-                    className="-mx-1 flex cursor-grab touch-none items-center justify-between gap-2 border-b border-white/10 px-1 pb-2 active:cursor-grabbing"
-                  >
-                    <div className="flex items-center gap-1.5 text-white/55">
-                      <GripVertical className="size-3.5" />
-                      <span className="font-mono text-[9px] uppercase tracking-[0.14em]">Drag Scene HUD</span>
-                    </div>
-                    { (sceneOffset.x !== 0 || sceneOffset.y !== 0) && (
-                      <button type="button" onClick={() => setSceneOffset({x:0,y:0})} className="font-mono text-[9px] text-[#e58f3c] hover:text-white">Reset</button>
-                    )}
-                  </div>
-                  <div>
-                    <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">Style</span>
-                    <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
-                      {(
-                        [
-                          { id: "toon", label: "Toon" },
-                          { id: "studio", label: "Studio" },
-                          { id: "blueprint", label: "Blueprint" },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          aria-pressed={renderStyle === opt.id}
-                          onClick={() => {
-                            setRenderStyle(opt.id);
-                            triggerActionPopup(
-                              opt.id === "toon"
-                                ? "TOON DIORAMA"
-                                : opt.id === "blueprint"
-                                  ? "BLUEPRINT CAD"
-                                  : "STUDIO PBR",
-                              opt.id === "toon"
-                                ? "#ff85b3"
-                                : opt.id === "blueprint"
-                                  ? "#7dd3fc"
-                                  : "#38bdf8",
-                            );
-                          }}
-                          className={cx(
-                            "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
-                            renderStyle === opt.id ? "bg-white text-[#090b0e]" : "text-white/70 hover:text-white",
-                          )}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
-                        Lighting Mood
-                      </span>
-                      <button
-                        type="button"
-                        aria-expanded={roomPanelOpen}
-                        onClick={() => setRoomPanelOpen((o) => !o)}
-                        className={cx(
-                          "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[9px] transition-colors",
-                          roomPanelOpen ? "bg-white/20 text-white" : "text-white/60 hover:text-white",
-                        )}
-                      >
-                        <Palette className="size-2.5" />
-                        <span>Tone</span>
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
-                      {(["late_night", "golden_hour", "studio_overcast"] as LightingMood[]).map((m) => {
-                        const preset = ROOM_MOOD_PRESETS[m];
-                        return (
-                          <button
-                            key={m}
-                            type="button"
-                            aria-pressed={roomTheme.mood === m}
-                            onClick={() => {
-                              setTimeOfDay(null);
-                              setRoomTheme({
-                                mood: preset.mood,
-                                wallColor: preset.wallColor,
-                                floorColor: preset.floorColor,
-                                accentColor: preset.accentColor,
-                              });
-                            }}
-                            className={cx(
-                              "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
-                              roomTheme.mood === m
-                                ? "bg-white text-[#090b0e]"
-                                : "text-white/70 hover:text-white",
-                            )}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="mt-2 rounded-xl border border-white/10 bg-black/25 px-2.5 py-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/55">
-                          Sun / Time
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-[9px] text-[#fbbf77]">
-                            {timeOfDay !== null
-                              ? formatSunClock(timeOfDay)
-                              : ROOM_MOOD_PRESETS[roomTheme.mood].label}
-                          </span>
-                          {timeOfDay !== null && (
-                            <button
-                              type="button"
-                              onClick={() => setTimeOfDay(null)}
-                              className="font-mono text-[9px] text-white/50 hover:text-white"
-                            >
-                              Auto
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={1}
-                        aria-label="Sun time of day"
-                        value={
-                          timeOfDay ??
-                          (roomTheme.mood === "studio_overcast"
-                            ? 40
-                            : roomTheme.mood === "golden_hour"
-                              ? 72
-                              : 98)
-                        }
-                        onChange={(e) => setTimeOfDay(Number(e.target.value))}
-                        className="mt-1.5 h-1.5 w-full cursor-pointer accent-[#e58f3c]"
-                      />
-                    </div>
-
-                    {roomPanelOpen && (
-                      <div className="mt-2 flex flex-col gap-1.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
-                        {(
-                          [
-                            { key: "wallColor", label: "Wall Tone" },
-                            { key: "floorColor", label: "Floor Tone" },
-                            { key: "accentColor", label: "Room Accent" },
-                          ] as const
-                        ).map((c) => (
-                          <label
-                            key={c.key}
-                            className="flex items-center justify-between font-mono text-[10px] text-white/80"
-                          >
-                            <span>{c.label}</span>
-                            <input
-                              type="color"
-                              value={roomTheme[c.key]}
-                              onChange={(e) =>
-                                setRoomTheme((prev) => ({ ...prev, [c.key]: e.target.value }))
-                              }
-                              className="size-4 cursor-pointer rounded border border-white/20 bg-transparent p-0"
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div>
-                    <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
-                      Camera Angle
-                    </span>
-                    <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
-                      {(
-                        [
-                          { id: "hero", label: "Hero" },
-                          { id: "top", label: "Plan" },
-                          { id: "seated", label: "Seated" },
-                          { id: "sweep", label: "Sweep" },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          aria-pressed={cameraMode === opt.id}
-                          onClick={() => {
-                            setCameraMode(opt.id);
-                            setResetRevision((n) => n + 1);
-                          }}
-                          className={cx(
-                            "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
-                            cameraMode === opt.id
-                              ? "bg-white text-[#090b0e]"
-                              : "text-white/70 hover:text-white",
-                          )}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
-                        Units
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
-                      {(["cm", "in"] as const).map((u) => (
-                        <button
-                          key={u}
-                          type="button"
-                          aria-pressed={unit === u}
-                          onClick={() => setUnit(u)}
-                          className={cx(
-                            "rounded-lg px-2.5 py-1 font-mono text-[10px] uppercase transition-colors",
-                            unit === u ? "bg-white text-[#090b0e] font-semibold" : "text-white/70 hover:text-white",
-                          )}
-                        >
-                          {u}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2.5">
-                    <button
-                      type="button"
-                      aria-pressed={explodeMode}
-                      onClick={() => {
-                        setExplodeMode((v) => {
-                          const next = !v;
-                          triggerActionPopup(next ? "EXPLODE VIEW" : "COLLAPSED", "#e58f3c");
-                          return next;
-                        });
-                      }}
-                      className={cx(
-                        "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
-                        explodeMode
-                          ? "border-[#e58f3c]/60 bg-[#e58f3c]/20 text-[#fbbf77]"
-                          : "border-white/15 bg-black/25 text-white/80 hover:text-white",
-                      )}
-                    >
-                      <Layers className="size-3" />
-                      <span>Explode</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExplodeMode(false);
-                        setAssembleRevision((n) => n + 1);
-                        triggerActionPopup("ASSEMBLED", "#38bdf8");
-                      }}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-black/25 py-1.5 font-mono text-[10px] text-white/80 hover:text-white"
-                    >
-                      <RotateCcw className="size-3" />
-                      <span>Assemble</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={hideItems}
-                      onClick={() => {
-                        setHideItems((v) => {
-                          const next = !v;
-                          triggerActionPopup(next ? "EMPTY DESK" : "YOUR SETUP", "#5ec79a");
-                          return next;
-                        });
-                      }}
-                      className={cx(
-                        "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
-                        hideItems
-                          ? "border-[#5ec79a]/60 bg-[#5ec79a]/20 text-[#5ec79a]"
-                          : "border-white/15 bg-black/25 text-white/80 hover:text-white",
-                      )}
-                    >
-                      {hideItems ? <Eye className="size-3" /> : <EyeOff className="size-3" />}
-                      <span>{hideItems ? "Show Setup" : "Empty Desk"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleExportPoster}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-black/25 py-1.5 font-mono text-[10px] text-white/80 hover:text-white"
-                    >
-                      <Download className="size-3" />
-                      <span>Poster PNG</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleExportPlanSheet}
-                      className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#7dd3fc]/40 bg-[#7dd3fc]/12 py-1.5 font-mono text-[10px] text-[#e0f2fe] hover:bg-[#7dd3fc]/20"
-                    >
-                      <Download className="size-3 text-[#7dd3fc]" />
-                      <span>Export Full Plan Sheet + QR</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={showClearances}
-                      onClick={() => {
-                        setShowClearances((v) => {
-                          const next = !v;
-                          triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
-                          return next;
-                        });
-                      }}
-                      className={cx(
-                        "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
-                        showClearances
-                          ? "border-[#38bdf8]/60 bg-[#38bdf8]/20 text-[#7dd3fc]"
-                          : "border-white/15 bg-black/25 text-white/80 hover:text-white",
-                      )}
-                    >
-                      <Box className="size-3" />
-                      <span>Clearances</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={showDimensions}
-                      onClick={() => {
-                        setShowDimensions((v) => {
-                          const next = !v;
-                          triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
-                          return next;
-                        });
-                      }}
-                      className={cx(
-                        "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
-                        showDimensions
-                          ? "border-[#e58f3c]/60 bg-[#e58f3c]/20 text-[#fbbf77]"
-                          : "border-white/15 bg-black/25 text-white/80 hover:text-white",
-                      )}
-                    >
-                      <Square className="size-3" />
-                      <span>Rulers</span>
-                    </button>
-                  </div>
-
-                  {showClearances && (
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-white/10 bg-black/25 px-2.5 py-1.5 font-mono text-[9px] text-white/60">
-                      <span className="flex items-center gap-1">
-                        <span
-                          className="size-1.5 rounded-full"
-                          style={{ backgroundColor: renderStyle === "blueprint" ? "#8be9c0" : "#5ec79a" }}
-                        />
-                        Clear
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span
-                          className="size-1.5 rounded-full"
-                          style={{ backgroundColor: renderStyle === "blueprint" ? "#ff9d7a" : "#eb7366" }}
-                        />
-                        Blocked
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span
-                          className="size-1.5 rounded-full"
-                          style={{ backgroundColor: renderStyle === "blueprint" ? "#ffd166" : "#a78bfa" }}
-                        />
-                        Swing
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <span
-                          className="size-1.5 rounded-full"
-                          style={{ backgroundColor: renderStyle === "blueprint" ? "#8be9c0" : "#e0b354" }}
-                        />
-                        Knee bay
-                      </span>
-                    </div>
-                  )}
-
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
-                        Templates (Example · Editable)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => goToTourStep(0)}
-                        className="font-mono text-[9px] text-[#5ec79a] hover:underline"
-                      >
-                        20s Tour →
-                      </button>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap gap-1">
-                      {LAYOUT_TEMPLATES.map((tpl) => (
-                        <button
-                          key={tpl.id}
-                          type="button"
-                          onClick={() => handleApplyTemplate(tpl)}
-                          title={tpl.tagline}
-                          className="rounded-lg border border-white/15 bg-black/25 px-2 py-1 font-mono text-[9.5px] text-white/80 transition-colors hover:border-[#5ec79a]/60 hover:text-white"
-                        >
-                          {tpl.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-2.5">
-                    <button
-                      type="button"
-                      disabled={pastRef.current.length === 0}
-                      onClick={handleUndo}
-                      title="Undo (Cmd/Ctrl+Z)"
-                      className={cx(
-                        "spring-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-2 font-mono text-[10px] disabled:opacity-40",
-                        renderStyle === "toon"
-                          ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]"
-                          : "border border-white/15 bg-white/10 text-white/80",
-                      )}
-                    >
-                      <Undo2 className="size-3" />
-                      <span>Undo</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCameraMode("hero");
-                        setResetRevision((n) => n + 1);
-                      }}
-                      className={cx("spring-pill inline-flex items-center gap-1 rounded-xl px-2.5 py-2 font-mono text-[10px]", renderStyle === "toon" ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]" : "border border-white/15 bg-white/10 text-white/80")}
-                    >
-                      <span>Reset</span>
-                    </button>
-                    <CopyActionButton
-                      label="Share Layout"
-                      copiedLabel="Copied"
-                      onCopy={handleCopyShareLink}
-                      className={cx("flex-1 justify-center", renderStyle === "toon" ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]" : "border border-white/15 bg-white/10 text-white/85")}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => { setSceneMenuOpen(false); setFeedbackOpen(true); }}
-                      className={cx("spring-pill inline-flex items-center gap-1 rounded-xl px-3 py-2 font-mono text-[10px]", renderStyle === "toon" ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]" : "border border-white/15 bg-white/10 text-white/80")}
-                    >
-                      <span>Feedback</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setPaletteOpen(true); setSceneMenuOpen(false); }}
-                      className={cx("spring-pill inline-flex items-center gap-1 rounded-xl px-3 py-2 font-mono text-[10px]", renderStyle === "toon" ? "border-2 border-[#080a0f] bg-[#212d42] text-white shadow-[0_2px_0_#080a0f]" : "border border-white/15 bg-white/10 text-white/80")}
-                    >
-                      <span>⌘K</span>
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
@@ -1979,2216 +2031,455 @@ export function DeskSpaceApp() {
         </header>
 
         {/* Right Floating Unified Inspect / Modify HUD */}
+        <DesktopInspectorPanel
+          panelSurface={panelSurface}
+          desktopOpen={desktopRailOpen && !fitCheckOpen && rightRailTab === "inspector"}
+          inspectOffset={inspectOffset}
+          rightRailTab={rightRailTab}
+          onSelectRightRailTab={(tab) => {
+            setRightRailTab(tab);
+            setDesktopRailOpen(true);
+          }}
+            desk={desk}
+            items={items}
+            selectedItem={selectedItem}
+            selectedFit={selectedFit}
+            selectedAdjustment={adjustments.find((a) => a.itemId === selectedItem?.id)}
+            selectedClearance={selectedClearance}
+            selectedClearanceSpec={selectedClearanceSpec}
+            typedPurpose={typedPurpose}
+            isTyping={isTyping}
+            soundMuted={soundMuted}
+            inspectorTab={inspectorTab}
+            clearanceEditorOpen={clearanceEditorOpen}
+            unit={unit}
+            markable={selectedItem ? MARKABLE_KINDS.has(selectedItem.kind) : false}
+            onPanelDragStart={onPanelDragStart("inspect")}
+            onPanelDragMove={onPanelDragMove}
+            onPanelDragEnd={onPanelDragEnd}
+            onResetInspectOffset={() => setInspectOffset({ x: 0, y: 0 })}
+            onSetInspectorTab={setInspectorTab}
+            onToggleClearanceEditor={() => setClearanceEditorOpen((v) => !v)}
+            onToggleSoundMuted={() => {
+              unlockAudioFromGesture();
+              setSoundMuted((m) => {
+                const next = !m;
+                if (!next) playWooshSound(false);
+                return next;
+              });
+            }}
+            onUpdateDesk={(updater) => setDesk(updater)}
+            onUpdateSelected={handleUpdateSelected}
+            onRotateSelected={handleRotateSelected}
+            onPlacePerfectly={handlePlacePerfectly}
+            onSetTiltDeg={handleSetTiltDeg}
+            onDeleteSelected={handleDeleteSelected}
+            onLocalMediaSelected={handleLocalMediaSelected}
+            onDragMotion={handleDragMotion}
+            onTriggerPopup={triggerActionPopup}
+          onApplySuggestion={handleApplySuggestion}
+        />
+
+        <SceneMenuDrawer
+          panelSurface={panelSurface}
+          desktopOpen={desktopRailOpen && !fitCheckOpen && rightRailTab === "scene"}
+          mobileOpen={sceneMenuOpen}
+          rightRailTab={rightRailTab}
+          onSelectRightRailTab={(tab) => {
+            setRightRailTab(tab);
+            setDesktopRailOpen(true);
+          }}
+            sceneOffset={inspectOffset}
+            renderStyle={renderStyle}
+            liteMode={liteMode}
+            layoutSlots={layoutSlots}
+            compareSlotId={compareSlotId}
+            roomPanelOpen={roomPanelOpen}
+            roomTheme={roomTheme}
+            timeOfDay={timeOfDay}
+            cameraMode={cameraMode}
+            unit={unit}
+            explodeMode={explodeMode}
+            hideItems={hideItems}
+            showClearances={showClearances}
+            showDimensions={showDimensions}
+            canUndo={pastRef.current.length > 0}
+            sceneSectionsOpen={sceneSectionsOpen}
+            onPanelDragStart={onPanelDragStart("inspect")}
+            onPanelDragMove={onPanelDragMove}
+            onPanelDragEnd={onPanelDragEnd}
+            onResetSceneOffset={() => setInspectOffset({ x: 0, y: 0 })}
+            onToggleSceneSection={toggleSceneSection}
+            onSelectRenderStyle={(style, origin) => {
+              triggerStyleTransition(style, origin);
+              triggerActionPopup(
+                style === "toon"
+                  ? "TOON DIORAMA"
+                  : style === "blueprint"
+                    ? "BLUEPRINT CAD"
+                    : "STUDIO PBR",
+                style === "toon"
+                  ? "#ff85b3"
+                  : style === "blueprint"
+                    ? "#7dd3fc"
+                    : "#38bdf8",
+              );
+            }}
+            onToggleLiteMode={() => {
+              setLiteMode((v) => !v);
+            }}
+            onPinSlot={handlePinSlot}
+            onSelectCompareSlot={setCompareSlotId}
+            onRestoreSlot={handleRestoreSlot}
+            onClearSlot={handleClearSlot}
+            onToggleRoomPanel={() => setRoomPanelOpen((o) => !o)}
+            onSelectMood={(mood, origin) => {
+              const preset = ROOM_MOOD_PRESETS[mood];
+              runViewTransitionFromOrigin(
+                origin,
+                () => {
+                  setTimeOfDay(null);
+                  setRoomTheme({
+                    mood: preset.mood,
+                    wallColor: preset.wallColor,
+                    floorColor: preset.floorColor,
+                    accentColor: preset.accentColor,
+                  });
+                },
+                mood === "golden_hour" ? "#fbbf77" : mood === "studio_overcast" ? "#93c5fd" : "#6366f1",
+              );
+            }}
+            onChangeTimeOfDay={setTimeOfDay}
+            onChangeRoomTheme={(updater) => setRoomTheme(updater)}
+            onSelectCameraMode={(mode) => {
+              setCameraMode(mode);
+              setResetRevision((n) => n + 1);
+            }}
+            onChangeUnit={setUnit}
+            onToggleExplode={() => {
+              setExplodeMode((v) => {
+                const next = !v;
+                triggerActionPopup(next ? "EXPLODE VIEW" : "COLLAPSED", "#e58f3c");
+                return next;
+              });
+            }}
+            onAssemble={() => {
+              setExplodeMode(false);
+              setAssembleRevision((n) => n + 1);
+              triggerActionPopup("ASSEMBLED", "#38bdf8");
+            }}
+            onToggleHideItems={() => {
+              setHideItems((v) => {
+                const next = !v;
+                triggerActionPopup(next ? "EMPTY DESK" : "YOUR SETUP", "#5ec79a");
+                return next;
+              });
+            }}
+            onExportPoster={handleExportPoster}
+            onExportPlanSheet={handleExportPlanSheet}
+            onToggleClearances={() => {
+              setShowClearances((v) => {
+                const next = !v;
+                triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
+                return next;
+              });
+            }}
+            onToggleDimensions={() => {
+              setShowDimensions((v) => {
+                const next = !v;
+                triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
+                return next;
+              });
+            }}
+            onApplyTemplate={handleApplyTemplate}
+            onStartTour={() => goToTourStep(0)}
+            onUndo={handleUndo}
+            onResetCamera={() => {
+              setCameraMode("hero");
+              setResetRevision((n) => n + 1);
+            }}
+            onCopyShareLink={handleCopyShareLink}
+            onOpenFeedback={() => {
+              setSceneMenuOpen(false);
+              setFeedbackOpen(true);
+            }}
+            onOpenPalette={() => {
+              setPaletteOpen(true);
+              setSceneMenuOpen(false);
+            }}
+            onOpenShortcuts={() => {
+              setShortcutsOpen(true);
+              setSceneMenuOpen(false);
+            }}
+            onClose={() => setSceneMenuOpen(false)}
+          />
+
+        {/* Mobile Collapsible Bottom-Sheet Inspector (supports both Desk & Item editing below 900px) */}
         {!fitCheckOpen && (
-        <aside
-          style={{ transform: `translate3d(${inspectOffset.x}px, ${inspectOffset.y}px, 0)` }}
-          onPointerDown={onPanelDragStart("inspect")}
-          onPointerMove={onPanelDragMove}
-          onPointerUp={onPanelDragEnd}
-          onPointerCancel={onPanelDragEnd}
-          className={cx(
-            panelSurface,
-            "pointer-events-auto absolute right-4 top-20 z-20 hidden max-h-[calc(100dvh-175px)] w-72 cursor-grab flex-col gap-3 overflow-y-auto rounded-2xl p-4 active:cursor-grabbing min-[900px]:flex",
-          )}
-        >
-          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-            <div className="flex items-center gap-1.5 text-white/55">
-              <GripVertical className="size-3.5" />
-              <span className="font-mono text-[9px] uppercase tracking-[0.14em]">Drag Inspector</span>
-            </div>
-            {(inspectOffset.x !== 0 || inspectOffset.y !== 0) && (
-              <button type="button" onClick={() => setInspectOffset({x:0,y:0})} className="font-mono text-[9px] text-[#e58f3c] hover:text-white">Reset</button>
-            )}
-          </div>
-          {selectedItem ? (
-            <>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-white/45">
-                    Example · Editable
-                  </p>
-                  <h2 className="truncate text-sm font-semibold text-white">
-                    {selectedItem.label}
-                  </h2>
-                </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => handleUpdateSelected({ locked: !selectedItem.locked })}
-                    aria-label={selectedItem.locked ? "Unlock item position" : "Lock item position"}
-                    title={selectedItem.locked ? "Unlock item position" : "Lock item position"}
-                    className={cx(
-                      "rounded-full p-1.5 transition-colors",
-                      selectedItem.locked
-                        ? "bg-[#22c55e]/20 text-[#4ade80] hover:bg-[#22c55e]/30"
-                        : "text-white/50 hover:bg-white/10 hover:text-white",
-                    )}
-                  >
-                    {selectedItem.locked ? (
-                      <Lock className="size-3.5" />
-                    ) : (
-                      <Unlock className="size-3.5" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      unlockAudioFromGesture();
-                      setSoundMuted((m) => {
-                        const next = !m;
-                        if (!next) playWooshSound(false);
-                        return next;
-                      });
-                    }}
-                    aria-label={soundMuted ? "Unmute typing sound" : "Mute typing sound"}
-                    title={soundMuted ? "Unmute typing sound" : "Mute typing sound"}
-                    className="rounded-full p-1.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white"
-                  >
-                    {soundMuted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeleteSelected}
-                    aria-label="Remove item"
-                    className="rounded-full p-1.5 text-white/50 transition-colors hover:bg-[#eb7366]/15 hover:text-[#eb7366]"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Typewriter Purpose Line */}
-              <p className="min-h-[34px] rounded-xl border border-white/10 bg-black/25 px-2.5 py-2 font-mono text-[10px] leading-relaxed text-white/75">
-                {typedPurpose}
-                {isTyping ? <span className="ml-0.5 inline-block h-2.5 w-1 animate-pulse bg-[#e58f3c]" /> : null}
-              </p>
-
-              {/* Fit Impact Readout */}
-              {selectedFit && !selectedFit.fits ? (
-                <div className="rounded-xl border border-[#eb7366]/40 bg-[#eb7366]/10 px-2.5 py-2 text-[11px] text-[#eb7366]">
-                  {selectedFit.overhangCm > 0 && (
-                    <p>Overhangs desk by {selectedFit.overhangCm} cm</p>
-                  )}
-                  {selectedFit.overlapsWithIds.length > 0 && (
-                    <p>Blocks/overlaps item ({selectedFit.maxOverlapCm} cm)</p>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-xl border border-[#5ec79a]/35 bg-[#5ec79a]/10 px-2.5 py-1.5 text-[11px] text-[#5ec79a]">
-                  {selectedFit?.onStandId
-                    ? "Stacked cleanly on Laptop Stand"
-                    : "Fits cleanly on desk"}
-                </div>
-              )}
-
-              {selectedItem.locked && (
-                <div className="flex items-center justify-between rounded-xl border border-[#22c55e]/45 bg-[#22c55e]/15 px-2.5 py-1.5 text-[11px] text-[#4ade80]">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px]">
-                    <Lock className="size-3" /> Position locked
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleUpdateSelected({ locked: false })}
-                    className="font-mono text-[10px] underline hover:text-white"
-                  >
-                    Unlock
-                  </button>
-                </div>
-              )}
-
-              {/* Inspect / Modify Tabs */}
-              <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
-                {(
-                  [
-                    { id: "size", label: "Size" },
-                    { id: "mods", label: "Mods" },
-                    ...(MARKABLE_KINDS.has(selectedItem.kind)
-                      ? [{ id: "mark", label: "Mark" } as const]
-                      : []),
-                  ] as const
-                ).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setInspectorTab(t.id)}
-                    className={cx(
-                      "rounded-lg py-1 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors",
-                      inspectorTab === t.id
-                        ? "bg-white text-[#090b0e] font-semibold"
-                        : "text-white/60 hover:text-white",
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              {inspectorTab === "size" && (
-                <div className="flex flex-col gap-2.5">
-                  <div>
-                    <span className="whitespace-nowrap font-mono text-[9px] uppercase text-white/50">
-                      Presets · Editable
-                    </span>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {CATEGORY_SIZE_PRESETS[selectedItem.kind].map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() =>
-                            handleUpdateSelected({
-                              label: p.label,
-                              widthCm: p.widthCm,
-                              depthCm: p.depthCm,
-                              heightCm: p.heightCm,
-                              ...(selectedItem.kind === "drawer_unit"
-                                ? {
-                                    drawerStyle: p.id === "tray" ? "under_tray" : "3_drawer",
-                                    placement: "under_desk",
-                                  }
-                                : selectedItem.kind === "mug" &&
-                                    (p.id === "classic" || p.id === "travel" || p.id === "espresso")
-                                  ? { mugStyle: p.id }
-                                  : selectedItem.kind === "pen" &&
-                                      (p.id === "std" || p.id === "stylus")
-                                    ? { penStyle: p.id === "stylus" ? "stylus" : "pen" }
-                                    : selectedItem.kind === "chair" &&
-                                        (p.id === "ergo" ||
-                                          p.id === "gaming" ||
-                                          p.id === "wooden" ||
-                                          p.id === "stool" ||
-                                          p.id === "accent")
-                                      ? {
-                                          chairStyle: p.id,
-                                          chairBase: p.id === "wooden" ? "wooden_legs" : "casters",
-                                        }
-                                      : {}),
-                            })
-                          }
-                          className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-white/80 hover:border-[#e58f3c] hover:text-white"
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <StepperNumberInput
-                      label={`W · ${unit}`}
-                      value={cmToDisplay(selectedItem.widthCm, unit)}
-                      min={cmToDisplay(0.4, unit)}
-                      max={cmToDisplay(300, unit)}
-                      step={unit === "in" ? 0.5 : 1}
-                      onChange={(v) => handleUpdateSelected({ widthCm: displayToCm(v, unit) })}
-                    />
-                    <StepperNumberInput
-                      label={`D · ${unit}`}
-                      value={cmToDisplay(selectedItem.depthCm, unit)}
-                      min={cmToDisplay(0.4, unit)}
-                      max={cmToDisplay(300, unit)}
-                      step={unit === "in" ? 0.5 : 1}
-                      onChange={(v) => handleUpdateSelected({ depthCm: displayToCm(v, unit) })}
-                    />
-                    <StepperNumberInput
-                      label={`H · ${unit}`}
-                      value={cmToDisplay(selectedItem.heightCm, unit)}
-                      min={cmToDisplay(0.4, unit)}
-                      max={cmToDisplay(300, unit)}
-                      step={unit === "in" ? 0.5 : 1}
-                      onChange={(v) => handleUpdateSelected({ heightCm: displayToCm(v, unit) })}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-[1fr_auto] items-end gap-2">
-                    <StepperNumberInput
-                      label="Tilt (°)"
-                      value={selectedItem.rotationDeg}
-                      min={-180}
-                      max={180}
-                      step={5}
-                      onChange={handleSetTiltDeg}
-                    />
-                    <button
-                      type="button"
-                      onClick={handleRotateSelected}
-                      className="spring-pill inline-flex h-[30px] items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 text-[11px] font-medium text-white hover:bg-white/10"
-                    >
-                      <RotateCw className="size-3" />
-                      <span>+90°</span>
-                    </button>
-                  </div>
-
-                  {selectedClearanceSpec && (
-                    <div className="mt-1 space-y-1.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/55">
-                          Clearance Envelope
-                        </span>
-                        <span className="font-mono text-[9px] text-white/40">
-                          {selectedClearanceSpec.note ?? "Example clearance — editable"}
-                        </span>
-                      </div>
-                      {selectedClearance && selectedClearance.zones.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
-                          {selectedClearance.zones.map((z: ClearanceZoneResult) => (
-                            <span
-                              key={z.kind}
-                              className={cx(
-                                "rounded-md px-1.5 py-0.5 font-mono text-[9px] capitalize",
-                                z.blocked
-                                  ? "bg-[#eb7366]/20 text-[#eb7366]"
-                                  : "bg-[#5ec79a]/15 text-[#5ec79a]",
-                              )}
-                            >
-                              {z.kind}: {Math.round(z.availableCm)}/{Math.round(z.requiredCm)} cm
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <div className="grid grid-cols-2 gap-1.5">
-                        {selectedClearanceSpec.frontCm !== undefined && (
-                          <StepperNumberInput
-                            label={`Front · ${unit}`}
-                            value={cmToDisplay(selectedClearanceSpec.frontCm, unit)}
-                            min={0}
-                            max={cmToDisplay(120, unit)}
-                            step={unit === "in" ? 1 : 2}
-                            onChange={(v) =>
-                              handleUpdateSelected({
-                                clearance: { ...selectedClearanceSpec, frontCm: displayToCm(v, unit) },
-                              })
-                            }
-                          />
-                        )}
-                        {selectedClearanceSpec.rearCm !== undefined && (
-                          <StepperNumberInput
-                            label={`Rear · ${unit}`}
-                            value={cmToDisplay(selectedClearanceSpec.rearCm, unit)}
-                            min={0}
-                            max={cmToDisplay(100, unit)}
-                            step={unit === "in" ? 1 : 2}
-                            onChange={(v) =>
-                              handleUpdateSelected({
-                                clearance: { ...selectedClearanceSpec, rearCm: displayToCm(v, unit) },
-                              })
-                            }
-                          />
-                        )}
-                        {selectedClearanceSpec.topCm !== undefined && (
-                          <StepperNumberInput
-                            label={`Top · ${unit}`}
-                            value={cmToDisplay(selectedClearanceSpec.topCm, unit)}
-                            min={0}
-                            max={cmToDisplay(80, unit)}
-                            step={unit === "in" ? 1 : 2}
-                            onChange={(v) =>
-                              handleUpdateSelected({
-                                clearance: { ...selectedClearanceSpec, topCm: displayToCm(v, unit) },
-                              })
-                            }
-                          />
-                        )}
-                        {selectedClearanceSpec.swingCm !== undefined && (
-                          <StepperNumberInput
-                            label={`Swing · ${unit}`}
-                            value={cmToDisplay(selectedClearanceSpec.swingCm, unit)}
-                            min={0}
-                            max={cmToDisplay(120, unit)}
-                            step={unit === "in" ? 1 : 2}
-                            onChange={(v) =>
-                              handleUpdateSelected({
-                                clearance: { ...selectedClearanceSpec, swingCm: displayToCm(v, unit) },
-                              })
-                            }
-                          />
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {inspectorTab === "mods" && (
-                <div className="flex flex-col gap-2.5">
-                  {/* Lamp On/Off */}
-                  {selectedItem.kind === "lamp" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleUpdateSelected({ lampOn: !(selectedItem.lampOn ?? true) })
-                      }
-                      className={cx(
-                        "spring-pill inline-flex w-full items-center justify-between rounded-xl border px-3 py-2 font-mono text-[11px]",
-                        (selectedItem.lampOn ?? true)
-                          ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                          : "border-white/15 bg-white/5 text-white/60",
-                      )}
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Lightbulb className="size-3.5 text-[#e58f3c]" />
-                        <span>Lamp Power</span>
-                      </span>
-                      <span>{(selectedItem.lampOn ?? true) ? "ON" : "OFF"}</span>
-                    </button>
-                  )}
-
-                  {/* Laptop Open / Closed + Snap to Stand */}
-                  {selectedItem.kind === "laptop" && (
-                    <>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[9px] uppercase text-white/50">
-                          Lid State
-                        </span>
-                        <div className="flex gap-1">
-                          {[
-                            { v: true, label: "Open" },
-                            { v: false, label: "Closed" },
-                          ].map((opt) => (
-                            <button
-                              key={opt.label}
-                              type="button"
-                              onClick={() => handleUpdateSelected({ lidOpen: opt.v })}
-                              className={cx(
-                                "rounded-full border px-2.5 py-0.5 font-mono text-[10px]",
-                                (selectedItem.lidOpen ?? true) === opt.v
-                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                  : "border-white/15 text-white/60",
-                              )}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      {items.some((it) => it.kind === "laptop_stand") && !selectedFit?.onStandId && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const stand = items.find((it) => it.kind === "laptop_stand");
-                            if (!stand) return;
-                            handleUpdateSelected({
-                              xCm: stand.xCm,
-                              zCm: stand.zCm,
-                              rotationDeg: stand.rotationDeg,
-                            });
-                            toast.success("Snapped laptop to stand");
-                          }}
-                          className="rounded-full border border-[#5ec79a]/40 bg-[#5ec79a]/15 py-1 font-mono text-[10px] text-[#5ec79a] hover:bg-[#5ec79a]/25"
-                        >
-                          Snap to Laptop Stand
-                        </button>
-                      )}
-                    </>
-                  )}
-
-                  {/* Monitor Stand Type */}
-                  {selectedItem.kind === "monitor" && (
-                    <div>
-                      <span className="font-mono text-[9px] uppercase text-white/50">
-                        Stand Type
-                      </span>
-                      <div className="mt-1 grid grid-cols-3 gap-1">
-                        {(
-                          [
-                            { id: "center_foot", label: "Center" },
-                            { id: "wide_legs", label: "V-Legs" },
-                            { id: "arm_plate", label: "Arm" },
-                          ] as const
-                        ).map((st) => (
-                          <button
-                            key={st.id}
-                            type="button"
-                            onClick={() => handleUpdateSelected({ standType: st.id })}
-                            className={cx(
-                              "rounded-lg border py-1 font-mono text-[10px]",
-                              (selectedItem.standType ?? "center_foot") === st.id
-                                ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                : "border-white/10 text-white/60",
-                            )}
-                          >
-                            {st.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Screen Wallpaper Mode (Off / Color / Pattern / Animated / Local) */}
-                  {(selectedItem.kind === "monitor" || selectedItem.kind === "laptop") && (
-                    <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
-                      <span className="font-mono text-[9px] uppercase text-white/50">
-                        Screen Wallpaper
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {(
-                          [
-                            { id: "off", label: "Off" },
-                            { id: "color", label: "Color" },
-                            { id: "pattern", label: "Pattern" },
-                            { id: "animated", label: "Animated" },
-                            { id: "local", label: "Local" },
-                          ] as const
-                        ).map((mode) => (
-                          <button
-                            key={mode.id}
-                            type="button"
-                            onClick={() =>
-                              handleUpdateSelected({
-                                screenMode: mode.id as ScreenModeKind,
-                              })
-                            }
-                            className={cx(
-                              "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                              (selectedItem.screenMode ?? "animated") === mode.id
-                                ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                : "border-white/10 text-white/60",
-                            )}
-                          >
-                            {mode.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      {(selectedItem.screenMode ?? "animated") === "animated" && (
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {ANIMATED_WALLPAPERS.map((anim) => (
-                            <button
-                              key={anim.id}
-                              type="button"
-                              onClick={() =>
-                                handleUpdateSelected({
-                                  animatedWallpaper: anim.id as AnimatedWallpaperKind,
-                                })
-                              }
-                              className={cx(
-                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                (selectedItem.animatedWallpaper ?? "aurora") === anim.id
-                                  ? "border-white/60 bg-white/15 text-white"
-                                  : "border-white/10 text-white/55",
-                              )}
-                            >
-                              {anim.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {selectedItem.screenMode === "pattern" && (
-                        <div className="flex flex-wrap gap-1 pt-0.5">
-                          {SCREEN_PATTERNS.map((pat) => (
-                            <button
-                              key={pat.id}
-                              type="button"
-                              onClick={() =>
-                                handleUpdateSelected({
-                                  screenPattern: pat.id as ScreenPatternKind,
-                                })
-                              }
-                              className={cx(
-                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                (selectedItem.screenPattern ?? "gradient") === pat.id
-                                  ? "border-white/60 bg-white/15 text-white"
-                                  : "border-white/10 text-white/55",
-                              )}
-                            >
-                              {pat.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {selectedItem.screenMode === "local" && (
-                        <label className="flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed border-white/20 bg-black/30 px-2 py-2 text-center font-mono text-[10px] text-white/75 hover:border-white/40">
-                          <span>Choose Local Image / Video</span>
-                          <span className="text-[9px] text-white/45">Stays on your device</span>
-                          <input
-                            type="file"
-                            accept="image/*,video/*"
-                            className="hidden"
-                            onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (!file) return;
-                              const url = URL.createObjectURL(file);
-                              const mediaKind = file.type.startsWith("video/") ? "video" : "image";
-                              handleUpdateSelected({
-                                screenMediaUrl: url,
-                                screenMediaKind: mediaKind,
-                              });
-                              toast.success("Loaded local wallpaper");
-                            }}
-                          />
-                        </label>
-                      )}
-
-                      {(selectedItem.screenMode ?? "animated") !== "off" &&
-                        selectedItem.screenMode !== "local" && (
-                          <div className="flex items-center justify-between gap-2 pt-1">
-                            <span className="font-mono text-[9px] uppercase text-white/50">
-                              Screen Color
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              {ACCENT_GLOW_OPTIONS.map((g) => (
-                                <button
-                                  key={g.id}
-                                  type="button"
-                                  onClick={() => handleUpdateSelected({ screenColor: g.hex })}
-                                  className={cx(
-                                    "size-4 rounded-full border",
-                                    (selectedItem.screenColor ?? "#2580c2") === g.hex
-                                      ? "scale-110 border-white"
-                                      : "border-white/25 opacity-80",
-                                  )}
-                                  style={{ backgroundColor: g.hex }}
-                                />
-                              ))}
-                              <input
-                                type="color"
-                                aria-label="Custom screen color"
-                                value={selectedItem.screenColor ?? "#2580c2"}
-                                onChange={(e) =>
-                                  handleUpdateSelected({ screenColor: e.target.value })
-                                }
-                                className="size-4 cursor-pointer rounded-full border-0 bg-transparent p-0"
-                              />
-                            </div>
-                          </div>
-                        )}
-                    </div>
-                  )}
-
-                  {selectedItem.kind === "laptop_stand" && (
-                    <label className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-wider text-white/60">
-                      <span>Stand tilt</span>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range" min={0} max={45} step={1}
-                          value={selectedItem.standAngleDeg ?? 18}
-                          onChange={(e) => handleUpdateSelected({ standAngleDeg: Number(e.target.value) })}
-                          className="w-24 accent-[#e58f3c]"
-                        />
-                        <span className="w-8 text-right text-[10px] text-white">{Math.round(selectedItem.standAngleDeg ?? 18)}°</span>
-                      </div>
-                    </label>
-                  )}
-
-                  {selectedItem.kind === "pc_case" && selectedItem.placement === "under_desk" && (
-                    <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
-                      <label className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-wider text-white/60">
-                        <span>Chassis shelf (under desk)</span>
-                        <button type="button" onClick={() => handleUpdateSelected({ caseShelfEnabled: !selectedItem.caseShelfEnabled })} className={cx("rounded-full border px-2 py-0.5 text-[9px]", selectedItem.caseShelfEnabled ? "border-[#4ade80] bg-[#4ade80]/15 text-[#86efac]" : "border-white/15 text-white/55")}>
-                          {selectedItem.caseShelfEnabled ? "On" : "Off"}
-                        </button>
-                      </label>
-                      {selectedItem.caseShelfEnabled && (
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {([
-                            ["caseShelfWidthCm","W", Math.max(selectedItem.widthCm + 10, 30)],
-                            ["caseShelfDepthCm","D", Math.max(selectedItem.depthCm + 10, 35)],
-                            ["caseShelfHeightCm","H", 8],
-                          ] as const).map(([k,label,def]) => (
-                            <label key={k} className="flex flex-col gap-0.5">
-                              <span className="font-mono text-[8px] uppercase text-white/35">{label} cm</span>
-                              <input type="number" min={10} max={180} value={Math.round((selectedItem[k] as number | undefined) ?? def)} onChange={(e)=>handleUpdateSelected({ [k]: Number(e.target.value) } as Partial<DeskItem>)} className="rounded-md border border-white/10 bg-black/35 px-1.5 py-1 font-mono text-[10px] text-white" />
-                            </label>
-                          ))}
-                        </div>
-                      )}
-                      <p className="text-[9px] text-white/35">Shelf mounts the chassis under the desk. Size it to your case (mATX / mid tower etc.).</p>
-                    </div>
-                  )}
-
-                  {/* PC Case & Console Orientation + Placement */}
-                  {(selectedItem.kind === "pc_case" || selectedItem.kind === "console") && (
-                    <>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[9px] uppercase text-white/50">
-                          Orientation
-                        </span>
-                        <div className="flex gap-1">
-                          {(["upright", "flat"] as const).map((ori) => (
-                            <button
-                              key={ori}
-                              type="button"
-                              onClick={() => handleUpdateSelected({ orientation: ori })}
-                              className={cx(
-                                "rounded-full border px-2.5 py-0.5 font-mono text-[10px] capitalize",
-                                (selectedItem.orientation ?? "upright") === ori
-                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                  : "border-white/15 text-white/60",
-                              )}
-                            >
-                              {ori}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      {selectedItem.kind === "pc_case" && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[9px] uppercase text-white/50">
-                            Panel & Zone
-                          </span>
-                          <div className="flex gap-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleUpdateSelected({
-                                  panelLook:
-                                    selectedItem.panelLook === "solid" ? "smoked_glass" : "solid",
-                                })
-                              }
-                              className="rounded-full border border-white/15 px-2 py-0.5 font-mono text-[9px] text-white/80 hover:border-white/35"
-                            >
-                              {selectedItem.panelLook === "solid" ? "Solid" : "Glass"}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleUpdateSelected({
-                                  placement:
-                                    selectedItem.placement === "under_desk"
-                                      ? "on_desk"
-                                      : "under_desk",
-                                })
-                              }
-                              className="rounded-full border border-white/15 px-2 py-0.5 font-mono text-[9px] text-white/80 hover:border-white/35"
-                            >
-                              {selectedItem.placement === "under_desk" ? "Under" : "On Desk"}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      {selectedItem.kind === "console" && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[9px] uppercase text-white/50">
-                            Vents
-                          </span>
-                          <div className="flex gap-1">
-                            {(["slots", "dots", "clean"] as const).map((v) => (
-                              <button
-                                key={v}
-                                type="button"
-                                onClick={() => handleUpdateSelected({ ventStyle: v })}
-                                className={cx(
-                                  "rounded-full border px-2 py-0.5 font-mono text-[9px] capitalize",
-                                  (selectedItem.ventStyle ?? "slots") === v
-                                    ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                    : "border-white/15 text-white/60",
-                                )}
-                              >
-                                {v}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                      {selectedItem.kind === "desk_shelf" && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[9px] uppercase text-white/50">
-                            Shelf Style
-                          </span>
-                          <div className="flex gap-1">
-                            {(
-                              [
-                                { id: "riser", label: "Riser" },
-                                { id: "dual_tier", label: "Dual" },
-                                { id: "cubby", label: "Cubby" },
-                              ] as const
-                            ).map((st) => (
-                              <button
-                                key={st.id}
-                                type="button"
-                                onClick={() => handleUpdateSelected({ shelfStyle: st.id })}
-                                className={cx(
-                                  "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                  (selectedItem.shelfStyle ?? "riser") === st.id
-                                    ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                    : "border-white/15 text-white/60",
-                                )}
-                              >
-                                {st.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {selectedItem.kind === "drawer_unit" && (
-                        <>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[9px] uppercase text-white/50">
-                              Drawer
-                            </span>
-                            <div className="flex gap-1">
-                              {(
-                                [
-                                  { id: "3_drawer", label: "3-Drw" },
-                                  { id: "2_drawer_file", label: "File" },
-                                  { id: "under_tray", label: "Tray" },
-                                ] as const
-                              ).map((st) => (
-                                <button
-                                  key={st.id}
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateSelected({
-                                      drawerStyle: st.id,
-                                      heightCm: st.id === "under_tray" ? 10 : 62,
-                                    })
-                                  }
-                                  className={cx(
-                                    "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                    (selectedItem.drawerStyle ?? "3_drawer") === st.id
-                                      ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                      : "border-white/15 text-white/60",
-                                  )}
-                                >
-                                  {st.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[9px] uppercase text-white/50">
-                              Drawers
-                            </span>
-                            <button
-                              type="button"
-                              aria-pressed={Boolean(selectedItem.drawersOpen)}
-                              onClick={() => {
-                                const nextOpen = !selectedItem.drawersOpen;
-                                handleUpdateSelected({ drawersOpen: nextOpen });
-                                handleDragMotion();
-                                triggerActionPopup(
-                                  nextOpen ? "DRAWERS OPEN" : "DRAWERS CLOSED",
-                                  "#38bdf8",
-                                );
-                              }}
-                              className={cx(
-                                "rounded-full border px-3 py-1 font-mono text-[10px] transition-colors",
-                                selectedItem.drawersOpen
-                                  ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#7dd3fc]"
-                                  : "border-white/15 text-white/75 hover:border-white/30 hover:text-white",
-                              )}
-                            >
-                              {selectedItem.drawersOpen ? "Close Drawers" : "Open Drawers"}
-                            </button>
-                          </div>
-                        </>
-                      )}
-                      {selectedItem.kind === "side_extension" && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[9px] uppercase text-white/50">
-                            Wing Type
-                          </span>
-                          <div className="flex gap-1">
-                            {(
-                              [
-                                { id: "l_wing", label: "L-Wing" },
-                                { id: "open_shelf", label: "Shelf" },
-                                { id: "peg_frame", label: "Peg" },
-                              ] as const
-                            ).map((st) => (
-                              <button
-                                key={st.id}
-                                type="button"
-                                onClick={() => handleUpdateSelected({ extensionStyle: st.id })}
-                                className={cx(
-                                  "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                  (selectedItem.extensionStyle ?? "l_wing") === st.id
-                                    ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                    : "border-white/15 text-white/60",
-                                )}
-                              >
-                                {st.label}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {selectedItem.kind === "chair" && (
-                        <>
-                          <div className="flex flex-col gap-1">
-                            <span className="font-mono text-[9px] uppercase text-white/50">
-                              Chair Type
-                            </span>
-                            <div className="grid grid-cols-3 gap-1">
-                              {(
-                                [
-                                  { id: "ergo", label: "Ergo" },
-                                  { id: "gaming", label: "Gaming" },
-                                  { id: "wooden", label: "Wood" },
-                                  { id: "stool", label: "Stool" },
-                                  { id: "accent", label: "Lounge" },
-                                ] as const
-                              ).map((st) => (
-                                <button
-                                  key={st.id}
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateSelected({
-                                      chairStyle: st.id,
-                                      chairBase:
-                                        st.id === "wooden" || st.id === "accent"
-                                          ? "wooden_legs"
-                                          : "casters",
-                                    })
-                                  }
-                                  className={cx(
-                                    "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                    (selectedItem.chairStyle ?? "ergo") === st.id
-                                      ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                      : "border-white/15 text-white/60",
-                                  )}
-                                >
-                                  {st.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[9px] uppercase text-white/50">
-                              Base
-                            </span>
-                            <div className="flex gap-1">
-                              {(
-                                [
-                                  { id: "casters", label: "Wheels" },
-                                  { id: "sled", label: "Sled" },
-                                  { id: "wooden_legs", label: "Wood" },
-                                ] as const
-                              ).map((b) => (
-                                <button
-                                  key={b.id}
-                                  type="button"
-                                  onClick={() => handleUpdateSelected({ chairBase: b.id })}
-                                  className={cx(
-                                    "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                    (selectedItem.chairBase ?? "casters") === b.id
-                                      ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                      : "border-white/15 text-white/60",
-                                  )}
-                                >
-                                  {b.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[9px] uppercase text-white/50">
-                              Extras
-                            </span>
-                            <div className="flex gap-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleUpdateSelected({
-                                    chairArmrests: !(selectedItem.chairArmrests ?? true),
-                                  })
-                                }
-                                className={cx(
-                                  "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                  (selectedItem.chairArmrests ?? true)
-                                    ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                    : "border-white/15 text-white/60",
-                                )}
-                              >
-                                Arms
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleUpdateSelected({
-                                    chairHeadrest: !(selectedItem.chairHeadrest ?? true),
-                                  })
-                                }
-                                className={cx(
-                                  "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                  (selectedItem.chairHeadrest ?? true)
-                                    ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                    : "border-white/15 text-white/60",
-                                )}
-                              >
-                                Headrest
-                              </button>
-                            </div>
-                          </div>
-                        </>
-                      )}
-
-                  {/* Phone Mods: Flip, Camera Count, Screen Toggle & Wallpaper Accent */}
-                  {selectedItem.kind === "phone" && (
-                    <>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[9px] uppercase text-white/50">
-                          Placement
-                        </span>
-                        <div className="flex gap-1">
-                          {(
-                            [
-                              { faceUp: false, label: "Face Down" },
-                              { faceUp: true, label: "Face Up" },
-                            ] as const
-                          ).map((opt) => (
-                            <button
-                              key={opt.label}
-                              type="button"
-                              onClick={() => handleUpdateSelected({ phoneFaceUp: opt.faceUp })}
-                              className={cx(
-                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                (selectedItem.phoneFaceUp ?? false) === opt.faceUp
-                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                  : "border-white/15 text-white/60",
-                              )}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[9px] uppercase text-white/50">
-                          Cameras
-                        </span>
-                        <div className="flex gap-1">
-                          {([1, 2, 3] as const).map((cnt) => (
-                            <button
-                              key={cnt}
-                              type="button"
-                              onClick={() => handleUpdateSelected({ phoneCameraCount: cnt })}
-                              className={cx(
-                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                (selectedItem.phoneCameraCount ?? 3) === cnt
-                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                  : "border-white/15 text-white/60",
-                              )}
-                            >
-                              {cnt} Lens
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[9px] uppercase text-white/50">
-                          Screen
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleUpdateSelected({
-                                screenMode:
-                                  selectedItem.screenMode === "off" ? "animated" : "off",
-                                phoneFaceUp:
-                                  selectedItem.screenMode === "off"
-                                    ? true
-                                    : selectedItem.phoneFaceUp,
-                              })
-                            }
-                            className={cx(
-                              "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                              selectedItem.screenMode !== "off"
-                                ? "border-[#5ec79a]/60 bg-[#5ec79a]/20 text-[#5ec79a]"
-                                : "border-white/15 text-white/60",
-                            )}
-                          >
-                            {selectedItem.screenMode === "off" ? "OFF" : "ON"}
-                          </button>
-                          <input
-                            type="color"
-                            aria-label="Phone screen glow color"
-                            value={selectedItem.screenColor ?? "#38bdf8"}
-                            onChange={(e) =>
-                              handleUpdateSelected({ screenColor: e.target.value })
-                            }
-                            className="size-4 cursor-pointer rounded border border-white/20 bg-transparent p-0"
-                          />
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {/* Mug Mods: Vessel Type, Drink, Fill Level Scale & Ceramic Color */}
-                  {selectedItem.kind === "mug" && (
-                    <>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[9px] uppercase text-white/50">
-                          Mug Type
-                        </span>
-                        <div className="flex flex-wrap justify-end gap-1">
-                          {(
-                            [
-                              { id: "classic", label: "Classic" },
-                              { id: "barrel", label: "Barrel" },
-                              { id: "travel", label: "Travel" },
-                              { id: "espresso", label: "Espresso" },
-                            ] as const
-                          ).map((st) => (
-                            <button
-                              key={st.id}
-                              type="button"
-                              onClick={() => handleUpdateSelected({ mugStyle: st.id })}
-                              className={cx(
-                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                (selectedItem.mugStyle ?? "classic") === st.id
-                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                  : "border-white/15 text-white/60",
-                              )}
-                            >
-                              {st.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[9px] uppercase text-white/50">
-                          Drink
-                        </span>
-                        <div className="flex flex-wrap justify-end gap-1">
-                          {(
-                            [
-                              { id: "coffee", label: "Coffee" },
-                              { id: "matcha", label: "Matcha" },
-                              { id: "tea", label: "Tea" },
-                              { id: "cocoa", label: "Cocoa" },
-                              { id: "iced", label: "Iced" },
-                              { id: "water", label: "Water" },
-                            ] as const
-                          ).map((dr) => (
-                            <button
-                              key={dr.id}
-                              type="button"
-                              onClick={() => handleUpdateSelected({ mugDrink: dr.id })}
-                              className={cx(
-                                "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                                (selectedItem.mugDrink ?? "coffee") === dr.id
-                                  ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                  : "border-white/15 text-white/60",
-                              )}
-                            >
-                              {dr.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between font-mono text-[9px] text-white/65">
-                          <span className="uppercase text-white/50">Fill Level</span>
-                          <span className="tabular-nums text-white">
-                            {selectedItem.mugFillPct ?? 78}%
-                          </span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0}
-                          max={100}
-                          step={2}
-                          value={selectedItem.mugFillPct ?? 78}
-                          onChange={(e) =>
-                            handleUpdateSelected({ mugFillPct: Number(e.target.value) })
-                          }
-                          className="h-1.5 w-full cursor-pointer accent-[#e58f3c]"
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  {/* Pen / Pencil / Stylus Mods */}
-                  {selectedItem.kind === "pen" && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[9px] uppercase text-white/50">
-                        Type
-                      </span>
-                      <div className="flex gap-1">
-                        {(
-                          [
-                            { id: "pen", label: "Pen" },
-                            { id: "pencil", label: "Pencil" },
-                            { id: "stylus", label: "Stylus" },
-                          ] as const
-                        ).map((st) => (
-                          <button
-                            key={st.id}
-                            type="button"
-                            onClick={() =>
-                              handleUpdateSelected({
-                                penStyle: st.id,
-                                finishColor:
-                                  st.id === "pencil"
-                                    ? "#eab308"
-                                    : st.id === "stylus"
-                                      ? "#e2e8f0"
-                                      : "#c9a36b",
-                              })
-                            }
-                            className={cx(
-                              "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                              (selectedItem.penStyle ?? "pen") === st.id
-                                ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                : "border-white/15 text-white/60",
-                            )}
-                          >
-                            {st.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Keyboard Wrist Rest */}
-                  {selectedItem.kind === "keyboard" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleUpdateSelected({ wristRest: !selectedItem.wristRest })
-                      }
-                      className={cx(
-                        "spring-pill inline-flex w-full items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
-                        selectedItem.wristRest
-                          ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                          : "border-white/15 bg-white/5 text-white/60",
-                      )}
-                    >
-                      <span>Wrist Rest (+7 cm depth)</span>
-                      <span>{selectedItem.wristRest ? "ON" : "OFF"}</span>
-                    </button>
-                  )}
-
-                  {/* Speaker Pair Toggle */}
-                  {selectedItem.kind === "speaker" && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[9px] uppercase text-white/50">
-                        Setup
-                      </span>
-                      <div className="flex gap-1">
-                        {[
-                          { v: false, label: "Single" },
-                          { v: true, label: "Pair" },
-                        ].map((opt) => (
-                          <button
-                            key={opt.label}
-                            type="button"
-                            onClick={() => handleUpdateSelected({ speakerPair: opt.v })}
-                            className={cx(
-                              "rounded-full border px-2.5 py-0.5 font-mono text-[10px]",
-                              Boolean(selectedItem.speakerPair) === opt.v
-                                ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                : "border-white/15 text-white/60",
-                            )}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Headphone Stand Style */}
-                  {selectedItem.kind === "headphone_stand" && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[9px] uppercase text-white/50">
-                        Cradle
-                      </span>
-                      <div className="flex gap-1">
-                        {[
-                          { id: "u_arch", label: "U-Arch" },
-                          { id: "post", label: "Post" },
-                        ].map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() =>
-                              handleUpdateSelected({
-                                standStyle: opt.id as "u_arch" | "post",
-                              })
-                            }
-                            className={cx(
-                              "rounded-full border px-2.5 py-0.5 font-mono text-[10px]",
-                              (selectedItem.standStyle ?? "u_arch") === opt.id
-                                ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                : "border-white/15 text-white/60",
-                            )}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Notebook Lightweight Note */}
-                  {selectedItem.kind === "notebook" && (
-                    <div className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
-                      <span className="font-mono text-[9px] uppercase text-white/50">
-                        Cover Note
-                      </span>
-                      <input
-                        type="text"
-                        maxLength={22}
-                        placeholder="Short title"
-                        value={selectedItem.noteTitle ?? ""}
-                        onChange={(e) => handleUpdateSelected({ noteTitle: e.target.value })}
-                        className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 text-xs text-white"
-                      />
-                      <input
-                        type="text"
-                        maxLength={48}
-                        placeholder="1–2 line reminder"
-                        value={selectedItem.noteBody ?? ""}
-                        onChange={(e) => handleUpdateSelected({ noteBody: e.target.value })}
-                        className="rounded-lg border border-white/15 bg-black/40 px-2 py-1 text-[11px] text-white/80"
-                      />
-                    </div>
-                  )}
-
-                  {/* Generic Finish Color & Surface Texture */}
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <span className="font-mono text-[9px] uppercase text-white/50">Finish</span>
-                    <div className="flex items-center gap-1.5">
-                      {HARDWARE_FINISHES.map((fin) => (
-                        <button
-                          key={fin.id}
-                          type="button"
-                          title={fin.label}
-                          onClick={() => handleUpdateSelected({ finishColor: fin.hex })}
-                          className={cx(
-                            "size-4 rounded-full border",
-                            selectedItem.finishColor === fin.hex
-                              ? "scale-110 border-white"
-                              : "border-white/25 opacity-80",
-                          )}
-                          style={{ backgroundColor: fin.hex }}
-                        />
-                      ))}
-                      <input
-                        type="color"
-                        aria-label="Custom finish color"
-                        title="Custom color"
-                        value={selectedItem.finishColor ?? "#2a2f38"}
-                        onChange={(e) => handleUpdateSelected({ finishColor: e.target.value })}
-                        className="size-4 cursor-pointer rounded-full border border-white/20 bg-transparent p-0"
-                      />
-                    </div>
-                  </div>
-
-                  {(selectedItem.kind === "console" || selectedItem.kind === "speaker") && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[9px] uppercase text-white/50">
-                        Texture
-                      </span>
-                      <div className="flex gap-1">
-                        {(["matte", "gloss", "soft_touch"] as SurfaceFinishStyle[]).map((st) => (
-                          <button
-                            key={st}
-                            type="button"
-                            onClick={() => handleUpdateSelected({ finishStyle: st })}
-                            className={cx(
-                              "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                              (selectedItem.finishStyle ?? "matte") === st
-                                ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                                : "border-white/10 text-white/60",
-                            )}
-                          >
-                            {st === "soft_touch" ? "Soft" : st}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {(selectedItem.kind === "pc_case" || selectedItem.kind === "console") && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[9px] uppercase text-white/50">
-                        Accent LED
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {ACCENT_GLOW_OPTIONS.map((g) => (
-                          <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => handleUpdateSelected({ accentColor: g.hex })}
-                            className={cx(
-                              "size-4 rounded-full border",
-                              selectedItem.accentColor === g.hex
-                                ? "scale-110 border-white"
-                                : "border-white/25 opacity-80",
-                            )}
-                            style={{ backgroundColor: g.hex }}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {inspectorTab === "mark" && MARKABLE_KINDS.has(selectedItem.kind) && (
-                <div className="flex flex-col gap-2.5">
-                  <div>
-                    <span className="font-mono text-[9px] uppercase text-white/50">
-                      Original Mark / Initials
-                    </span>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {LID_MARK_OPTIONS.map((m) => (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() =>
-                            handleUpdateSelected({ markShape: m.id as LidMarkKind })
-                          }
-                          className={cx(
-                            "rounded-full border px-2 py-0.5 font-mono text-[9px] transition-colors",
-                            (selectedItem.markShape ?? "none") === m.id
-                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                              : "border-white/10 text-white/60 hover:text-white",
-                          )}
-                        >
-                          {m.label}
-                        </button>
-                      ))}
-                    </div>
-                    {selectedItem.markShape === "initials" && (
-                      <input
-                        type="text"
-                        maxLength={4}
-                        placeholder="Initials (e.g. DS)"
-                        value={selectedItem.markInitials ?? ""}
-                        onChange={(e) => handleUpdateSelected({ markInitials: e.target.value })}
-                        className="mt-1.5 w-full rounded-lg border border-white/15 bg-black/40 px-2 py-1 font-mono text-[11px] uppercase text-white"
-                      />
-                    )}
-
-                    {(selectedItem.markShape ?? "none") !== "none" && (
-                      <div className="mt-2">
-                        <span className="mb-1 block font-mono text-[8px] uppercase tracking-wider text-white/45">Mark color</span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {MARK_COLOR_OPTIONS.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              title={c.label}
-                              onClick={() => handleUpdateSelected({ markColor: c.hex })}
-                              className={cx(
-                                "size-5 rounded-full border transition-transform hover:scale-110",
-                                (selectedItem.markColor ?? "#eef2f7") === c.hex ? "border-white ring-1 ring-[#e58f3c]" : "border-white/20",
-                              )}
-                              style={{ backgroundColor: c.hex }}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {(selectedItem.markShape ?? "none") !== "none" && (
-                    <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
-                      <label className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase text-white/60">
-                        <span>Size</span>
-                        <input
-                          type="range"
-                          min={0.3}
-                          max={1.3}
-                          step={0.05}
-                          value={selectedItem.markSize ?? 0.7}
-                          onChange={(e) =>
-                            handleUpdateSelected({ markSize: Number(e.target.value) })
-                          }
-                          className="w-28 accent-[#e58f3c]"
-                        />
-                      </label>
-                      <label className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase text-white/60">
-                        <span>Opacity</span>
-                        <input
-                          type="range"
-                          min={0.15}
-                          max={1}
-                          step={0.05}
-                          value={selectedItem.markOpacity ?? 0.85}
-                          onChange={(e) =>
-                            handleUpdateSelected({ markOpacity: Number(e.target.value) })
-                          }
-                          className="w-28 accent-[#e58f3c]"
-                        />
-                      </label>
-                      <label className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase text-white/60">
-                        <span>Pos X</span>
-                        <input
-                          type="range"
-                          min={-0.25}
-                          max={0.25}
-                          step={0.02}
-                          value={selectedItem.markOffsetX ?? 0}
-                          onChange={(e) =>
-                            handleUpdateSelected({ markOffsetX: Number(e.target.value) })
-                          }
-                          className="w-28 accent-[#e58f3c]"
-                        />
-                      </label>
-                      <label className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase text-white/60">
-                        <span>Pos Y</span>
-                        <input
-                          type="range"
-                          min={-0.25}
-                          max={0.25}
-                          step={0.02}
-                          value={selectedItem.markOffsetY ?? 0}
-                          onChange={(e) =>
-                            handleUpdateSelected({ markOffsetY: Number(e.target.value) })
-                          }
-                          className="w-28 accent-[#e58f3c]"
-                        />
-                      </label>
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p
-                    className={cx(
-                      "font-mono text-[10px] uppercase tracking-[0.14em]",
-                      desk.locked ? "text-[#4ade80]" : "text-white/50",
-                    )}
-                  >
-                    Desk Dimensions · {desk.locked ? "Locked" : "Drag Green Arrows"}
-                  </p>
-                  <h2 className="text-sm font-semibold text-white">{desk.label}</h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDesk((d) => ({ ...d, locked: !d.locked }))}
-                  aria-label={desk.locked ? "Unlock desk position" : "Lock desk position"}
-                  title={desk.locked ? "Unlock desk position" : "Lock desk position"}
-                  className={cx(
-                    "rounded-full p-1.5 transition-colors",
-                    desk.locked
-                      ? "bg-[#22c55e]/20 text-[#4ade80] hover:bg-[#22c55e]/30"
-                      : "text-white/50 hover:bg-white/10 hover:text-white",
-                  )}
-                >
-                  {desk.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
-                </button>
-              </div>
-              {desk.locked && (
-                <div className="flex items-center justify-between rounded-xl border border-[#22c55e]/45 bg-[#22c55e]/15 px-2.5 py-1.5 text-[11px] text-[#4ade80]">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px]">
-                    <Lock className="size-3" /> Desk locked
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setDesk((d) => ({ ...d, locked: false }))}
-                    className="font-mono text-[10px] underline hover:text-white"
-                  >
-                    Unlock
-                  </button>
-                </div>
-              )}
-              <div className="flex flex-col gap-1.5">
-                {DESK_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() =>
-                      setDesk((d) => ({
-                        ...preset,
-                        xCm: d.xCm,
-                        zCm: d.zCm,
-                        rotationDeg: d.rotationDeg,
-                      }))
-                    }
-                    className={cx(
-                      "rounded-xl border px-2.5 py-1.5 text-left font-mono text-[11px] transition-colors",
-                      desk.id === preset.id
-                        ? "border-[#e58f3c] bg-[#e58f3c]/15 text-white"
-                        : "border-white/10 text-white/65 hover:border-white/25 hover:text-white",
-                    )}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 pt-1">
-                <StepperNumberInput
-                  label={`W · ${unit}`}
-                  value={cmToDisplay(desk.widthCm, unit)}
-                  min={cmToDisplay(60, unit)}
-                  max={cmToDisplay(300, unit)}
-                  step={unit === "in" ? 1 : 5}
-                  onChange={(v) => {
-                    const nextW = displayToCm(v, unit);
-                    setDesk((d) => ({
-                      ...d,
-                      id: "custom",
-                      label: `Custom · ${formatLen(nextW, unit, false)}×${formatLen(d.depthCm, unit)}`,
-                      widthCm: nextW,
-                    }));
-                  }}
-                />
-                <StepperNumberInput
-                  label={`D · ${unit}`}
-                  value={cmToDisplay(desk.depthCm, unit)}
-                  min={cmToDisplay(40, unit)}
-                  max={cmToDisplay(150, unit)}
-                  step={unit === "in" ? 1 : 5}
-                  onChange={(v) => {
-                    const nextD = displayToCm(v, unit);
-                    setDesk((d) => ({
-                      ...d,
-                      id: "custom",
-                      label: `Custom · ${formatLen(d.widthCm, unit, false)}×${formatLen(nextD, unit)}`,
-                      depthCm: nextD,
-                    }));
-                  }}
-                />
-                <StepperNumberInput
-                  label="Angle°"
-                  value={desk.rotationDeg}
-                  min={-180}
-                  max={180}
-                  step={5}
-                  onChange={(v) => setDesk((d) => ({ ...d, rotationDeg: v }))}
-                />
-              </div>
-              {(desk.xCm !== 0 || desk.zCm !== 0 || desk.rotationDeg !== 0) && (
-                <button
-                  type="button"
-                  onClick={() => setDesk((d) => ({ ...d, xCm: 0, zCm: 0, rotationDeg: 0 }))}
-                  className="rounded-full border border-white/15 py-1 font-mono text-[10px] text-white/75 hover:border-white/30 hover:text-white"
-                >
-                  Center Desk in Room
-                </button>
-              )}
-              <div className="flex items-center gap-1.5 pt-1">
-                {(
-                  [
-                    { id: "walnut", label: "Walnut" },
-                    { id: "matte_black", label: "Obsidian" },
-                    { id: "birch", label: "Birch" },
-                  ] as const
-                ).map((mat) => (
-                  <button
-                    key={mat.id}
-                    type="button"
-                    onClick={() => setDesk((d) => ({ ...d, material: mat.id }))}
-                    className={cx(
-                      "flex-1 rounded-full border py-1 font-mono text-[10px] transition-colors",
-                      desk.material === mat.id
-                        ? "border-[#e58f3c] bg-[#e58f3c]/15 text-white"
-                        : "border-white/15 text-white/60 hover:text-white",
-                    )}
-                  >
-                    {mat.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </aside>
-        )}
-
-        {/* Mobile Collapsible Bottom-Sheet Inspector (only appears when an item is tapped) */}
-        {selectedItem && (
-          <div
-            className={cx(
-              panelSurface,
-              "pointer-events-auto absolute inset-x-2.5 bottom-16 z-20 flex flex-col gap-2 rounded-2xl p-2.5 sm:hidden",
-            )}
-          >
-            <div className="flex items-center justify-between gap-1.5">
-              <button
-                type="button"
-                onClick={() => setMobileSheetExpanded((v) => !v)}
-                className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-              >
-                {mobileSheetExpanded ? (
-                  <ChevronDown className="size-3.5 shrink-0 text-[#e58f3c]" />
-                ) : (
-                  <ChevronUp className="size-3.5 shrink-0 text-[#e58f3c]" />
-                )}
-                <div className="min-w-0">
-                  <h3 className="truncate text-xs font-semibold text-white">{selectedItem.label}</h3>
-                  <span className="block truncate font-mono text-[9px] text-white/50">
-                    {formatDims(selectedItem.widthCm, selectedItem.depthCm, selectedItem.heightCm, unit)}
-                  </span>
-                </div>
-              </button>
-              <div className="flex shrink-0 items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => handleUpdateSelected({ locked: !selectedItem.locked })}
-                  className={cx(
-                    "rounded-full border p-1.5",
-                    selectedItem.locked
-                      ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
-                      : "border-white/15 bg-white/5 text-white",
-                  )}
-                  aria-label={selectedItem.locked ? "Unlock item position" : "Lock item position"}
-                >
-                  {selectedItem.locked ? (
-                    <Lock className="size-3" />
-                  ) : (
-                    <Unlock className="size-3" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRotateSelected}
-                  className="rounded-full border border-white/15 bg-white/5 p-1.5 text-white"
-                  aria-label="Rotate 90 degrees"
-                >
-                  <RotateCw className="size-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDeleteSelected}
-                  className="rounded-full border border-white/15 bg-white/5 p-1.5 text-[#eb7366]"
-                  aria-label="Remove item"
-                >
-                  <Trash2 className="size-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(null)}
-                  className="rounded-full border border-white/15 bg-white/5 p-1.5 text-white/70"
-                  aria-label="Close item sheet"
-                >
-                  <X className="size-3" />
-                </button>
-              </div>
-            </div>
-
-            {mobileSheetExpanded && (
-              <div className="flex flex-col gap-2 border-t border-white/10 pt-2">
-                <div className="grid grid-cols-4 gap-1">
-                  <StepperNumberInput
-                    label={`W·${unit}`}
-                    value={cmToDisplay(selectedItem.widthCm, unit)}
-                    min={cmToDisplay(0.4, unit)}
-                    max={cmToDisplay(300, unit)}
-                    step={unit === "in" ? 0.5 : 1}
-                    onChange={(v) => handleUpdateSelected({ widthCm: displayToCm(v, unit) })}
-                  />
-                  <StepperNumberInput
-                    label={`D·${unit}`}
-                    value={cmToDisplay(selectedItem.depthCm, unit)}
-                    min={cmToDisplay(0.4, unit)}
-                    max={cmToDisplay(300, unit)}
-                    step={unit === "in" ? 0.5 : 1}
-                    onChange={(v) => handleUpdateSelected({ depthCm: displayToCm(v, unit) })}
-                  />
-                  <StepperNumberInput
-                    label={`H·${unit}`}
-                    value={cmToDisplay(selectedItem.heightCm, unit)}
-                    min={cmToDisplay(0.4, unit)}
-                    max={cmToDisplay(300, unit)}
-                    step={unit === "in" ? 0.5 : 1}
-                    onChange={(v) => handleUpdateSelected({ heightCm: displayToCm(v, unit) })}
-                  />
-                  <StepperNumberInput
-                    label="Tilt°"
-                    value={selectedItem.rotationDeg}
-                    min={-180}
-                    max={180}
-                    step={5}
-                    onChange={handleSetTiltDeg}
-                  />
-                </div>
-                <p className="font-mono text-[10px] leading-snug text-white/70">{typedPurpose}</p>
-              </div>
-            )}
-          </div>
+          <MobileInspectorSheet
+            panelSurface={panelSurface}
+            desk={desk}
+            items={items}
+            selectedItem={selectedItem}
+            selectedFit={selectedFit}
+            selectedAdjustment={adjustments.find((a) => a.itemId === selectedItem?.id)}
+            selectedClearance={selectedClearance}
+            selectedClearanceSpec={selectedClearanceSpec}
+            typedPurpose={typedPurpose}
+            unit={unit}
+            markable={selectedItem ? MARKABLE_KINDS.has(selectedItem.kind) : false}
+            expanded={mobileSheetExpanded}
+            dockOpen={dockOpen}
+            onToggleExpanded={() => setMobileSheetExpanded((v) => !v)}
+            onSetExpanded={setMobileSheetExpanded}
+            onUpdateDesk={(updater) => setDesk(updater)}
+            onUpdateSelected={handleUpdateSelected}
+            onRotateSelected={handleRotateSelected}
+            onPlacePerfectly={handlePlacePerfectly}
+            onSetTiltDeg={handleSetTiltDeg}
+            onDeleteSelected={handleDeleteSelected}
+            onClearSelection={() => setSelectedId(null)}
+            onLocalMediaSelected={handleLocalMediaSelected}
+            onApplySuggestion={handleApplySuggestion}
+          />
         )}
 
         {/* ⌘K Command Palette */}
         {paletteOpen && (
-          <div
-            onClick={() => setPaletteOpen(false)}
-            className="pointer-events-auto fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-24 backdrop-blur-xs"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className={cx(panelSurface, "w-full max-w-md overflow-hidden rounded-2xl p-3")}
-            >
-              <input
-                type="text"
-                autoFocus
-                value={paletteQuery}
-                onChange={(e) => setPaletteQuery(e.target.value)}
-                placeholder="Add item or switch desk size..."
-                className="w-full rounded-xl border border-white/15 bg-black/40 px-3.5 py-2.5 text-sm text-white placeholder:text-white/40 focus:outline-none"
-              />
-              <div className="mt-2.5 flex max-h-64 flex-col gap-1 overflow-y-auto">
-                {ITEM_TEMPLATES.filter((t) =>
-                  t.label.toLowerCase().includes(paletteQuery.toLowerCase()),
-                ).map((tpl) => (
-                  <button
-                    key={tpl.kind}
-                    type="button"
-                    onClick={() => {
-                      handleAddItem(tpl.kind);
-                      setPaletteOpen(false);
-                      setPaletteQuery("");
-                    }}
-                    className="flex items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-white hover:bg-white/10"
-                  >
-                    <span>+ Add {tpl.label}</span>
-                    <span className="font-mono text-[10px] text-white/50">
-                      {tpl.widthCm}×{tpl.depthCm} cm
-                    </span>
-                  </button>
-                ))}
-                {DESK_PRESETS.filter((p) =>
-                  p.label.toLowerCase().includes(paletteQuery.toLowerCase()),
-                ).map((preset) => (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => {
-                      setDesk((d) => ({
-                        ...preset,
-                        xCm: d.xCm,
-                        zCm: d.zCm,
-                        rotationDeg: d.rotationDeg,
-                      }));
-                      setPaletteOpen(false);
-                      setPaletteQuery("");
-                    }}
-                    className="flex items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-white/75 hover:bg-white/10 hover:text-white"
-                  >
-                    <span>Desk: {preset.label}</span>
-                    <span className="font-mono text-[10px] text-[#e58f3c]">Preset</span>
-                  </button>
-                ))}
-                {LAYOUT_TEMPLATES.filter((t) =>
-                  `${t.name} ${t.tagline}`.toLowerCase().includes(paletteQuery.toLowerCase()),
-                ).map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => {
-                      handleApplyTemplate(tpl);
-                      setPaletteOpen(false);
-                      setPaletteQuery("");
-                    }}
-                    className="flex items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-white/85 hover:bg-white/10"
-                  >
-                    <span>Template: {tpl.name}</span>
-                    <span className="font-mono text-[10px] text-[#5ec79a]">Example</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+          <CommandPaletteModal
+            panelSurface={panelSurface}
+            query={paletteQuery}
+            templates={LAYOUT_TEMPLATES}
+            onQueryChange={setPaletteQuery}
+            onAddItem={(kind) => {
+              handleAddItem(kind);
+              setPaletteOpen(false);
+              setPaletteQuery("");
+            }}
+            onSelectDeskPreset={(preset) => {
+              setDesk((d) => ({
+                ...preset,
+                xCm: d.xCm,
+                zCm: d.zCm,
+                rotationDeg: d.rotationDeg,
+              }));
+              setPaletteOpen(false);
+              setPaletteQuery("");
+            }}
+            onSetDeskSize={(w, d) => {
+              setDesk((prev) => ({
+                ...prev,
+                id: "custom",
+                label: `Custom · ${w}×${d}`,
+                widthCm: w,
+                depthCm: d,
+              }));
+              toast.success(`Desk resized to ${w}×${d} cm`);
+            }}
+            onApplyTemplate={(tpl) => {
+              handleApplyTemplate(tpl);
+              setPaletteOpen(false);
+              setPaletteQuery("");
+            }}
+            onSelectCameraMode={(mode) => {
+              setCameraMode(mode);
+              setResetRevision((n) => n + 1);
+            }}
+            onSelectRenderStyle={(style) => {
+              triggerStyleTransition(style);
+              triggerActionPopup(
+                style === "toon"
+                  ? "TOON DIORAMA"
+                  : style === "blueprint"
+                    ? "BLUEPRINT CAD"
+                    : "STUDIO PBR",
+                style === "toon" ? "#ff85b3" : style === "blueprint" ? "#7dd3fc" : "#38bdf8",
+              );
+            }}
+            onSelectMood={(mood) => {
+              const preset = ROOM_MOOD_PRESETS[mood];
+              setTimeOfDay(null);
+              setRoomTheme({
+                mood: preset.mood,
+                wallColor: preset.wallColor,
+                floorColor: preset.floorColor,
+                accentColor: preset.accentColor,
+              });
+            }}
+            onAutoFixAll={handleAutoFixAll}
+            onToggleClearances={() => setShowClearances((v) => !v)}
+            onToggleDimensions={() => setShowDimensions((v) => !v)}
+            onExportPlanSheet={() => void handleExportPlanSheet("landscape")}
+            onExportPoster={() => void handleExportPoster()}
+            onCopyShareLink={() => {
+              void handleCopyShareLink().then((ok) => {
+                if (ok) toast.success("Share link copied");
+              });
+            }}
+            onUndo={handleUndo}
+            onRedo={handleRedo}
+            onClose={() => setPaletteOpen(false)}
+          />
         )}
 
         {/* Interactive 5-Step Guided Tour Floating Bar */}
+        {showEntryChooser && (
+          <FirstRunChooser
+            panelSurface={panelSurface}
+            templates={LAYOUT_TEMPLATES}
+            deskPresets={DESK_PRESETS}
+            onPickTemplate={handleEntryTemplate}
+            onPickGuided={handleEntryGuided}
+            onPickBlank={handleEntryBlank}
+            onSkip={closeEntryChooser}
+          />
+        )}
+
         {tourStep !== null && GUIDED_TOUR_STEPS[tourStep] && (
-          <div className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-3">
-            <div
-              className={cx(
-                panelSurface,
-                "pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-2xl p-3.5 shadow-2xl",
-              )}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#5ec79a]">
-                  {GUIDED_TOUR_STEPS[tourStep]!.title}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => goToTourStep(null)}
-                  className="font-mono text-[10px] text-white/55 hover:text-white"
-                >
-                  Skip Tour
-                </button>
-              </div>
-              <p className="min-h-[2.4rem] text-xs leading-relaxed text-white/85">
-                {typedTourBody || GUIDED_TOUR_STEPS[tourStep]!.body}
-              </p>
-              <div className="flex items-center justify-between pt-1">
-                <div className="flex items-center gap-1">
-                  {GUIDED_TOUR_STEPS.map((_, idx) => (
-                    <span
-                      key={idx}
-                      className={cx(
-                        "h-1.5 rounded-full transition-all",
-                        idx === tourStep ? "w-5 bg-[#5ec79a]" : "w-1.5 bg-white/25",
-                      )}
-                    />
-                  ))}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {tourStep > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => goToTourStep(tourStep - 1)}
-                      className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[10px] text-white/80 hover:text-white"
-                    >
-                      Back
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      tourStep < GUIDED_TOUR_STEPS.length - 1
-                        ? goToTourStep(tourStep + 1)
-                        : goToTourStep(null)
-                    }
-                    className="spring-pill rounded-lg bg-[#5ec79a] px-3 py-1 font-mono text-[10px] font-semibold text-[#090b0e]"
-                  >
-                    {tourStep < GUIDED_TOUR_STEPS.length - 1 ? "Next Step →" : "Done"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <GuidedTourBar
+            panelSurface={panelSurface}
+            tourStep={tourStep}
+            typedTourBody={typedTourBody}
+            onGoToStep={goToTourStep}
+          />
         )}
 
         {/* "Will It Fit?" 1 cm Grid Solver Modal */}
         {fitCheckOpen && (
-          <div className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-3 sm:justify-end sm:px-5">
-            <div
-              className={cx(
-                panelSurface,
-                "pointer-events-auto w-full max-w-sm rounded-2xl p-3.5 shadow-2xl",
-              )}
-            >
-              <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                <div>
-                  <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#5ec79a]">
-                    1 cm Grid Fit Solver
-                  </p>
-                  <h3 className="text-sm font-semibold text-white">Will It Fit on This Desk?</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setFitCheckOpen(false)}
-                  className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white"
-                  aria-label="Close fit check"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-
-              <div className="mt-2.5 flex flex-wrap gap-1">
-                {(
-                  [
-                    { label: '27" Monitor', kind: "monitor" as const, w: 61, d: 21, h: 44 },
-                    { label: '34" UW', kind: "monitor" as const, w: 81, d: 24, h: 46 },
-                    { label: "PC Case", kind: "pc_case" as const, w: 23, d: 46, h: 47 },
-                    { label: "Studio Spk", kind: "speaker" as const, w: 14, d: 18, h: 24 },
-                    { label: "Audio Hub", kind: "audio_interface" as const, w: 18, d: 12, h: 5 },
-                    { label: "Printer/Shelf", kind: "desk_shelf" as const, w: 46, d: 36, h: 22 },
-                  ] as const
-                ).map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      setFitQueryLabel(preset.label);
-                      setFitQueryKind(preset.kind);
-                      setFitQueryW(preset.w);
-                      setFitQueryD(preset.d);
-                      setFitQueryH(preset.h);
-                    }}
-                    className={cx(
-                      "rounded-lg border px-2 py-1 font-mono text-[10px] transition-colors",
-                      fitQueryLabel === preset.label
-                        ? "border-[#5ec79a]/60 bg-[#5ec79a]/20 text-white"
-                        : "border-white/10 bg-black/25 text-white/65 hover:text-white",
-                    )}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mt-2.5 grid grid-cols-3 gap-2">
-                <StepperNumberInput
-                  label={`W · ${unit}`}
-                  value={cmToDisplay(fitQueryW, unit)}
-                  min={cmToDisplay(4, unit)}
-                  max={cmToDisplay(240, unit)}
-                  step={unit === "in" ? 0.5 : 1}
-                  onChange={(v) => setFitQueryW(displayToCm(v, unit))}
-                />
-                <StepperNumberInput
-                  label={`D · ${unit}`}
-                  value={cmToDisplay(fitQueryD, unit)}
-                  min={cmToDisplay(4, unit)}
-                  max={cmToDisplay(180, unit)}
-                  step={unit === "in" ? 0.5 : 1}
-                  onChange={(v) => setFitQueryD(displayToCm(v, unit))}
-                />
-                <StepperNumberInput
-                  label={`H · ${unit}`}
-                  value={cmToDisplay(fitQueryH, unit)}
-                  min={cmToDisplay(2, unit)}
-                  max={cmToDisplay(120, unit)}
-                  step={unit === "in" ? 0.5 : 1}
-                  onChange={(v) => setFitQueryH(displayToCm(v, unit))}
-                />
-              </div>
-
-              {fitSolverResult && (
-                <div
-                  className={cx(
-                    "mt-3 rounded-xl border p-2.5 text-xs",
-                    fitSolverResult.fits
-                      ? "border-[#5ec79a]/40 bg-[#5ec79a]/12 text-[#86efac]"
-                      : "border-[#eb7366]/40 bg-[#eb7366]/12 text-[#fca5a5]",
-                  )}
-                >
-                  <p className="font-medium leading-snug">{fitSolverResult.verdict}</p>
-                  {fitSolverResult.fits && (
-                    <p className="mt-1 font-mono text-[10px] text-white/65">
-                      {fitSolverResult.validSpotCount} valid 1 cm placements scanned. Translucent green ghost preview shown in 3D.
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="mt-3 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setFitCheckOpen(false)}
-                  className="rounded-xl border border-white/15 bg-white/5 px-3 py-1.5 font-mono text-[11px] text-white/75 hover:text-white"
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  disabled={!fitSolverResult?.fits}
-                  onClick={handlePlaceBestFit}
-                  className="spring-pill rounded-xl bg-[#5ec79a] px-3.5 py-1.5 font-mono text-[11px] font-semibold text-[#090b0e] disabled:opacity-35"
-                >
-                  Place Best Spot
-                </button>
-              </div>
-            </div>
-          </div>
+          <FitCheckModal
+            panelSurface={panelSurface}
+            unit={unit}
+            fitQueryLabel={fitQueryLabel}
+            fitQueryW={fitQueryW}
+            fitQueryD={fitQueryD}
+            fitQueryH={fitQueryH}
+            fitSolverResult={fitSolverResult}
+            setupHealthPct={Math.max(
+              15,
+              Math.round(
+                100 -
+                  fitReport.issueCount * 20 -
+                  (clearanceReport?.conflictCount ?? 0) * 15,
+              ),
+            )}
+            setupHealthLabel={
+              fitReport.issueCount + (clearanceReport?.conflictCount ?? 0) === 0
+                ? "All checks passing"
+                : `${fitReport.issueCount + (clearanceReport?.conflictCount ?? 0)} issue(s) to resolve`
+            }
+            onSelectPreset={(preset) => {
+              setFitQueryLabel(preset.label);
+              setFitQueryKind(preset.kind);
+              setFitQueryW(preset.w);
+              setFitQueryD(preset.d);
+              setFitQueryH(preset.h);
+            }}
+            onChangeW={setFitQueryW}
+            onChangeD={setFitQueryD}
+            onChangeH={setFitQueryH}
+            onPlaceBestFit={handlePlaceBestFit}
+            onClose={() => setFitCheckOpen(false)}
+          />
         )}
 
         {/* Local Feedback Modal (no login, anonymous/custom name, 2-day name expiry) */}
         {feedbackOpen && (
+          <FeedbackModal
+            panelSurface={panelSurface}
+            feedbackName={feedbackName}
+            feedbackMsg={feedbackMsg}
+            feedbackItems={feedbackItems}
+            desk={desk}
+            itemCount={items.length}
+            fitSummary={fitReport.summary}
+            renderStyle={renderStyle}
+            onNameChange={setFeedbackName}
+            onMsgChange={setFeedbackMsg}
+            onSubmit={submitFeedback}
+            onClose={() => setFeedbackOpen(false)}
+          />
+        )}
+
+        {themeReveal && (
           <div
-            onClick={() => setFeedbackOpen(false)}
-            className="pointer-events-auto fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-24 backdrop-blur-xs"
+            key={themeReveal.seq}
+            aria-hidden="true"
+            className="deskspace-theme-wave pointer-events-none fixed inset-0 z-50"
+            style={{
+              "--vt-x": `${themeReveal.x}px`,
+              "--vt-y": `${themeReveal.y}px`,
+              background: `radial-gradient(circle at ${themeReveal.x}px ${themeReveal.y}px, ${themeReveal.color}38 0%, ${themeReveal.color}18 45%, transparent 75%)`,
+            } as React.CSSProperties}
+          />
+        )}
+
+        {shortcutsOpen && (
+          <div
+            role="dialog"
+            aria-label="Keyboard shortcuts"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+            onClick={() => setShortcutsOpen(false)}
           >
             <div
+              className={cx(panelSurface, "w-full max-w-sm rounded-2xl p-5")}
               onClick={(e) => e.stopPropagation()}
-              className={cx(panelSurface, "w-full max-w-md overflow-hidden rounded-2xl p-3")}
             >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
-                  Feedback · DeskSpace
-                </span>
-                <button type="button" onClick={() => setFeedbackOpen(false)} className="rounded-full p-1 text-white/60 hover:bg-white/10 hover:text-white" aria-label="Close feedback">
-                  ✕
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold tracking-wide">Keyboard Shortcuts</h2>
+                <button
+                  type="button"
+                  onClick={() => setShortcutsOpen(false)}
+                  className="rounded-lg px-2 py-0.5 text-xs text-white/60 hover:bg-white/10 hover:text-white"
+                >
+                  Esc
                 </button>
               </div>
-              <p className="mt-2 text-[10px] text-white/55">
-                Local-only · no login required · your chosen name holds for 2 days.
-              </p>
-              <input
-                type="text"
-                value={feedbackName}
-                onChange={(e) => setFeedbackName(e.target.value)}
-                placeholder="Anonymous"
-                maxLength={24}
-                className="mt-2 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:outline-none"
-              />
-              <textarea
-                value={feedbackMsg}
-                onChange={(e) => setFeedbackMsg(e.target.value)}
-                placeholder="What should DeskSpace do better?"
-                maxLength={280}
-                rows={3}
-                className="mt-2 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-white/40 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={submitFeedback}
-                className="mt-3 w-full rounded-xl border border-[#e58f3c]/60 bg-[#e58f3c]/15 py-2 font-mono text-[10px] tracking-[0.14em] text-[#e58f3c] hover:bg-[#e58f3c]/25"
-              >
-                SEND FEEDBACK
-              </button>
-              {feedbackItems.length > 0 && (
-                <div className="mt-3 max-h-40 flex flex-col gap-1 overflow-y-auto">
-                  {feedbackItems.slice(0, 10).map((f) => (
-                    <div key={f.id} className="rounded-lg border border-white/10 bg-black/25 px-2.5 py-2">
-                      <p className="text-[10px] text-white/80">{f.message}</p>
-                      <p className="mt-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-white/40">
-                        {f.name} · {new Date(f.at).toLocaleDateString()}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <div className="space-y-2 text-xs">
+                {[
+                  ["⌘K / Ctrl+K", "Open Command Palette"],
+                  ["T", "Cycle render style (Toon / Studio / Blueprint)"],
+                  ["L", "Toggle Lite mode (performance)"],
+                  ["M", "Mute / unmute sound"],
+                  ["R", "Rotate selected item 90°"],
+                  ["Arrows", "Nudge selected item 1 cm"],
+                  ["Shift + Arrows", "Nudge selected item 10 cm"],
+                  ["⌘Z / ⌘⇧Z", "Undo / Redo"],
+                  ["Del / Backspace", "Remove selected item"],
+                  ["?", "Toggle this cheat-sheet"],
+                ].map(([keys, desc]) => (
+                  <div key={keys} className="flex items-center justify-between gap-3 border-b border-white/10 pb-1.5 last:border-none last:pb-0">
+                    <span className="text-white/75">{desc}</span>
+                    <kbd className="rounded-md border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[11px] text-sky-200">
+                      {keys}
+                    </kbd>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
 
-        {/* Draggable + Retractable Dual-Styled Component Dock (Studio Glass vs. Toon Tactile) */}
-        <div
-          style={{
-            transform: `translate3d(${dockOffset.x}px, ${dockOffset.y}px, 0)`,
+        {/* Draggable + Retractable Categorized Component Dock */}
+        <BottomItemDock
+          panelSurface={panelSurface}
+          renderStyle={renderStyle}
+          dockOpen={dockOpen}
+          dockOffset={dockOffset}
+          dockMoved={dockMoved}
+          hiddenOnMobile={Boolean(selectedItem)}
+          onSetDockOpen={setDockOpen}
+          onResetDockOffset={() => setDockOffset({ x: 0, y: 0 })}
+          onDockDragStart={onDockDragStart}
+          onDockDragMove={onDockDragMove}
+          onDockDragEnd={onDockDragEnd}
+          onAddItem={(kind) => {
+            handleAddItem(kind);
+            handleDragMotion();
           }}
-          className="pointer-events-none absolute inset-x-0 bottom-2.5 z-20 flex flex-col items-center gap-1.5 px-2.5 sm:bottom-3.5 sm:gap-2 sm:px-4"
-        >
-          {dockOpen ? (
-            <div
-              className={cx(
-                panelSurface,
-                "pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-2xl p-1.5 transition-all duration-200 sm:gap-1.5 sm:p-2",
-              )}
-            >
-              <div
-                onPointerDown={onDockDragStart}
-                onPointerMove={onDockDragMove}
-                onPointerUp={onDockDragEnd}
-                onPointerCancel={onDockDragEnd}
-                title="Drag dock anywhere"
-                className="flex shrink-0 cursor-grab items-center px-1 text-white/40 hover:text-white/80 active:cursor-grabbing"
-              >
-                <GripVertical className="size-4" />
-              </div>
-
-              {ITEM_TEMPLATES.map((tpl) => {
-                const Icon = KIND_ICONS[tpl.kind] ?? Box;
-                return (
-                  <button
-                    key={tpl.kind}
-                    type="button"
-                    onClick={() => {
-                      handleAddItem(tpl.kind);
-                      handleDragMotion();
-                    }}
-                    className={cx(
-                      "group flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-left transition-all sm:gap-2 sm:rounded-xl sm:px-2.5 sm:py-1.5",
-                      renderStyle === "toon"
-                        ? "border-2 border-[#080a0f] bg-[#212d42] shadow-[0_3px_0_#080a0f] hover:-translate-y-0.5 hover:bg-[#2a3852] active:translate-y-[2px] active:shadow-none"
-                        : "border border-white/10 bg-white/[0.04] hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.09]",
-                    )}
-                  >
-                    <span
-                      className={cx(
-                        "flex size-5 shrink-0 items-center justify-center rounded-md sm:size-7 sm:rounded-lg",
-                        renderStyle === "toon"
-                          ? "border border-[#080a0f] bg-[#38bdf8]/20 text-[#7dd3fc]"
-                          : "bg-white/[0.07] text-[#e58f3c] group-hover:bg-[#e58f3c]/15",
-                      )}
-                    >
-                      <Icon className="size-3 sm:size-3.5" />
-                    </span>
-                    <span className="flex flex-col leading-tight">
-                      <span className="whitespace-nowrap text-[10px] font-semibold text-white sm:text-[11px]">{tpl.label}</span>
-                      <span className="hidden font-mono text-[9px] tabular-nums text-white/50 sm:block">
-                        {tpl.widthCm}×{tpl.depthCm} cm
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-
-              {dockMoved && (
-                <button
-                  type="button"
-                  onClick={() => setDockOffset({ x: 0, y: 0 })}
-                  title="Snap dock back to bottom"
-                  className="spring-pill ml-1 inline-flex shrink-0 items-center gap-1 rounded-xl border border-white/15 bg-white/10 px-2.5 py-2 font-mono text-[10px] text-white"
-                >
-                  <LocateFixed className="size-3 text-[#e58f3c]" />
-                  <span>Snap</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setDockOpen(false)}
-                aria-label="Retract item dock"
-                title="Hide dock"
-                className="spring-pill ml-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 hover:bg-white/15 hover:text-white"
-              >
-                <ChevronDown className="size-3.5" />
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setDockOpen(true)}
-              aria-label="Expand item dock"
-              className={cx(
-                panelSurface,
-                "pointer-events-auto spring-pill inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-[11px] text-white/80 hover:text-white",
-              )}
-            >
-              <ChevronUp className="size-3.5 text-[#e58f3c]" />
-              <span>Add Items</span>
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StepperNumberInput({
-  label,
-  value,
-  min,
-  max,
-  step = 1,
-  onChange,
-  className,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (next: number) => void;
-  className?: string;
-}) {
-  const clamp = (n: number) => Math.max(min, Math.min(max, n));
-  return (
-    <div className={cx("flex min-w-0 flex-col gap-1", className)}>
-      <span className="whitespace-nowrap font-mono text-[9px] uppercase text-white/50">{label}</span>
-      <div className="flex h-[28px] items-center overflow-hidden rounded-lg border border-white/15 bg-black/30 sm:h-[30px]">
-        <input
-          type="number"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          onChange={(e) => {
-            const parsed = Number(e.target.value);
-            if (Number.isFinite(parsed)) onChange(clamp(parsed));
-          }}
-          className="min-w-0 flex-1 bg-transparent px-1 font-mono text-[11px] text-white focus:outline-none sm:px-1.5 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
-        <div className="flex h-full flex-col border-l border-white/10">
-          <button
-            type="button"
-            aria-label={`Increase ${label}`}
-            onClick={() => onChange(clamp(Number((value + step).toFixed(1))))}
-            className="flex flex-1 items-center justify-center px-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <ChevronUp className="size-2.5" />
-          </button>
-          <button
-            type="button"
-            aria-label={`Decrease ${label}`}
-            onClick={() => onChange(clamp(Number((value - step).toFixed(1))))}
-            className="flex flex-1 items-center justify-center border-t border-white/10 px-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <ChevronDown className="size-2.5" />
-          </button>
-        </div>
       </div>
     </div>
   );
 }
+
+

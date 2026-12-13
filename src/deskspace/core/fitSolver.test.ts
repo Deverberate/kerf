@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_DEMO_DESK, DEFAULT_DEMO_ITEMS } from "./presets";
-import { computeTightestMargin, findBestFitSpot } from "./fitSolver";
+import { computeTightestMargin, findBestFitSpot, relocateItemToBestFit } from "./fitSolver";
 
 describe("fitSolver (Will It Fit? 1 cm grid)", () => {
   it("finds a valid spot on the default desk for a small accessory", () => {
@@ -67,5 +67,42 @@ describe("fitSolver (Will It Fit? 1 cm grid)", () => {
     const margin = computeTightestMargin(desk, [item], item);
     expect(margin?.distanceCm).toBe(4);
     expect(margin?.targetLabel).toBe("desk edge");
+  });
+
+  it("relocates an overlapping existing item to a fitting spot (Place perfectly)", () => {
+    const desk = { ...DEFAULT_DEMO_DESK, widthCm: 160, depthCm: 80 };
+    const blocker = {
+      id: "blocker",
+      kind: "monitor" as const,
+      label: "Monitor",
+      widthCm: 61,
+      depthCm: 21,
+      heightCm: 44,
+      xCm: 0,
+      zCm: -20,
+      rotationDeg: 0,
+      placement: "on_desk" as const,
+    };
+    const overlapping = {
+      ...blocker,
+      id: "kb",
+      kind: "keyboard" as const,
+      label: "Keyboard",
+      widthCm: 36,
+      depthCm: 14,
+      heightCm: 3.5,
+      zCm: -20,
+    };
+    const res = relocateItemToBestFit(desk, [blocker, overlapping], overlapping);
+    expect(res.fits).toBe(true);
+    expect(res.bestSpot).not.toBeNull();
+    const moved = {
+      ...overlapping,
+      xCm: res.bestSpot!.xCm,
+      zCm: res.bestSpot!.zCm,
+      rotationDeg: res.bestSpot!.rotationDeg,
+    };
+    const after = relocateItemToBestFit(desk, [blocker, moved], moved);
+    expect(after.bestSpot).not.toBeNull();
   });
 });

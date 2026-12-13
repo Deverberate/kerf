@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kerf — identity</title>
+<style>
+  @font-face { font-family: "Inter"; src: url("./fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: block; }
+  @font-face { font-family: "Plex Mono"; src: url("./fonts/plex-mono.woff2") format("woff2"); font-weight: 500; font-display: block; }
+  :root{
+    --carbon:#07090d; --panel:#0e1116; --tile:#111317; --line:rgba(255,255,255,.09);
+    --ink:#edf1f5; --dim:#a6b1bc; --faint:#5e6975; --accent:#e58f3c; --paper:#f3f1ec; --paper-ink:#111214;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--carbon);color:var(--ink);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding:56px 44px 90px}
+  .eyebrow{font-family:"Plex Mono",monospace;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--faint)}
+  h1{font-size:56px;line-height:1.02;letter-spacing:-.035em;margin:14px 0 10px;font-weight:600}
+  h2{font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:0 0 22px}
+  section{padding:44px 0;border-top:1px solid var(--line)}
+  section:first-of-type{border-top:0;padding-top:8px}
+  .row{display:flex;gap:32px;align-items:flex-end;flex-wrap:wrap}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column;gap:14px;align-items:center}
+  .card.light{background:var(--paper);border-color:#dcd8cd;color:var(--paper-ink)}
+  .lbl{font-family:"Plex Mono",monospace;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+  .card.light .lbl{color:#8d8879}
+  .sizes{display:flex;gap:26px;align-items:flex-end}
+  .sizes>div{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .tagline{font-size:17px;color:var(--dim);letter-spacing:-.01em}
+  .note{max-width:560px;color:var(--dim);font-size:14px;line-height:1.65}
+  .swatches{display:flex;gap:12px;flex-wrap:wrap}
+  .sw{width:104px}
+  .chip{height:64px;border-radius:12px;border:1px solid var(--line)}
+  .sw p{margin:8px 0 0;font-family:"Plex Mono",monospace;font-size:10px;color:var(--faint);letter-spacing:.06em}
+  .tab{display:flex;align-items:center;gap:9px;background:#1b1f26;border:1px solid #2b323c;border-bottom:0;
+       border-radius:9px 9px 0 0;padding:8px 14px;width:210px;font-size:12.5px;color:#c8ced6}
+  .tab img{width:16px;height:16px}
+  .chrome{background:#12161c;border:1px solid #2b323c;border-radius:0 9px 9px 9px;height:34px}
+  .app{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 20px;display:flex;align-items:center;gap:13px;width:372px}
+  .app .name{font-weight:600;font-size:14px;letter-spacing:.02em}
+  .app .sub{font-size:11px;color:var(--faint);margin-top:1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <section>
+    <div class="eyebrow">Embarko student challenge · identity v1</div>
+    <h1>Kerf</h1>
+    <p class="tagline" style="margin:0 0 16px">Know it fits before you buy it.</p>
+    <p class="note"><b>kerf</b> · the width of material a saw blade removes — the few millimetres between a joint that fits and one that doesn't. The mark is a square cut on the diagonal and opened by exactly that width: two parts, one gap, a fit you can see.</p>
+  </section>
+
+  <section>
+    <h2>Mark</h2>
+    <div class="row">
+      <div class="card"><img src="./mark-kerf.svg" width="140" height="140"><span class="lbl">on dark</span></div>
+      <div class="card light"><img src="./mark-kerf-light.svg" width="140" height="140"><span class="lbl">on paper</span></div>
+      <div class="card"><span style="color:#edf1f5;display:block"><img src="./mark-kerf-mono.svg" width="140" height="140"></span><span class="lbl">single ink</span></div>
+      <div class="card"><img src="./mark-kerf-inverse.svg" width="140" height="140"><span class="lbl">inverse · kerf in accent</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Scale test</h2>
+    <div class="row">
+      <div class="card">
+        <div class="sizes">
+          <div><img src="./favicon-preview.svg" width="128" height="128"><span class="lbl">128</span></div>
+          <div><img src="./favicon-preview.svg" width="64" height="64"><span class="lbl">64</span></div>
+          <div><img src="./favicon-preview.svg" width="32" height="32"><span class="lbl">32</span></div>
+          <div><img src="./favicon-preview.svg" width="16" height="16"><span class="lbl">16</span></div>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:0">
+        <div class="tab"><img src="./favicon-preview.svg">Kerf — 3D desk fit planner</div>
+        <div class="chrome"></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Lockups</h2>
+    <div class="row">
+      <div class="card" style="padding:34px 40px"><img src="./lockup-horizontal.svg" width="344" height="68"></div>
+      <div class="card" style="padding:34px 40px"><img src="./lockup-stacked.svg" width="168" height="110"></div>
+    </div>
+    <div class="row" style="margin-top:24px">
+      <div class="card light" style="padding:34px 40px">
+        <img src="./lockup-horizontal-light.svg" width="344" height="68">
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>In app</h2>
+    <div class="row">
+      <div class="app">
+        <img src="./favicon-preview.svg" width="30" height="30">
+        <div><div class="name">KERF</div><div class="sub">3D desk setup &amp; fit planner</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Palette</h2>
+    <div class="swatches">
+      <div class="sw"><div class="chip" style="background:#07090d"></div><p>#07090D · canvas</p></div>
+      <div class="sw"><div class="chip" style="background:#0e1116"></div><p>#0E1116 · panel</p></div>
+      <div class="sw"><div class="chip" style="background:#e58f3c"></div><p>#E58F3C · kerf</p></div>
+      <div class="sw"><div class="chip" style="background:#f5f4f0"></div><p>#F5F4F0 · object</p></div>
+      <div class="sw"><div class="chip" style="background:#5ec79a"></div><p>#5EC79A · pass</p></div>
+      <div class="sw"><div class="chip" style="background:#e0b354"></div><p>#E0B354 · warn</p></div>
+      <div class="sw"><div class="chip" style="background:#eb7366"></div><p>#EB7366 · fail</p></div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

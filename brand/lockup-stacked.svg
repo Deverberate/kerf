@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 92" fill="none" role="img" aria-label="Kerf">
+  <path d="M53 0H84.5L53 31.5Z" fill="#E58F3C"/>
+  <path d="M87 2.5V34H55.5Z" fill="#F5F4F0"/>
+  <text x="70" y="80" text-anchor="middle"
+        font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif"
+        font-size="34" font-weight="600" letter-spacing="5.4" fill="#EDF1F5">KERF</text>
+</svg>

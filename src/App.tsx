@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { NotFoundPage } from "@/components/ui/NotFoundPage";
+import { APP_NAME, APP_SUBTITLE } from "@/deskspace/brand";
 import { DeskSpaceApp } from "@/deskspace/DeskSpaceApp";
 
 export default function App() {
@@ -13,8 +14,8 @@ export default function App() {
   useEffect(() => {
     if (typeof document === "undefined") return;
     document.title = notFound
-      ? "404 Page Not Found — DeskSpace"
-      : "DeskSpace — 3D Desk Setup & Fit Planner";
+      ? `404 Page Not Found — ${APP_NAME}`
+      : `${APP_NAME} — ${APP_SUBTITLE}`;
   }, [notFound]);
 
   const navigateHome = () => {

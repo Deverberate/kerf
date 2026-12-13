@@ -5,8 +5,8 @@ import { LAYOUT_TEMPLATES } from "./layoutTemplates";
 import { generateQrMatrix } from "./qrCode";
 
 describe("layoutTemplates", () => {
-  it("provides 5 editable templates that all pass evaluateDeskFit cleanly", () => {
-    expect(LAYOUT_TEMPLATES.length).toBe(5);
+  it("provides 6 editable templates that all pass evaluateDeskFit cleanly", () => {
+    expect(LAYOUT_TEMPLATES.length).toBe(6);
 
     for (const tpl of LAYOUT_TEMPLATES) {
       expect(tpl.note).toMatch(/Example layout/i);

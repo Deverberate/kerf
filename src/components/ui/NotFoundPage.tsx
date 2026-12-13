@@ -1,5 +1,7 @@
 import { ArrowLeft, Compass } from "lucide-react";
 
+import { APP_NAME } from "@/deskspace/brand";
+
 export function NotFoundPage({
   pathname,
   onGoHome,
@@ -21,7 +23,7 @@ export function NotFoundPage({
         No desk space at {pathname}
       </h1>
       <p className="mt-3 max-w-[44ch] text-sm leading-relaxed text-ink-dim">
-        That path does not match any DeskSpace view. Jump back to the 3D Desk Planner to continue
+        That path does not match any {APP_NAME} view. Jump back to the 3D Desk Planner to continue
         configuring your layout.
       </p>
       <div className="mt-8 flex flex-wrap items-center justify-center gap-3">

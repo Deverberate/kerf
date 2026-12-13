@@ -39,7 +39,11 @@ export type DeskItemKind =
   | "desk_shelf"
   | "drawer_unit"
   | "side_extension"
-  | "chair";
+  | "chair"
+  | "printer"
+  | "printer_3d"
+  | "scanner"
+  | "piano_keyboard";
 
 export type DeskPlacement = "on_desk" | "under_desk";
 
@@ -109,6 +113,8 @@ export interface DeskItem {
   screenColor?: string;
   screenMediaUrl?: string;
   screenMediaKind?: "image" | "video";
+  /** Opt display into multi-screen shared wallpaper spanning */
+  screenSpan?: boolean;
 
   /** Laptop specific */
   lidOpen?: boolean;
@@ -118,6 +124,7 @@ export interface DeskItem {
   /** Monitor specific */
   standType?: "center_foot" | "wide_legs" | "arm_plate";
   bezelColor?: string;
+  monitorCurve?: number; // 0..100 curvature percentage
 
   /** PC Case & Console orientation / looks */
   orientation?: "upright" | "flat";
@@ -148,6 +155,7 @@ export interface DeskItem {
 
   /** Under-desk chassis shelf (PC case support) */
   caseShelfEnabled?: boolean;
+  rgbEnabled?: boolean;
   caseShelfWidthCm?: number;
   caseShelfDepthCm?: number;
   caseShelfHeightCm?: number;

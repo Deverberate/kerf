@@ -4,6 +4,7 @@ import * as THREE from "three";
 
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
+import type { SpanSlice } from "../core/screenSpan";
 import type {
   AnimatedWallpaperKind,
   LightingMood,
@@ -106,6 +107,45 @@ const FRAG_SHADER = /* glsl */ `
   }
 `;
 
+function buildCurvedScreenGeometry(
+  width: number,
+  height: number,
+  curveAmount: number,
+  spanSlice?: SpanSlice,
+): THREE.PlaneGeometry {
+  const segs = curveAmount > 0.5 ? 24 : 1;
+  const geo = new THREE.PlaneGeometry(width, height, segs, 1);
+  if (curveAmount > 0.5) {
+    const curveRad = (Math.min(100, Math.max(0, curveAmount)) / 100) * 0.52;
+    const radius = width / curveRad;
+    const pos = geo.attributes.position;
+    if (pos) {
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const angle = x / radius;
+        pos.setX(i, radius * Math.sin(angle));
+        pos.setZ(i, radius * (1 - Math.cos(angle)));
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+    }
+  }
+  if (spanSlice) {
+    const uvAttr = geo.attributes.uv;
+    if (uvAttr) {
+      const uSpan = spanSlice.u1 - spanSlice.u0;
+      const vSpan = spanSlice.v1 - spanSlice.v0;
+      for (let i = 0; i < uvAttr.count; i++) {
+        const u = uvAttr.getX(i);
+        const v = uvAttr.getY(i);
+        uvAttr.setXY(i, spanSlice.u0 + u * uSpan, spanSlice.v0 + v * vSpan);
+      }
+      uvAttr.needsUpdate = true;
+    }
+  }
+  return geo;
+}
+
 export function ScreenSurface({
   width,
   height,
@@ -118,6 +158,8 @@ export function ScreenSurface({
   screenMediaUrl,
   screenMediaKind,
   lightingMood,
+  curveAmount = 0,
+  spanSlice,
 }: {
   width: number;
   height: number;
@@ -130,16 +172,27 @@ export function ScreenSurface({
   screenMediaUrl?: string;
   screenMediaKind?: "image" | "video";
   lightingMood: LightingMood;
+  curveAmount?: number;
+  spanSlice?: SpanSlice;
 }) {
   const reducedMotion = useReducedMotion();
   const effectiveMode: ScreenModeKind = isOff ? "off" : screenMode;
   const glow =
     lightingMood === "late_night" ? 1.85 : lightingMood === "golden_hour" ? 1.45 : 1.55;
+  const u0 = spanSlice?.u0;
+  const u1 = spanSlice?.u1;
+  const v0 = spanSlice?.v0;
+  const v1 = spanSlice?.v1;
+  const geometry = useMemo(
+    () => buildCurvedScreenGeometry(width, height, curveAmount, spanSlice),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [width, height, curveAmount, u0, u1, v0, v1],
+  );
+  useEffect(() => () => geometry.dispose(), [geometry]);
 
   if (effectiveMode === "off") {
     return (
-      <mesh position={position}>
-        <planeGeometry args={[width, height]} />
+      <mesh position={position} geometry={geometry}>
         <meshPhysicalMaterial color="#07090d" roughness={0.07} metalness={0.12} clearcoat={1} />
       </mesh>
     );
@@ -147,8 +200,7 @@ export function ScreenSurface({
 
   if (effectiveMode === "color") {
     return (
-      <mesh position={position}>
-        <planeGeometry args={[width, height]} />
+      <mesh position={position} geometry={geometry}>
         <meshPhysicalMaterial
           color={screenColor}
           emissive={screenColor}
@@ -163,12 +215,15 @@ export function ScreenSurface({
   if (effectiveMode === "local" && screenMediaUrl) {
     return (
       <LocalMediaScreen
+        geometry={geometry}
         width={width}
         height={height}
         position={position}
         url={screenMediaUrl}
         kind={screenMediaKind ?? "image"}
         glow={glow}
+        colorHex={screenColor}
+        reducedMotion={reducedMotion}
       />
     );
   }
@@ -176,8 +231,7 @@ export function ScreenSurface({
   if (effectiveMode === "animated") {
     return (
       <AnimatedShaderScreen
-        width={width}
-        height={height}
+        geometry={geometry}
         position={position}
         style={animatedWallpaper}
         colorHex={screenColor}
@@ -189,8 +243,7 @@ export function ScreenSurface({
 
   return (
     <StaticPatternScreen
-      width={width}
-      height={height}
+      geometry={geometry}
       position={position}
       pattern={screenPattern}
       colorHex={screenColor}
@@ -200,15 +253,13 @@ export function ScreenSurface({
 }
 
 function StaticPatternScreen({
-  width,
-  height,
+  geometry,
   position,
   pattern,
   colorHex,
   glow,
 }: {
-  width: number;
-  height: number;
+  geometry: THREE.BufferGeometry;
   position: [number, number, number];
   pattern: ScreenPatternKind;
   colorHex: string;
@@ -216,8 +267,7 @@ function StaticPatternScreen({
 }) {
   const tex = useMemo(() => getScreenPatternTexture(pattern, colorHex), [pattern, colorHex]);
   return (
-    <mesh position={position}>
-      <planeGeometry args={[width, height]} />
+    <mesh position={position} geometry={geometry}>
       <meshPhysicalMaterial
         map={tex}
         emissiveMap={tex}
@@ -231,16 +281,14 @@ function StaticPatternScreen({
 }
 
 function AnimatedShaderScreen({
-  width,
-  height,
+  geometry,
   position,
   style,
   colorHex,
   brightness,
   reducedMotion,
 }: {
-  width: number;
-  height: number;
+  geometry: THREE.BufferGeometry;
   position: [number, number, number];
   style: AnimatedWallpaperKind;
   colorHex: string;
@@ -266,14 +314,13 @@ function AnimatedShaderScreen({
     matRef.current.uniforms.uStyle!.value = STYLE_INDEX[style];
   }, [colorHex, brightness, style]);
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }) => {
     if (!matRef.current || reducedMotion) return;
-    matRef.current.uniforms.uTime!.value += delta;
+    matRef.current.uniforms.uTime!.value = 2.4 + clock.getElapsedTime();
   });
 
   return (
-    <mesh position={position}>
-      <planeGeometry args={[width, height]} />
+    <mesh position={position} geometry={geometry}>
       <shaderMaterial
         ref={matRef}
         vertexShader={VERT_SHADER}
@@ -286,36 +333,51 @@ function AnimatedShaderScreen({
 }
 
 function LocalMediaScreen({
-  width,
-  height,
+  geometry,
   position,
   url,
   kind,
   glow,
+  colorHex,
+  reducedMotion,
 }: {
+  geometry: THREE.BufferGeometry;
   width: number;
   height: number;
   position: [number, number, number];
   url: string;
   kind: "image" | "video";
   glow: number;
+  colorHex: string;
+  reducedMotion: boolean;
 }) {
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let disposed = false;
+    setFailed(false);
+    setTexture(null);
+
     if (kind === "video") {
       const video = document.createElement("video");
       video.src = url;
       video.loop = true;
       video.muted = true;
       video.playsInline = true;
-      void video.play().catch(() => {});
+      const onError = () => {
+        if (!disposed) setFailed(true);
+      };
+      video.addEventListener("error", onError);
+      void video.play().catch(() => {
+        if (!disposed) setFailed(true);
+      });
       const vTex = new THREE.VideoTexture(video);
       vTex.colorSpace = THREE.SRGBColorSpace;
       setTexture(vTex);
       return () => {
         disposed = true;
+        video.removeEventListener("error", onError);
         video.pause();
         video.src = "";
         vTex.dispose();
@@ -323,22 +385,41 @@ function LocalMediaScreen({
     }
 
     const loader = new THREE.TextureLoader();
-    loader.load(url, (loaded) => {
-      if (disposed) {
-        loaded.dispose();
-        return;
-      }
-      loaded.colorSpace = THREE.SRGBColorSpace;
-      setTexture(loaded);
-    });
+    loader.load(
+      url,
+      (loaded) => {
+        if (disposed) {
+          loaded.dispose();
+          return;
+        }
+        loaded.colorSpace = THREE.SRGBColorSpace;
+        setTexture(loaded);
+      },
+      undefined,
+      () => {
+        if (!disposed) setFailed(true);
+      },
+    );
     return () => {
       disposed = true;
     };
   }, [url, kind]);
 
+  if (failed) {
+    return (
+      <AnimatedShaderScreen
+        geometry={geometry}
+        position={position}
+        style="aurora"
+        colorHex={colorHex}
+        brightness={glow}
+        reducedMotion={reducedMotion}
+      />
+    );
+  }
+
   return (
-    <mesh position={position}>
-      <planeGeometry args={[width, height]} />
+    <mesh position={position} geometry={geometry}>
       <meshPhysicalMaterial
         map={texture}
         emissiveMap={texture}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type RefObject } from "react";
+import { memo, useEffect, useMemo, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
@@ -162,7 +162,7 @@ export function buildDimensionLabels(params: {
 /**
  * Renders 3D ruler bars + 10 cm / 50 cm tick marks along the desk edges inside desk-local space.
  */
-export function DeskRulers3D({
+export const DeskRulers3D = memo(function DeskRulers3D({
   desk,
   items = [],
   fitReport,
@@ -331,7 +331,7 @@ export function DeskRulers3D({
       )}
     </group>
   );
-}
+});
 
 /**
  * Translucent preview ghost mesh rendered for "Will It Fit?" checks.

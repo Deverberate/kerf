@@ -96,7 +96,7 @@ export const DESK_PRESETS: readonly DeskSpec[] = [
   },
   {
     id: "deep-235",
-    label: "Pro · 235×80",
+    label: "Executive · 235×80",
     widthCm: 235,
     depthCm: 80,
     heightCm: 75,
@@ -130,6 +130,10 @@ export const ITEM_PURPOSE: Record<DeskItemKind, string> = {
   drawer_unit: "Under-desk rolling drawer pedestal or hanging tray for cables and stationery.",
   side_extension: "Modular L-wing or open side shelf expanding your desk into a wider workstation.",
   chair: "Ergonomic, gaming, wooden, or stool seating. Preview clearance and style in front of your desk.",
+  printer: "Inkjet or laser printer with paper tray and output slot. Leaves room in front for paper handling.",
+  printer_3d: "FDM 3D printer with frame, moving gantry, and build plate. Tall footprint — check shelf clearance above.",
+  scanner: "Flatbed scanner for documents and photos. Wide, low lid opens upward, so keep headroom clear.",
+  piano_keyboard: "Studio piano keyboard, 61 or 88 weighted keys. Wide front-row footprint for playing posture.",
 };
 
 export interface SizePresetOption {
@@ -247,6 +251,26 @@ export const CATEGORY_SIZE_PRESETS: Record<DeskItemKind, readonly SizePresetOpti
     { id: "stool", label: "Draft Stool", widthCm: 44, depthCm: 44, heightCm: 66 },
     { id: "accent", label: "Lounge", widthCm: 66, depthCm: 68, heightCm: 78 },
   ],
+  printer: [
+    { id: "inkjet", label: "Inkjet A4", widthCm: 42, depthCm: 32, heightCm: 15 },
+    { id: "laser", label: "Laser Compact", widthCm: 36, depthCm: 28, heightCm: 18 },
+    { id: "a3", label: "A3 Wide", widthCm: 48, depthCm: 35, heightCm: 16 },
+  ],
+  printer_3d: [
+    { id: "ender", label: "Bedslinger 220", widthCm: 44, depthCm: 42, heightCm: 48 },
+    { id: "corexy", label: "CoreXY Enclosed", widthCm: 36, depthCm: 38, heightCm: 44 },
+    { id: "mini", label: "Mini Printer", widthCm: 34, depthCm: 34, heightCm: 36 },
+  ],
+  scanner: [
+    { id: "a4", label: "Flatbed A4", widthCm: 45, depthCm: 32, heightCm: 8 },
+    { id: "compact", label: "Compact", widthCm: 36, depthCm: 26, heightCm: 6 },
+    { id: "photo", label: "Photo Scanner", widthCm: 32, depthCm: 24, heightCm: 7 },
+  ],
+  piano_keyboard: [
+    { id: "61", label: "61-Key", widthCm: 100, depthCm: 34, heightCm: 12 },
+    { id: "88", label: "88-Key Weighted", widthCm: 122, depthCm: 36, heightCm: 14 },
+    { id: "49", label: "49-Key Mini", widthCm: 82, depthCm: 30, heightCm: 11 },
+  ],
 };
 
 export interface ItemTemplate {
@@ -282,6 +306,10 @@ export const ITEM_TEMPLATES: readonly ItemTemplate[] = [
   { kind: "drawer_unit", label: "Drawer Unit", exampleNote: "Pedestal / tray", widthCm: 42, depthCm: 50, heightCm: 62, defaultPlacement: "under_desk" },
   { kind: "side_extension", label: "Desk Wing", exampleNote: "L-wing / side shelf", widthCm: 60, depthCm: 80, heightCm: 75, defaultPlacement: "under_desk" },
   { kind: "chair", label: "Desk Chair", exampleNote: "Gaming / ergo / wood / stool", widthCm: 64, depthCm: 64, heightCm: 112, defaultPlacement: "under_desk" },
+  { kind: "printer", label: "Printer", exampleNote: "Inkjet / laser · paper tray", widthCm: 42, depthCm: 32, heightCm: 15, defaultPlacement: "on_desk" },
+  { kind: "printer_3d", label: "3D Printer", exampleNote: "FDM frame · gantry · spool", widthCm: 44, depthCm: 42, heightCm: 48, defaultPlacement: "on_desk" },
+  { kind: "scanner", label: "Scanner", exampleNote: "Flatbed A4 · hinged lid", widthCm: 45, depthCm: 32, heightCm: 8, defaultPlacement: "on_desk" },
+  { kind: "piano_keyboard", label: "Piano Keyboard", exampleNote: "61 / 88 keys · weighted", widthCm: 100, depthCm: 34, heightCm: 12, defaultPlacement: "on_desk" },
 ];
 
 export const HARDWARE_FINISHES = [
@@ -334,7 +362,7 @@ export const ACCENT_GLOW_OPTIONS = [
 
 export const DEFAULT_DEMO_DESK: DeskSpec = {
   id: "deep-235",
-  label: "Pro · 235×80",
+  label: "Executive · 235×80",
   widthCm: 235,
   depthCm: 80,
   heightCm: 75,

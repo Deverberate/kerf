@@ -2,8 +2,21 @@ import * as THREE from "three";
 
 const cache = new Map<string, THREE.CanvasTexture>();
 
+function seededRng(seedText: string): () => number {
+  let h = 2166136261;
+  for (let i = 0; i < seedText.length; i++) {
+    h ^= seedText.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let state = h >>> 0 || 1;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
 export function getWoodGrainTexture(baseHex: string, grainHex: string): THREE.CanvasTexture {
-  const key = `wood:${baseHex}:${grainHex}`;
+  const key = `wood:v2:${baseHex}:${grainHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -12,28 +25,68 @@ export function getWoodGrainTexture(baseHex: string, grainHex: string): THREE.Ca
   canvas.height = 512;
   const ctx = canvas.getContext("2d");
   if (ctx) {
+    const rnd = seededRng(`wood:${baseHex}:${grainHex}`);
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, 512, 512);
 
-    ctx.strokeStyle = grainHex;
-    ctx.globalAlpha = 0.4;
-    for (let i = 0; i < 160; i++) {
-      const y = (i / 160) * 512;
-      ctx.lineWidth = 1.2 + (i % 3);
+    // Plank bands with per-plank tonal shift + dark seam / light edge
+    const planks = 4;
+    const plankH = 512 / planks;
+    for (let pIdx = 0; pIdx < planks; pIdx++) {
+      ctx.fillStyle = rnd() > 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.07)";
+      ctx.fillRect(0, pIdx * plankH, 512, plankH);
+      ctx.fillStyle = "rgba(0,0,0,0.28)";
+      ctx.fillRect(0, pIdx * plankH, 512, 2);
+      ctx.fillStyle = "rgba(255,255,255,0.06)";
+      ctx.fillRect(0, pIdx * plankH + 2, 512, 1);
+    }
+
+    // Multi-octave grain streaks: long waves plus fine ripple
+    for (let i = 0; i < 220; i++) {
+      const y = rnd() * 512;
+      const f1 = 0.008 + rnd() * 0.012;
+      const f2 = 0.05 + rnd() * 0.05;
+      const p1 = rnd() * Math.PI * 2;
+      const p2 = rnd() * Math.PI * 2;
+      const a1 = 2 + rnd() * 4;
+      const a2 = 0.6 + rnd() * 1.2;
+      ctx.strokeStyle = rnd() > 0.72 ? "#ffffff" : grainHex;
+      ctx.globalAlpha = 0.07 + rnd() * 0.26;
+      ctx.lineWidth = 0.6 + rnd() * 1.8;
       ctx.beginPath();
       ctx.moveTo(0, y);
-      for (let x = 0; x <= 512; x += 32) {
-        const wave = Math.sin(x * 0.015 + i * 0.7) * 4.2;
-        ctx.lineTo(x, y + wave);
+      for (let x = 0; x <= 512; x += 16) {
+        ctx.lineTo(x, y + Math.sin(x * f1 + p1) * a1 + Math.sin(x * f2 + p2) * a2);
       }
       ctx.stroke();
     }
-    // Subtle dark wood pore striations & plank bands
-    ctx.globalAlpha = 0.16;
-    for (let b = 0; b < 6; b++) {
+
+    // Knots: concentric elliptical rings with dark heart
+    for (let k = 0; k < 3; k++) {
+      const kx = 60 + rnd() * 392;
+      const ky = 60 + rnd() * 392;
+      for (let r = 3; r < 17; r += 3) {
+        ctx.strokeStyle = grainHex;
+        ctx.globalAlpha = 0.3 - r * 0.012;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(kx, ky, r * 1.7, r, 0.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 0.4;
       ctx.fillStyle = grainHex;
-      ctx.fillRect(0, b * 85, 512, 24);
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 3.4, 2, 0.2, 0, Math.PI * 2);
+      ctx.fill();
     }
+
+    // Fine pore speckle
+    for (let i = 0; i < 2600; i++) {
+      ctx.globalAlpha = 0.04 + rnd() * 0.09;
+      ctx.fillStyle = rnd() > 0.5 ? grainHex : "#000000";
+      ctx.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 2, 1);
+    }
+    ctx.globalAlpha = 1;
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -41,37 +94,86 @@ export function getWoodGrainTexture(baseHex: string, grainHex: string): THREE.Ca
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   cache.set(key, tex);
   return tex;
 }
 
-export function getFabricTexture(): THREE.CanvasTexture {
-  const key = "fabric:deskmat";
+export function getWoodRoughnessTexture(): THREE.CanvasTexture {
+  const key = "wood:roughness:v1";
   const existing = cache.get(key);
   if (existing) return existing;
 
   const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "#181c22";
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = "#222730";
-    for (let y = 0; y < 128; y += 4) {
-      for (let x = 0; x < 128; x += 4) {
-        if ((x + y) % 8 === 0) {
-          ctx.fillRect(x, y, 2, 2);
-        }
+    const rnd = seededRng("wood:roughness:v1");
+    ctx.fillStyle = "#909090";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 160; i++) {
+      const y = rnd() * 256;
+      const v = Math.floor(110 + rnd() * 90);
+      ctx.strokeStyle = `rgb(${v},${v},${v})`;
+      ctx.globalAlpha = 0.25 + rnd() * 0.35;
+      ctx.lineWidth = 0.8 + rnd() * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      for (let x = 0; x <= 256; x += 16) {
+        ctx.lineTo(x, y + Math.sin(x * 0.03 + i) * 2.5);
       }
+      ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 8);
+  tex.repeat.set(2, 1);
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getFabricTexture(): THREE.CanvasTexture {
+  const key = "fabric:v2:deskmat";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const rnd = seededRng("fabric:deskmat");
+    ctx.fillStyle = "#181c22";
+    ctx.fillRect(0, 0, 256, 256);
+    // Horizontal weave threads, alternating tonal rows
+    for (let y = 0; y < 256; y += 2) {
+      ctx.fillStyle = (y / 2) % 2 === 0 ? "#1e232c" : "#14181f";
+      ctx.fillRect(0, y, 256, 2);
+    }
+    // Vertical threads as a faint offset sheen
+    for (let x = 0; x < 256; x += 2) {
+      ctx.fillStyle = (x / 2) % 2 === 0 ? "rgba(255,255,255,0.028)" : "rgba(0,0,0,0.05)";
+      ctx.fillRect(x, 0, 1, 256);
+    }
+    // Fiber speckle
+    for (let i = 0; i < 1400; i++) {
+      ctx.globalAlpha = 0.03 + rnd() * 0.05;
+      ctx.fillStyle = rnd() > 0.5 ? "#ffffff" : "#000000";
+      ctx.fillRect(rnd() * 256, rnd() * 256, 1.5, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(12, 6);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   cache.set(key, tex);
   return tex;
 }
@@ -192,6 +294,85 @@ export function getKeyboardTexture(variant: "tkl" | "laptop"): THREE.CanvasTextu
 
           if (k.label !== "SPACE") {
             ctx.fillStyle = "#edf1f5";
+            ctx.font = k.label.length > 2 ? "600 11px monospace" : "600 15px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(k.label, curX + w / 2, y + h / 2 + 1);
+          }
+        }
+        curX += k.u * unitW;
+      });
+    });
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getKeyboardRgbGlowTexture(variant: "tkl" | "laptop"): THREE.CanvasTexture {
+  const key = `keyboard:rgb:${variant}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 384;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const rainbow = ctx.createLinearGradient(0, 0, canvas.width, 0);
+    rainbow.addColorStop(0.0, "#ff2a6d");
+    rainbow.addColorStop(0.18, "#ff8a00");
+    rainbow.addColorStop(0.35, "#ffe600");
+    rainbow.addColorStop(0.52, "#00f57a");
+    rainbow.addColorStop(0.7, "#00e5ff");
+    rainbow.addColorStop(0.86, "#4d6bff");
+    rainbow.addColorStop(1.0, "#e040fb");
+
+    const rows = variant === "tkl" ? TKL_ROWS : LAPTOP_ROWS;
+    const maxUnits = variant === "tkl" ? 18.4 : 15;
+    const padX = 16;
+    const padY = 14;
+    const usableW = canvas.width - padX * 2;
+    const usableH = canvas.height - padY * 2;
+    const rowH = usableH / rows.length;
+    const unitW = usableW / maxUnits;
+    const gap = 4;
+
+    rows.forEach((row, rIdx) => {
+      let curX = padX;
+      const y = padY + rIdx * rowH + gap * 0.5;
+      const h = rowH - gap;
+
+      row.forEach((k) => {
+        const w = k.u * unitW - gap;
+        if (k.label !== "") {
+          // Bright rainbow under-keycap halo
+          ctx.save();
+          ctx.shadowColor = "#ffffff";
+          ctx.shadowBlur = 10;
+          ctx.strokeStyle = rainbow;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.roundRect(curX - 1, y - 1, Math.max(4, w) + 2, h + 2, 6);
+          ctx.stroke();
+          ctx.restore();
+
+          // Dark keycap top so the rainbow glow pops around every key
+          ctx.fillStyle = "#080a0e";
+          ctx.beginPath();
+          ctx.roundRect(curX + 2, y + 2, Math.max(2, w - 4), Math.max(2, h - 4), 4);
+          ctx.fill();
+
+          // Glowing keycap legend
+          if (k.label !== "SPACE") {
+            ctx.fillStyle = rainbow;
             ctx.font = k.label.length > 2 ? "600 11px monospace" : "600 15px sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
@@ -437,7 +618,7 @@ export function getPatternedRugTexture(
   borderHex: string,
   accentHex: string,
 ): THREE.CanvasTexture {
-  const key = `rug:v2:${baseHex}:${borderHex}:${accentHex}`;
+  const key = `rug:v3:${baseHex}:${borderHex}:${accentHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -446,47 +627,77 @@ export function getPatternedRugTexture(
   canvas.height = 256;
   const ctx = canvas.getContext("2d");
   if (ctx) {
+    const rnd = seededRng(`rug:${baseHex}:${borderHex}:${accentHex}`);
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, 256, 256);
 
-    // Subtle tonal woven fibers
-    for (let y = 0; y < 256; y += 4) {
-      ctx.fillStyle = y % 8 === 0 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.045)";
+    // Woven fiber rows + speckle
+    for (let y = 0; y < 256; y += 3) {
+      ctx.fillStyle = (y / 3) % 2 === 0 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.05)";
       ctx.fillRect(0, y, 256, 2);
     }
+    for (let i = 0; i < 1500; i++) {
+      ctx.globalAlpha = 0.03 + rnd() * 0.05;
+      ctx.fillStyle = rnd() > 0.5 ? "#ffffff" : "#000000";
+      ctx.fillRect(rnd() * 256, rnd() * 256, 1.5, 1);
+    }
+    ctx.globalAlpha = 1;
 
-    // Muted inner border trim
+    // Double border trim
     ctx.strokeStyle = borderHex;
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(14, 14, 228, 228);
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 7;
+    ctx.strokeRect(13, 13, 230, 230);
+    ctx.globalAlpha = 0.4;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(24, 24, 208, 208);
 
-    // Subtle 15% contrast tonal geometric weave (no bright neon grid)
+    // Fine diamond lattice
     ctx.strokeStyle = accentHex;
-    ctx.globalAlpha = 0.16;
-    ctx.lineWidth = 1.5;
-    const step = 64;
-    for (let y = 24; y < 224; y += step) {
-      for (let x = 24; x < 224; x += step) {
+    ctx.globalAlpha = 0.13;
+    ctx.lineWidth = 1.4;
+    const step = 32;
+    for (let y = 40; y < 216; y += step) {
+      for (let x = 40; x < 216; x += step) {
         ctx.beginPath();
-        ctx.moveTo(x + 32, y + 6);
-        ctx.lineTo(x + 58, y + 32);
-        ctx.lineTo(x + 32, y + 58);
-        ctx.lineTo(x + 6, y + 32);
+        ctx.moveTo(x + 16, y + 3);
+        ctx.lineTo(x + 29, y + 16);
+        ctx.lineTo(x + 16, y + 29);
+        ctx.lineTo(x + 3, y + 16);
         ctx.closePath();
         ctx.stroke();
       }
     }
+
+    // Center medallion: concentric rotated squares
+    ctx.globalAlpha = 0.22;
+    ctx.strokeStyle = accentHex;
+    for (const half of [44, 32, 20]) {
+      ctx.beginPath();
+      ctx.moveTo(128, 128 - half);
+      ctx.lineTo(128 + half, 128);
+      ctx.lineTo(128, 128 + half);
+      ctx.lineTo(128 - half, 128);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = accentHex;
+    ctx.beginPath();
+    ctx.arc(128, 128, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   cache.set(key, tex);
   return tex;
 }
 
 export function getArchitecturalWallTexture(baseHex: string): THREE.CanvasTexture {
-  const key = `wall:${baseHex}`;
+  const key = `wall:v2:${baseHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -495,28 +706,46 @@ export function getArchitecturalWallTexture(baseHex: string): THREE.CanvasTextur
   canvas.height = 256;
   const ctx = canvas.getContext("2d");
   if (ctx) {
+    const rnd = seededRng(`wall:${baseHex}`);
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
     grad.addColorStop(0, "#ffffff");
     grad.addColorStop(0.55, "#ededed");
-    grad.addColorStop(1, "#cfd3da");
+    grad.addColorStop(1, "#c9ced6");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
 
-    // Very fine plaster variation so tall walls don't look like flat plastic
-    for (let i = 0; i < 1600; i++) {
-      ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.035)" : "rgba(0,0,0,0.04)";
-      ctx.fillRect((i * 73) % 256, (i * 137) % 256, 2, 2);
+    // Plaster variation
+    for (let i = 0; i < 2600; i++) {
+      ctx.globalAlpha = 0.02 + rnd() * 0.045;
+      ctx.fillStyle = rnd() > 0.5 ? "#ffffff" : "#10131a";
+      ctx.fillRect(rnd() * 256, rnd() * 256, 2, 2);
     }
+    ctx.globalAlpha = 1;
+
+    // Panel seams: soft shadow line + hair highlight beside it
+    for (const x of [64, 192]) {
+      ctx.fillStyle = "rgba(15,18,25,0.10)";
+      ctx.fillRect(x, 0, 2, 256);
+      ctx.fillStyle = "rgba(255,255,255,0.10)";
+      ctx.fillRect(x + 2, 0, 1, 256);
+    }
+    // Gentle floor-contact shadow gradient at the bottom
+    const floorGrad = ctx.createLinearGradient(0, 196, 0, 256);
+    floorGrad.addColorStop(0, "rgba(10,12,18,0)");
+    floorGrad.addColorStop(1, "rgba(10,12,18,0.14)");
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(0, 196, 256, 60);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   cache.set(key, tex);
   return tex;
 }
 
 export function getPegboardTexture(baseHex: string): THREE.CanvasTexture {
-  const key = `pegboard:${baseHex}`;
+  const key = `pegboard:v2:${baseHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -525,24 +754,47 @@ export function getPegboardTexture(baseHex: string): THREE.CanvasTexture {
   canvas.height = 192;
   const ctx = canvas.getContext("2d");
   if (ctx) {
+    const rnd = seededRng(`pegboard:${baseHex}`);
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, 256, 192);
-    ctx.strokeStyle = "rgba(255,255,255,0.07)";
+
+    // Fine board grain
+    for (let i = 0; i < 900; i++) {
+      ctx.globalAlpha = 0.03 + rnd() * 0.05;
+      ctx.fillStyle = rnd() > 0.5 ? "#ffffff" : "#000000";
+      ctx.fillRect(rnd() * 256, rnd() * 192, 2, 1);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = "rgba(255,255,255,0.09)";
     ctx.lineWidth = 4;
     ctx.strokeRect(2, 2, 252, 188);
 
-    ctx.fillStyle = "#080a0f";
     for (let y = 18; y < 180; y += 16) {
       for (let x = 18; x < 242; x += 16) {
+        // Hole shadow
+        ctx.fillStyle = "#05070a";
         ctx.beginPath();
-        ctx.arc(x, y, 2.4, 0, Math.PI * 2);
+        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
         ctx.fill();
+        // Rim highlight bottom-right for stamped depth
+        ctx.strokeStyle = "rgba(255,255,255,0.16)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x, y, 2.6, 0.3, 1.9);
+        ctx.stroke();
+        // Top inner shadow crescent
+        ctx.strokeStyle = "rgba(0,0,0,0.35)";
+        ctx.beginPath();
+        ctx.arc(x, y, 1.8, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.stroke();
       }
     }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   cache.set(key, tex);
   return tex;
 }
@@ -563,6 +815,31 @@ export function getSteamPuffTexture(): THREE.CanvasTexture {
     grad.addColorStop(1, "rgba(255, 255, 255, 0)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 64);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getRgbGlowTexture(): THREE.CanvasTexture {
+  const key = "rgb:glow:radial:v1";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    grad.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+    grad.addColorStop(0.35, "rgba(255, 255, 255, 0.45)");
+    grad.addColorStop(0.7, "rgba(255, 255, 255, 0.12)");
+    grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
   }
 
   const tex = new THREE.CanvasTexture(canvas);

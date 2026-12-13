@@ -99,6 +99,7 @@ export function findBestFitSpot(
 
   // Non-desk items (chair / floor) don't need desk-surface containment, check directly
   if (candidate.kind === "chair") {
+    const chairPreview: DeskItem = { ...basePreview, rotationDeg: 180 };
     const baseZ = Math.round(desk.depthCm / 2 + candidate.depthCm * 0.45);
     let best: { xCm: number; zCm: number } | null = null;
     let clearBest: { xCm: number; zCm: number } | null = null;
@@ -111,7 +112,7 @@ export function findBestFitSpot(
       for (let dz = 0; dz <= 30; dz += 10) {
         const xCm = Math.round(x);
         const zCm = baseZ + dz;
-        const placed: DeskItem = { ...basePreview, xCm, zCm };
+        const placed: DeskItem = { ...chairPreview, xCm, zCm };
         const report = evaluateDeskFit(desk, [...items, placed]);
         if (!report.items[baseId]?.fits) continue;
         validSpotCount++;
@@ -129,15 +130,15 @@ export function findBestFitSpot(
     }
     best = clearBest ?? best;
     const placed: DeskItem = best
-      ? { ...basePreview, xCm: best.xCm, zCm: best.zCm }
-      : { ...basePreview, xCm: 0, zCm: baseZ };
+      ? { ...chairPreview, xCm: best.xCm, zCm: best.zCm }
+      : { ...chairPreview, xCm: 0, zCm: baseZ };
     return {
       fits: Boolean(best),
       bestSpot: best
         ? {
             xCm: best.xCm,
             zCm: best.zCm,
-            rotationDeg: 0,
+            rotationDeg: 180,
             spareLeftCm: 10,
             spareRightCm: 10,
             spareBackCm: 10,
@@ -364,4 +365,25 @@ export function computeTightestMargin(
     distanceCm: Math.max(0, Math.round(minCm)),
     targetLabel,
   };
+}
+
+/**
+ * Finds the best 1 cm slot for an item that already exists on the desk.
+ * The item itself is excluded from the obstacle set, so "Place perfectly"
+ * can relocate a mis-placed/overlapping item in one tap.
+ */
+export function relocateItemToBestFit(
+  desk: DeskSpec,
+  items: readonly DeskItem[],
+  item: DeskItem,
+): FitSolverResult {
+  const others = items.filter((it) => it.id !== item.id);
+  return findBestFitSpot(desk, others, {
+    label: item.label,
+    kind: item.kind,
+    widthCm: item.widthCm,
+    depthCm: item.depthCm,
+    heightCm: item.heightCm,
+    placement: item.placement,
+  });
 }

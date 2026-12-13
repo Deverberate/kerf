@@ -1,7 +1,7 @@
 {
-  "name": "DeskSpace — 3D Desk Setup & Fit Planner",
-  "short_name": "DeskSpace",
-  "description": "Plan your desk setup in interactive 3D with centimeter clearance checks, overlap detection, and live spatial simulations.",
+  "name": "Kerf — 3D Desk Setup & Fit Planner",
+  "short_name": "Kerf",
+  "description": "Know it fits before you buy it. Plan your desk setup in interactive 3D with centimetre clearance checks and overlap detection.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#07090d",

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Kerf">
+  <!-- The kerf: a square cut on the diagonal and opened by the width of the blade. -->
+  <path d="M10.41 10.41H50.41L10.41 50.41Z" fill="#E58F3C"/>
+  <path d="M53.59 13.59V53.59H13.59Z" fill="#F5F4F0"/>
+</svg>

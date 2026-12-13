@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Kerf">
+  <!-- Single-ink version: both halves share a colour, the kerf is the background showing through. -->
+  <path d="M10.41 10.41H50.41L10.41 50.41Z" fill="currentColor"/>
+  <path d="M53.59 13.59V53.59H13.59Z" fill="currentColor"/>
+</svg>

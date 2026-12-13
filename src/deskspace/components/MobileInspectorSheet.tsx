@@ -1,0 +1,928 @@
+import { useState } from "react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Lightbulb,
+  Lock,
+  RotateCw,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Unlock,
+  X,
+} from "lucide-react";
+
+import { cx } from "@/lib/cx";
+
+import type { ClearanceZoneResult, ItemClearanceStatus } from "../core/clearanceMath";
+import {
+  ACCENT_GLOW_OPTIONS,
+  ANIMATED_WALLPAPERS,
+  CATEGORY_SIZE_PRESETS,
+  DESK_PRESETS,
+  HARDWARE_FINISHES,
+  ITEM_TEMPLATES,
+  LID_MARK_OPTIONS,
+  MARK_COLOR_OPTIONS,
+  SCREEN_PATTERNS,
+} from "../core/presets";
+import type {
+  AdjustmentSuggestion,
+  AnimatedWallpaperKind,
+  ClearanceSpec,
+  DeskItem,
+  DeskSpec,
+  ItemFitStatus,
+  LidMarkKind,
+  ScreenModeKind,
+  ScreenPatternKind,
+} from "../core/types";
+import { cmToDisplay, displayToCm, formatDims, formatLen, type LengthUnit } from "../core/units";
+import { ReplaceItemPicker } from "./ReplaceItemPicker";
+import { StepperNumberInput } from "./StepperNumberInput";
+
+interface MobileInspectorSheetProps {
+  panelSurface: string;
+  desk: DeskSpec;
+  items: readonly DeskItem[];
+  selectedItem: DeskItem | null;
+  selectedFit: ItemFitStatus | undefined;
+  selectedAdjustment?: AdjustmentSuggestion;
+  selectedClearance: ItemClearanceStatus | undefined;
+  selectedClearanceSpec: ClearanceSpec | undefined;
+  typedPurpose: string;
+  unit: LengthUnit;
+  markable: boolean;
+  expanded: boolean;
+  dockOpen?: boolean;
+  onToggleExpanded: () => void;
+  onSetExpanded: (open: boolean) => void;
+  onUpdateDesk: (updater: (prev: DeskSpec) => DeskSpec) => void;
+  onUpdateSelected: (patch: Partial<DeskItem>) => void;
+  onRotateSelected: () => void;
+  onPlacePerfectly: () => void;
+  onSetTiltDeg: (deg: number) => void;
+  onDeleteSelected: () => void;
+  onClearSelection: () => void;
+  onLocalMediaSelected: (file: File) => void;
+  onApplySuggestion: (itemId: string, xCm: number | null, zCm: number | null) => void;
+}
+
+export function MobileInspectorSheet({
+  panelSurface,
+  desk,
+  items,
+  selectedItem,
+  selectedFit,
+  selectedAdjustment,
+  selectedClearance,
+  selectedClearanceSpec,
+  typedPurpose,
+  unit,
+  markable,
+  expanded,
+  dockOpen = true,
+  onToggleExpanded,
+  onSetExpanded,
+  onUpdateDesk,
+  onUpdateSelected,
+  onRotateSelected,
+  onPlacePerfectly,
+  onSetTiltDeg,
+  onDeleteSelected,
+  onClearSelection,
+  onLocalMediaSelected,
+  onApplySuggestion,
+}: MobileInspectorSheetProps) {
+  const [tab, setTab] = useState<"size" | "mods" | "mark">("size");
+  const activeTab = tab === "mark" && !markable ? "size" : tab;
+
+  // Compact Desk trigger + sheet when no item is selected on <900px viewports
+  if (!selectedItem) {
+    return (
+      <div
+        className={cx(
+          panelSurface,
+          "pointer-events-auto fixed inset-x-2.5 z-20 flex flex-col gap-2 rounded-2xl p-2.5 min-[900px]:hidden",
+          dockOpen
+            ? "bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))]"
+            : "bottom-[calc(3.1rem+env(safe-area-inset-bottom,0px))]",
+        )}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onToggleExpanded}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          >
+            {expanded ? (
+              <ChevronDown className="size-4 shrink-0 text-[#e58f3c]" />
+            ) : (
+              <ChevronUp className="size-4 shrink-0 text-[#e58f3c]" />
+            )}
+            <div className="min-w-0">
+              <p className="truncate font-mono text-[9px] uppercase tracking-[0.12em] text-white/50">
+                Desk · {desk.locked ? "Locked" : "Tap to Resize"}
+              </p>
+              <h3 className="truncate text-xs font-semibold text-white">
+                {desk.label} ({formatLen(desk.widthCm, unit, false)}×{formatLen(desk.depthCm, unit)})
+              </h3>
+            </div>
+          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onUpdateDesk((d) => ({ ...d, locked: !d.locked }))}
+              aria-label={desk.locked ? "Unlock desk position" : "Lock desk position"}
+              className={cx(
+                "rounded-full border p-2",
+                desk.locked
+                  ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
+                  : "border-white/15 bg-white/5 text-white",
+              )}
+            >
+              {desk.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleExpanded}
+              aria-label={expanded ? "Collapse desk editor" : "Expand desk editor"}
+              className="rounded-full border border-white/15 bg-white/5 p-2 text-white/80"
+            >
+              <SlidersHorizontal className="size-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {expanded && (
+          <div className="flex max-h-[46dvh] flex-col gap-2.5 overflow-y-auto overscroll-contain border-t border-white/10 pt-2.5">
+            <div className="flex flex-wrap gap-1.5">
+              {DESK_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() =>
+                    onUpdateDesk((d) => ({
+                      ...preset,
+                      xCm: d.xCm,
+                      zCm: d.zCm,
+                      rotationDeg: d.rotationDeg,
+                    }))
+                  }
+                  className={cx(
+                    "rounded-xl border px-2.5 py-1.5 font-mono text-[10.5px] transition-colors",
+                    desk.id === preset.id
+                      ? "border-[#e58f3c] bg-[#e58f3c]/15 text-white"
+                      : "border-white/10 text-white/70",
+                  )}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <StepperNumberInput
+                label={`W · ${unit}`}
+                value={cmToDisplay(desk.widthCm, unit)}
+                min={cmToDisplay(60, unit)}
+                max={cmToDisplay(300, unit)}
+                step={unit === "in" ? 1 : 5}
+                onChange={(v) => {
+                  const nextW = displayToCm(v, unit);
+                  onUpdateDesk((d) => ({
+                    ...d,
+                    id: "custom",
+                    label: `Custom · ${formatLen(nextW, unit, false)}×${formatLen(d.depthCm, unit)}`,
+                    widthCm: nextW,
+                  }));
+                }}
+              />
+              <StepperNumberInput
+                label={`D · ${unit}`}
+                value={cmToDisplay(desk.depthCm, unit)}
+                min={cmToDisplay(40, unit)}
+                max={cmToDisplay(150, unit)}
+                step={unit === "in" ? 1 : 5}
+                onChange={(v) => {
+                  const nextD = displayToCm(v, unit);
+                  onUpdateDesk((d) => ({
+                    ...d,
+                    id: "custom",
+                    label: `Custom · ${formatLen(d.widthCm, unit, false)}×${formatLen(nextD, unit)}`,
+                    depthCm: nextD,
+                  }));
+                }}
+              />
+              <StepperNumberInput
+                label={`H · ${unit}`}
+                value={cmToDisplay(desk.heightCm, unit)}
+                min={cmToDisplay(50, unit)}
+                max={cmToDisplay(130, unit)}
+                step={unit === "in" ? 0.5 : 1}
+                onChange={(v) => {
+                  const nextH = displayToCm(v, unit);
+                  onUpdateDesk((d) => ({ ...d, heightCm: nextH }));
+                }}
+              />
+              <StepperNumberInput
+                label="Angle°"
+                value={desk.rotationDeg}
+                min={-180}
+                max={180}
+                step={5}
+                onChange={(v) => onUpdateDesk((d) => ({ ...d, rotationDeg: v }))}
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: "walnut", label: "Walnut" },
+                  { id: "matte_black", label: "Obsidian" },
+                  { id: "birch", label: "Birch" },
+                ] as const
+              ).map((mat) => (
+                <button
+                  key={mat.id}
+                  type="button"
+                  onClick={() => onUpdateDesk((d) => ({ ...d, material: mat.id }))}
+                  className={cx(
+                    "flex-1 rounded-full border py-1.5 font-mono text-[10px]",
+                    desk.material === mat.id
+                      ? "border-[#e58f3c] bg-[#e58f3c]/15 text-white"
+                      : "border-white/15 text-white/65",
+                  )}
+                >
+                  {mat.label}
+                </button>
+              ))}
+            </div>
+
+            {(desk.xCm !== 0 || desk.zCm !== 0 || desk.rotationDeg !== 0) && (
+              <button
+                type="button"
+                onClick={() => onUpdateDesk((d) => ({ ...d, xCm: 0, zCm: 0, rotationDeg: 0 }))}
+                className="rounded-full border border-white/15 py-1.5 font-mono text-[10px] text-white/80"
+              >
+                Center Desk in Room
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={cx(
+        panelSurface,
+        "pointer-events-auto fixed inset-x-2.5 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl p-2.5 min-[900px]:hidden",
+      )}
+    >
+      <div className="flex items-center justify-between gap-1.5">
+        <button
+          type="button"
+          onClick={onToggleExpanded}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+        >
+          {expanded ? (
+            <ChevronDown className="size-4 shrink-0 text-[#e58f3c]" />
+          ) : (
+            <ChevronUp className="size-4 shrink-0 text-[#e58f3c]" />
+          )}
+          <div className="min-w-0">
+            <h3 className="truncate text-xs font-semibold text-white">{selectedItem.label}</h3>
+            <span className="block truncate font-mono text-[9.5px] text-white/55">
+              {formatDims(selectedItem.widthCm, selectedItem.depthCm, selectedItem.heightCm, unit)}
+              {selectedFit && !selectedFit.fits ? " · Issue" : ""}
+            </span>
+          </div>
+        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onUpdateSelected({ locked: !selectedItem.locked })}
+            className={cx(
+              "rounded-full border p-2",
+              selectedItem.locked
+                ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
+                : "border-white/15 bg-white/5 text-white",
+            )}
+            aria-label={selectedItem.locked ? "Unlock item position" : "Lock item position"}
+          >
+            {selectedItem.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+          </button>
+          <button
+            type="button"
+            onClick={onPlacePerfectly}
+            disabled={selectedItem.locked}
+            className="rounded-full border border-[#5ec79a]/50 bg-[#5ec79a]/15 p-2 text-[#5ec79a] disabled:opacity-40"
+            aria-label="Place perfectly in the best fitting spot"
+            title="Place perfectly"
+          >
+            <Sparkles className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onRotateSelected}
+            className="rounded-full border border-white/15 bg-white/5 p-2 text-white"
+            aria-label="Rotate 90 degrees"
+          >
+            <RotateCw className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onDeleteSelected}
+            className="rounded-full border border-white/15 bg-white/5 p-2 text-[#eb7366]"
+            aria-label="Remove item"
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onSetExpanded(false);
+              onClearSelection();
+            }}
+            className="rounded-full border border-white/15 bg-white/5 p-2 text-white/70"
+            aria-label="Close item sheet"
+          >
+            <X className="size-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="flex max-h-[50dvh] flex-col gap-2.5 overflow-y-auto overscroll-contain border-t border-white/10 pt-2">
+          <p className="shrink-0 break-words rounded-xl border border-white/10 bg-black/25 px-2.5 py-1.5 font-mono text-[10px] leading-snug text-white/75">
+            {typedPurpose}
+          </p>
+
+          {selectedFit && !selectedFit.fits ? (
+            <div className="flex items-start justify-between gap-2 rounded-xl border border-[#eb7366]/40 bg-[#eb7366]/10 px-2.5 py-2 text-[11px] text-[#eb7366]">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                {selectedFit.overhangCm > 0 && <p>Overhangs desk by {selectedFit.overhangCm} cm</p>}
+                {selectedFit.overlapsWithIds.length > 0 && (
+                  <p>Blocks/overlaps item ({selectedFit.maxOverlapCm} cm)</p>
+                )}
+                {selectedAdjustment && (
+                  <p className="font-mono text-[10px] text-white/75">→ {selectedAdjustment.actionLabel}</p>
+                )}
+              </div>
+              {selectedAdjustment && selectedAdjustment.suggestedXCm !== null && (
+                <button
+                  type="button"
+                  disabled={selectedItem.locked}
+                  onClick={() =>
+                    onApplySuggestion(
+                      selectedAdjustment.itemId,
+                      selectedAdjustment.suggestedXCm,
+                      selectedAdjustment.suggestedZCm,
+                    )
+                  }
+                  className="spring-pill shrink-0 rounded-full border border-[#eb7366]/50 bg-[#eb7366]/20 px-2.5 py-1 font-mono text-[10px] font-semibold text-white hover:bg-[#e58f3c] hover:text-[#090b0e] disabled:opacity-40"
+                >
+                  Fix
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[#5ec79a]/35 bg-[#5ec79a]/10 px-2.5 py-1.5 text-[11px] text-[#5ec79a]">
+              {selectedFit?.onStandId
+                ? `Stacked cleanly on ${items.find((it) => it.id === selectedFit.onStandId)?.label ?? "stand"}`
+                : selectedItem.placement === "under_desk"
+                  ? "Clear under desk"
+                  : "Fits cleanly on desk"}
+            </div>
+          )}
+
+          <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
+            {(
+              [
+                { id: "size", label: "Size" },
+                { id: "mods", label: "Mods" },
+                ...(markable ? [{ id: "mark", label: "Mark" } as const] : []),
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={cx(
+                  "rounded-lg py-1.5 font-mono text-[10px] uppercase tracking-[0.08em]",
+                  activeTab === t.id
+                    ? "bg-white font-semibold text-[#090b0e]"
+                    : "text-white/65",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {activeTab === "size" && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  aria-label="Item name"
+                  maxLength={40}
+                  value={selectedItem.label}
+                  onChange={(e) => onUpdateSelected({ label: e.target.value })}
+                  onBlur={(e) => {
+                    if (!e.target.value.trim()) {
+                      const fallback = ITEM_TEMPLATES.find((t) => t.kind === selectedItem.kind)?.label ?? selectedItem.kind;
+                      onUpdateSelected({ label: fallback });
+                    }
+                  }}
+                  placeholder="Item name"
+                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/35 px-2.5 py-1 text-xs font-medium text-white focus:border-[#e58f3c] focus:outline-none"
+                />
+                <ReplaceItemPicker
+                  currentKind={selectedItem.kind}
+                  unit={unit}
+                  compact
+                  onSelectKind={(kind) => {
+                    const tpl = ITEM_TEMPLATES.find((t) => t.kind === kind);
+                    if (!tpl || tpl.kind === selectedItem.kind) return;
+                    onUpdateSelected({
+                      kind: tpl.kind,
+                      label: tpl.label,
+                      widthCm: tpl.widthCm,
+                      depthCm: tpl.depthCm,
+                      heightCm: tpl.heightCm,
+                      placement: tpl.defaultPlacement,
+                    });
+                  }}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {CATEGORY_SIZE_PRESETS[selectedItem.kind].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdateSelected({
+                        label: p.label,
+                        widthCm: p.widthCm,
+                        depthCm: p.depthCm,
+                        heightCm: p.heightCm,
+                      })
+                    }
+                    className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[10px] text-white/85"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                <StepperNumberInput
+                  label={`W·${unit}`}
+                  value={cmToDisplay(selectedItem.widthCm, unit)}
+                  min={cmToDisplay(0.4, unit)}
+                  max={cmToDisplay(300, unit)}
+                  step={unit === "in" ? 0.5 : 1}
+                  onChange={(v) => onUpdateSelected({ widthCm: displayToCm(v, unit) })}
+                />
+                <StepperNumberInput
+                  label={`D·${unit}`}
+                  value={cmToDisplay(selectedItem.depthCm, unit)}
+                  min={cmToDisplay(0.4, unit)}
+                  max={cmToDisplay(300, unit)}
+                  step={unit === "in" ? 0.5 : 1}
+                  onChange={(v) => onUpdateSelected({ depthCm: displayToCm(v, unit) })}
+                />
+                <StepperNumberInput
+                  label={`H·${unit}`}
+                  value={cmToDisplay(selectedItem.heightCm, unit)}
+                  min={cmToDisplay(0.4, unit)}
+                  max={cmToDisplay(300, unit)}
+                  step={unit === "in" ? 0.5 : 1}
+                  onChange={(v) => onUpdateSelected({ heightCm: displayToCm(v, unit) })}
+                />
+                <StepperNumberInput
+                  label="Tilt°"
+                  value={selectedItem.rotationDeg}
+                  min={-180}
+                  max={180}
+                  step={5}
+                  onChange={onSetTiltDeg}
+                />
+              </div>
+
+              {selectedClearanceSpec && selectedClearance && selectedClearance.zones.length > 0 && (
+                <div className="flex flex-wrap gap-1 rounded-xl border border-white/10 bg-black/25 p-2">
+                  {selectedClearance.zones.map((z: ClearanceZoneResult) => (
+                    <span
+                      key={z.kind}
+                      className={cx(
+                        "rounded-md px-1.5 py-0.5 font-mono text-[9px] capitalize",
+                        z.blocked
+                          ? "bg-[#eb7366]/20 text-[#eb7366]"
+                          : "bg-[#5ec79a]/15 text-[#5ec79a]",
+                      )}
+                    >
+                      {z.kind}: {Math.round(z.availableCm)}/{Math.round(z.requiredCm)} cm
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === "mods" && (
+            <div className="flex flex-col gap-2">
+              {selectedItem.kind === "lamp" && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateSelected({ lampOn: !(selectedItem.lampOn ?? true) })}
+                  className={cx(
+                    "inline-flex items-center justify-between rounded-xl border px-3 py-2 font-mono text-[11px]",
+                    (selectedItem.lampOn ?? true)
+                      ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                      : "border-white/15 bg-white/5 text-white/60",
+                  )}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lightbulb className="size-3.5 text-[#e58f3c]" />
+                    <span>Lamp Power</span>
+                  </span>
+                  <span>{(selectedItem.lampOn ?? true) ? "ON" : "OFF"}</span>
+                </button>
+              )}
+
+              {selectedItem.kind === "laptop" && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex gap-1">
+                      {[
+                        { v: true, label: "Open" },
+                        { v: false, label: "Closed" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => onUpdateSelected({ lidOpen: opt.v })}
+                          className={cx(
+                            "rounded-full border px-3 py-1 font-mono text-[10px]",
+                            (selectedItem.lidOpen ?? true) === opt.v
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/65",
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    {items.some((it) => it.kind === "laptop_stand") && !selectedFit?.onStandId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const stand = items.find((it) => it.kind === "laptop_stand");
+                          if (!stand) return;
+                          onUpdateSelected({
+                            xCm: stand.xCm,
+                            zCm: stand.zCm,
+                            rotationDeg: stand.rotationDeg,
+                          });
+                        }}
+                        className="rounded-full border border-[#5ec79a]/40 bg-[#5ec79a]/15 px-3 py-1 font-mono text-[10px] text-[#5ec79a]"
+                      >
+                        Snap to Stand
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                    onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                    className={cx(
+                      "inline-flex items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
+                      selectedItem.rgbEnabled
+                        ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                        : "border-white/15 bg-white/5 text-white/60",
+                    )}
+                  >
+                    <span>RGB Keyboard Backlight</span>
+                    <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
+                  </button>
+                </div>
+              )}
+
+              {selectedItem.kind === "keyboard" && (
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSelected({ wristRest: !selectedItem.wristRest })}
+                    className={cx(
+                      "inline-flex items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
+                      selectedItem.wristRest
+                        ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                        : "border-white/15 bg-white/5 text-white/60",
+                    )}
+                  >
+                    <span>Wrist Rest (+7 cm depth)</span>
+                    <span>{selectedItem.wristRest ? "ON" : "OFF"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                    onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                    className={cx(
+                      "inline-flex items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
+                      selectedItem.rgbEnabled
+                        ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                        : "border-white/15 bg-white/5 text-white/60",
+                    )}
+                  >
+                    <span>RGB Key Lighting</span>
+                    <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
+                  </button>
+                </div>
+              )}
+
+              {selectedItem.kind === "monitor" && (
+                <div className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
+                  <div className="flex items-center justify-between font-mono text-[9px] text-white/65">
+                    <span className="uppercase text-white/50">Screen Curve</span>
+                    <span className="tabular-nums text-white">{Math.round(selectedItem.monitorCurve ?? 0)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    aria-label="Monitor screen curvature"
+                    value={selectedItem.monitorCurve ?? 0}
+                    onChange={(e) => onUpdateSelected({ monitorCurve: Number(e.target.value) })}
+                    className="h-1.5 w-full cursor-pointer accent-[#e58f3c]"
+                  />
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { val: 0, label: "Flat" },
+                        { val: 45, label: "1500R" },
+                        { val: 85, label: "1000R" },
+                      ] as const
+                    ).map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => onUpdateSelected({ monitorCurve: preset.val })}
+                        className={cx(
+                          "rounded-md border py-1 font-mono text-[9px]",
+                          Math.abs((selectedItem.monitorCurve ?? 0) - preset.val) <= 5
+                            ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                            : "border-white/10 text-white/55",
+                        )}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(selectedItem.kind === "monitor" || selectedItem.kind === "laptop") && (
+                <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[9px] uppercase text-white/50">Screen</span>
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(selectedItem.screenSpan)}
+                      onClick={() => onUpdateSelected({ screenSpan: !selectedItem.screenSpan })}
+                      className={cx(
+                        "rounded-full border px-2 py-0.5 font-mono text-[9px] transition-colors",
+                        selectedItem.screenSpan
+                          ? "border-[#5ec79a] bg-[#5ec79a]/20 text-[#5ec79a]"
+                          : "border-white/15 text-white/60",
+                      )}
+                    >
+                      Span {selectedItem.screenSpan ? "ON" : "OFF"}
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {(["off", "color", "pattern", "animated", "local"] as ScreenModeKind[]).map(
+                      (mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => onUpdateSelected({ screenMode: mode })}
+                          className={cx(
+                            "rounded-full border px-2.5 py-1 font-mono text-[9.5px] capitalize",
+                            (selectedItem.screenMode ?? "animated") === mode
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/10 text-white/60",
+                          )}
+                        >
+                          {mode}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                  {(selectedItem.screenMode ?? "animated") === "animated" && (
+                    <div className="flex flex-wrap gap-1">
+                      {ANIMATED_WALLPAPERS.map((anim) => (
+                        <button
+                          key={anim.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateSelected({
+                              animatedWallpaper: anim.id as AnimatedWallpaperKind,
+                            })
+                          }
+                          className={cx(
+                            "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                            (selectedItem.animatedWallpaper ?? "aurora") === anim.id
+                              ? "border-white/60 bg-white/15 text-white"
+                              : "border-white/10 text-white/55",
+                          )}
+                        >
+                          {anim.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {selectedItem.screenMode === "pattern" && (
+                    <div className="flex flex-wrap gap-1">
+                      {SCREEN_PATTERNS.map((pat) => (
+                        <button
+                          key={pat.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateSelected({ screenPattern: pat.id as ScreenPatternKind })
+                          }
+                          className={cx(
+                            "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                            (selectedItem.screenPattern ?? "gradient") === pat.id
+                              ? "border-white/60 bg-white/15 text-white"
+                              : "border-white/10 text-white/55",
+                          )}
+                        >
+                          {pat.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {selectedItem.screenMode === "local" && (
+                    <label className="flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-white/20 bg-black/30 px-2 py-2 font-mono text-[10px] text-white/75">
+                      <span>Choose Image / Video</span>
+                      <input
+                        type="file"
+                        accept="image/*,video/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) onLocalMediaSelected(file);
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
+
+              {selectedItem.kind === "drawer_unit" && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateSelected({ drawersOpen: !selectedItem.drawersOpen })}
+                  className={cx(
+                    "rounded-full border px-3 py-1.5 font-mono text-[10px]",
+                    selectedItem.drawersOpen
+                      ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#7dd3fc]"
+                      : "border-white/15 text-white/80",
+                  )}
+                >
+                  {selectedItem.drawersOpen ? "Close Drawers" : "Open Drawers"}
+                </button>
+              )}
+
+              {selectedItem.kind === "pc_case" && (
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSelected({
+                        placement:
+                          selectedItem.placement === "under_desk" ? "on_desk" : "under_desk",
+                      })
+                    }
+                    className="flex-1 rounded-full border border-white/15 py-1.5 font-mono text-[10px] text-white/85"
+                  >
+                    {selectedItem.placement === "under_desk" ? "Move On Desk" : "Move Under Desk"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSelected({
+                        panelLook: selectedItem.panelLook === "solid" ? "smoked_glass" : "solid",
+                      })
+                    }
+                    className="flex-1 rounded-full border border-white/15 py-1.5 font-mono text-[10px] text-white/85"
+                  >
+                    {selectedItem.panelLook === "solid" ? "Solid Panel" : "Glass Panel"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                    onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                    className={cx(
+                      "flex-1 rounded-full border py-1.5 font-mono text-[10px]",
+                      selectedItem.rgbEnabled
+                        ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                        : "border-white/15 text-white/85",
+                    )}
+                  >
+                    RGB Lighting
+                  </button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="font-mono text-[9px] uppercase text-white/50">Finish</span>
+                <div className="flex items-center gap-2">
+                  {HARDWARE_FINISHES.map((fin) => (
+                    <button
+                      key={fin.id}
+                      type="button"
+                      title={fin.label}
+                      onClick={() => onUpdateSelected({ finishColor: fin.hex })}
+                      className={cx(
+                        "size-5 rounded-full border",
+                        selectedItem.finishColor === fin.hex
+                          ? "scale-110 border-white"
+                          : "border-white/25",
+                      )}
+                      style={{ backgroundColor: fin.hex }}
+                    />
+                  ))}
+                  {ACCENT_GLOW_OPTIONS.slice(0, 2).map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => onUpdateSelected({ accentColor: g.hex })}
+                      className="size-5 rounded-full border border-white/25"
+                      style={{ backgroundColor: g.hex }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "mark" && markable && (
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap gap-1">
+                {LID_MARK_OPTIONS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onUpdateSelected({ markShape: m.id as LidMarkKind })}
+                    className={cx(
+                      "rounded-full border px-2.5 py-1 font-mono text-[9.5px]",
+                      (selectedItem.markShape ?? "none") === m.id
+                        ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                        : "border-white/10 text-white/65",
+                    )}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              {selectedItem.markShape === "initials" && (
+                <input
+                  type="text"
+                  maxLength={4}
+                  placeholder="Initials (e.g. DS)"
+                  value={selectedItem.markInitials ?? ""}
+                  onChange={(e) => onUpdateSelected({ markInitials: e.target.value })}
+                  className="w-full rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 font-mono text-xs uppercase text-white"
+                />
+              )}
+              {(selectedItem.markShape ?? "none") !== "none" && (
+                <div className="flex flex-wrap gap-2">
+                  {MARK_COLOR_OPTIONS.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      title={c.label}
+                      onClick={() => onUpdateSelected({ markColor: c.hex })}
+                      className={cx(
+                        "size-5 rounded-full border",
+                        (selectedItem.markColor ?? "#eef2f7") === c.hex
+                          ? "border-white ring-1 ring-[#e58f3c]"
+                          : "border-white/20",
+                      )}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

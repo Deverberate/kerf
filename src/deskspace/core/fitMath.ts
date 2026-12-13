@@ -220,7 +220,7 @@ export function evaluateDeskFit(desk: DeskSpec, items: readonly DeskItem[]): Des
           continue;
         }
 
-        // Allow common desk gear to sit on a desk_shelf / desk wing (side extension)
+        // Allow common desk gear to sit on a desk_shelf, and any on-desk item to sit on a side_extension wing
         const shelfStackKinds = new Set([
           "monitor",
           "speaker",
@@ -232,16 +232,24 @@ export function evaluateDeskFit(desk: DeskSpec, items: readonly DeskItem[]): Des
           "mug",
           "pen",
         ]);
-        const supportKinds = new Set(["desk_shelf", "side_extension"]);
-        if (
-          (supportKinds.has(a.kind) && shelfStackKinds.has(b.kind)) ||
-          (supportKinds.has(b.kind) && shelfStackKinds.has(a.kind))
-        ) {
-          const aIsSupport = supportKinds.has(a.kind);
+        const aIsWing = a.kind === "side_extension" && b.placement === "on_desk";
+        const bIsWing = b.kind === "side_extension" && a.placement === "on_desk";
+        const aIsShelf = a.kind === "desk_shelf" && shelfStackKinds.has(b.kind);
+        const bIsShelf = b.kind === "desk_shelf" && shelfStackKinds.has(a.kind);
+        if (aIsWing || bIsWing || aIsShelf || bIsShelf) {
+          const aIsSupport = aIsWing || aIsShelf;
           const topId = aIsSupport ? b.id : a.id;
           const shelfId = aIsSupport ? a.id : b.id;
-          if (statuses[topId]) {
-            statuses[topId]!.onStandId = shelfId;
+          const topSt = statuses[topId];
+          if (topSt) {
+            topSt.onStandId = shelfId;
+            if (aIsWing || bIsWing) {
+              topSt.overhangEdges = [];
+              topSt.overhangCm = 0;
+              if (topSt.overlapsWithIds.length === 0) {
+                topSt.fits = true;
+              }
+            }
           }
           continue;
         }
@@ -341,17 +349,44 @@ export function getAdjustmentSuggestions(
     const halfD = desk.depthCm / 2;
     const step = 2;
 
-    for (let dx = -halfW; dx <= halfW; dx += step) {
-      for (let dz = -halfD; dz <= halfD; dz += step) {
-        const candidate: DeskItem = { ...item, xCm: Math.round(dx), zCm: Math.round(dz) };
-        const testItems = items.map((it) => (it.id === item.id ? candidate : it));
-        const testStatus = evaluateDeskFit(desk, testItems).items[item.id];
-        if (testStatus?.fits) {
-          const dist = Math.hypot(candidate.xCm - item.xCm, candidate.zCm - item.zCm);
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestX = candidate.xCm;
-            bestZ = candidate.zCm;
+    if (item.kind === "side_extension") {
+      const { w: wingW, d: wingD } = effectiveFootprint(item);
+      const minX = -halfW - wingW - 20;
+      const maxX = halfW + wingW + 20;
+      const minZ = -halfD - wingD - 20;
+      const maxZ = halfD + wingD + 20;
+      for (let dx = minX; dx <= maxX; dx += 4) {
+        for (let dz = minZ; dz <= maxZ; dz += 4) {
+          // Never place a side wing inside the main desk footprint
+          if (Math.abs(dx) < halfW + wingW * 0.45 && Math.abs(dz) < halfD + wingD * 0.45) {
+            continue;
+          }
+          const candidate: DeskItem = { ...item, xCm: Math.round(dx), zCm: Math.round(dz) };
+          const testItems = items.map((it) => (it.id === item.id ? candidate : it));
+          const testStatus = evaluateDeskFit(desk, testItems).items[item.id];
+          if (testStatus?.fits) {
+            const dist = Math.hypot(candidate.xCm - item.xCm, candidate.zCm - item.zCm);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestX = candidate.xCm;
+              bestZ = candidate.zCm;
+            }
+          }
+        }
+      }
+    } else {
+      for (let dx = -halfW; dx <= halfW; dx += step) {
+        for (let dz = -halfD; dz <= halfD; dz += step) {
+          const candidate: DeskItem = { ...item, xCm: Math.round(dx), zCm: Math.round(dz) };
+          const testItems = items.map((it) => (it.id === item.id ? candidate : it));
+          const testStatus = evaluateDeskFit(desk, testItems).items[item.id];
+          if (testStatus?.fits) {
+            const dist = Math.hypot(candidate.xCm - item.xCm, candidate.zCm - item.zCm);
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestX = candidate.xCm;
+              bestZ = candidate.zCm;
+            }
           }
         }
       }
@@ -359,8 +394,8 @@ export function getAdjustmentSuggestions(
 
     let actionLabel = "Resize desk or item to fit";
     if (bestX !== null && bestZ !== null) {
-      const dx = bestX - item.xCm;
-      const dz = bestZ - item.zCm;
+      const dx = Number((bestX - item.xCm).toFixed(1));
+      const dz = Number((bestZ - item.zCm).toFixed(1));
       const parts: string[] = [];
       if (dx !== 0) parts.push(`${Math.abs(dx)} cm ${dx > 0 ? "right" : "left"}`);
       if (dz !== 0) parts.push(`${Math.abs(dz)} cm ${dz > 0 ? "forward" : "back"}`);

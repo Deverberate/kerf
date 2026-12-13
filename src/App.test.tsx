@@ -3,15 +3,17 @@ import { describe, expect, it } from "vitest";
 
 import App from "@/App";
 
-describe("DeskSpace App", () => {
-  it("opens on DeskSpace at / and renders the 3D desk configurator", () => {
+describe("Kerf App", () => {
+  it("opens on Kerf at / and renders the 3D desk configurator", () => {
     window.history.replaceState({}, "", "/");
     render(<App />);
 
-    expect(screen.getByText(/DESKSPACE/i)).toBeTruthy();
+    expect(screen.getByText(/KERF/i)).toBeTruthy();
     const sceneBtn = screen.getByRole("button", { name: /Scene/i });
     expect(sceneBtn).toBeTruthy();
     fireEvent.click(sceneBtn);
+    const exportTab = screen.getByRole("button", { name: /^Export$/i });
+    fireEvent.click(exportTab);
     expect(screen.getByRole("button", { name: /Reset/i })).toBeTruthy();
   });
 

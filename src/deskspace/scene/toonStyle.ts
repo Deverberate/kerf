@@ -20,6 +20,15 @@ const bpOutlineMaterial = new THREE.LineBasicMaterial({
 const _bpFill = new THREE.Color("#0e346b");
 const _bpEmissive = new THREE.Color("#061a3b");
 
+// 1x1 white texture used in blueprint mode when a material already has a map,
+// so Three.js keeps USE_MAP enabled and avoids recompiling shaders on style switch.
+const BLUEPRINT_BLANK_TEX = (() => {
+  const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+})();
+
 const hullMaterial = new THREE.MeshBasicMaterial({
   color: "#06080d",
   side: THREE.BackSide,
@@ -73,8 +82,39 @@ function syncMaterialToonSurface(mat: THREE.Material, style: RenderStyle): void 
     mat.userData._studioEmissive = mat.emissive.clone();
     mat.userData._studioEmissiveIntensity = mat.emissiveIntensity;
     mat.userData._studioMap = mat.map;
+    mat.userData._appliedColor = mat.color.clone();
+    mat.userData._appliedEmissive = mat.emissive.clone();
+    mat.userData._appliedEmissiveIntensity = mat.emissiveIntensity;
+    mat.userData._appliedMap = mat.map;
     if (mat instanceof THREE.MeshPhysicalMaterial) {
       mat.userData._studioClearcoat = mat.clearcoat;
+    }
+  } else {
+    // Refresh the studio snapshot when JSX (mods/colors) changed the material
+    // since our last sync — otherwise restoring _studioColor would revert
+    // every user color change back to the first-synced color.
+    if (
+      mat.userData._appliedColor instanceof THREE.Color &&
+      !mat.color.equals(mat.userData._appliedColor) &&
+      mat.userData._studioColor instanceof THREE.Color
+    ) {
+      mat.userData._studioColor.copy(mat.color);
+    }
+    if (
+      mat.userData._appliedEmissive instanceof THREE.Color &&
+      !mat.emissive.equals(mat.userData._appliedEmissive) &&
+      mat.userData._studioEmissive instanceof THREE.Color
+    ) {
+      mat.userData._studioEmissive.copy(mat.emissive);
+    }
+    if (
+      mat.userData._appliedEmissiveIntensity !== undefined &&
+      mat.emissiveIntensity !== mat.userData._appliedEmissiveIntensity
+    ) {
+      mat.userData._studioEmissiveIntensity = mat.emissiveIntensity;
+    }
+    if (mat.map !== mat.userData._appliedMap) {
+      mat.userData._studioMap = mat.map;
     }
   }
 
@@ -82,15 +122,29 @@ function syncMaterialToonSurface(mat: THREE.Material, style: RenderStyle): void 
     mat.color.copy(_bpFill);
     mat.emissive.copy(_bpEmissive);
     mat.emissiveIntensity = 0.35;
-    if (mat.map !== null) {
-      mat.map = null;
-      mat.needsUpdate = true;
+    const hasStudioMap = Boolean(mat.userData._studioMap);
+    const targetMap = hasStudioMap ? BLUEPRINT_BLANK_TEX : null;
+    if (mat.map !== targetMap) {
+      const hadMap = mat.map !== null;
+      const hasTargetMap = targetMap !== null;
+      mat.map = targetMap;
+      if (hadMap !== hasTargetMap) {
+        mat.needsUpdate = true;
+      }
     }
     mat.roughness = 0.92;
     mat.metalness = 0.04;
     if (mat instanceof THREE.MeshPhysicalMaterial) {
       mat.clearcoat = 0;
     }
+    if (mat.userData._appliedColor instanceof THREE.Color) {
+      mat.userData._appliedColor.copy(mat.color);
+    }
+    if (mat.userData._appliedEmissive instanceof THREE.Color) {
+      mat.userData._appliedEmissive.copy(mat.emissive);
+    }
+    mat.userData._appliedEmissiveIntensity = mat.emissiveIntensity;
+    mat.userData._appliedMap = mat.map;
     return;
   }
 
@@ -106,8 +160,12 @@ function syncMaterialToonSurface(mat: THREE.Material, style: RenderStyle): void 
   }
   const origMap = (mat.userData._studioMap as THREE.Texture | null | undefined) ?? null;
   if (mat.map !== origMap) {
+    const hadMap = mat.map !== null;
+    const hasOrigMap = origMap !== null;
     mat.map = origMap;
-    mat.needsUpdate = true;
+    if (hadMap !== hasOrigMap) {
+      mat.needsUpdate = true;
+    }
   }
 
   if (style === "toon") {
@@ -123,6 +181,15 @@ function syncMaterialToonSurface(mat: THREE.Material, style: RenderStyle): void 
       mat.clearcoat = mat.userData._studioClearcoat as number;
     }
   }
+
+  if (mat.userData._appliedColor instanceof THREE.Color) {
+    mat.userData._appliedColor.copy(mat.color);
+  }
+  if (mat.userData._appliedEmissive instanceof THREE.Color) {
+    mat.userData._appliedEmissive.copy(mat.emissive);
+  }
+  mat.userData._appliedEmissiveIntensity = mat.emissiveIntensity;
+  mat.userData._appliedMap = mat.map;
 }
 
 /**
@@ -166,28 +233,34 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
 
     if (obj.userData.skipOutline) return;
 
-    if (!outline) {
-      let edgeGeo = edgeGeoCache.get(obj.geometry);
-      if (!edgeGeo) {
-        const sharpSize = obj.geometry.userData?.sharpSize as [number, number, number] | undefined;
-        if (sharpSize) {
-          const boxGeo = new THREE.BoxGeometry(sharpSize[0], sharpSize[1], sharpSize[2]);
-          edgeGeo = new THREE.EdgesGeometry(boxGeo, 20);
-          boxGeo.dispose();
-        } else {
-          edgeGeo = new THREE.EdgesGeometry(obj.geometry, 20);
-        }
-        edgeGeoCache.set(obj.geometry, edgeGeo);
+    let edgeGeo = edgeGeoCache.get(obj.geometry);
+    if (!edgeGeo) {
+      const sharpSize = obj.geometry.userData?.sharpSize as [number, number, number] | undefined;
+      if (sharpSize) {
+        const boxGeo = new THREE.BoxGeometry(sharpSize[0], sharpSize[1], sharpSize[2]);
+        edgeGeo = new THREE.EdgesGeometry(boxGeo, 20);
+        boxGeo.dispose();
+      } else {
+        edgeGeo = new THREE.EdgesGeometry(obj.geometry, 20);
       }
+      edgeGeoCache.set(obj.geometry, edgeGeo);
+    }
+
+    if (!outline) {
       outline = new THREE.LineSegments(
         edgeGeo,
         style === "blueprint" ? bpOutlineMaterial : outlineMaterial,
       );
       outline.userData.isToonOutline = true;
+      outline.userData.sourceGeometry = obj.geometry;
       outline.raycast = () => {};
       outline.renderOrder = 2;
       obj.add(outline);
     } else {
+      if (outline.userData.sourceGeometry !== obj.geometry) {
+        outline.geometry = edgeGeo;
+        outline.userData.sourceGeometry = obj.geometry;
+      }
       outline.material = style === "blueprint" ? bpOutlineMaterial : outlineMaterial;
     }
     outline.visible = true;
@@ -207,8 +280,13 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
         hull.castShadow = false;
         hull.receiveShadow = false;
         obj.add(hull);
+      } else if (hull.geometry !== obj.geometry) {
+        hull.geometry = obj.geometry;
+        hull.scale.set(hullScale[0], hullScale[1], hullScale[2]);
       }
       hull.visible = true;
+    } else if (hull) {
+      hull.visible = false;
     }
   });
 }

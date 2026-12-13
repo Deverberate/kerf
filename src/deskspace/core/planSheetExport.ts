@@ -1,8 +1,19 @@
+import { APP_FILE_PREFIX, APP_WORDMARK } from "../brand";
 import type { ClearanceEvaluation } from "./clearanceMath";
+import { downloadCanvasPng } from "./clipboard";
 import { effectiveBaseDimensions } from "./fitMath";
 import { drawQrToCanvas } from "./qrCode";
 import type { DeskFitReport, DeskItem, DeskSpec, RenderStyle } from "./types";
 import { formatLen, type LengthUnit } from "./units";
+
+export type PlanSheetOrientation = "landscape" | "portrait";
+
+export function planSheetSize(orientation: PlanSheetOrientation = "landscape"): {
+  width: number;
+  height: number;
+} {
+  return orientation === "portrait" ? { width: 1080, height: 1350 } : { width: 1920, height: 1080 };
+}
 
 export interface PlanSheetExportOptions {
   srcCanvas: HTMLCanvasElement;
@@ -14,6 +25,7 @@ export interface PlanSheetExportOptions {
   lightingLabel: string;
   unit: LengthUnit;
   shareUrl: string;
+  orientation?: PlanSheetOrientation;
 }
 
 /** Ellipsize a single text line so it can never run under the QR block. */
@@ -31,11 +43,14 @@ function fitText(
 }
 
 /**
- * Generates and downloads a 1920x1080 architectural Plan Sheet PNG containing:
+ * Generates and downloads an architectural Plan Sheet PNG containing:
  * - Hero 3D render
  * - Scaled 2D top-down plan schematic with rotated footprints & fit indicators
  * - Dimensioned item inventory list + knee clearance summary
  * - Live URL + deterministic scannable QR code
+ *
+ * Landscape is 1920x1080; portrait is a stacked 1080x1350 (4:5) sheet sized
+ * for social feeds, reusing the same drawing routine.
  */
 export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   const {
@@ -48,10 +63,11 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
     lightingLabel,
     unit,
     shareUrl,
+    orientation = "landscape",
   } = opts;
 
-  const width = 1920;
-  const height = 1080;
+  const isPortrait = orientation === "portrait";
+  const { width, height } = planSheetSize(orientation);
   const out = document.createElement("canvas");
   out.width = width;
   out.height = height;
@@ -70,7 +86,7 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   // Header strip
   ctx.fillStyle = "#edf1f5";
   ctx.font = "700 30px Georgia, serif";
-  ctx.fillText("DESKSPACE · PLAN SHEET", 52, 74);
+  ctx.fillText(`${APP_WORDMARK} · PLAN SHEET`, 52, 74);
 
   ctx.fillStyle = "#9fb0c4";
   ctx.font = "500 18px ui-monospace, Menlo, monospace";
@@ -94,10 +110,10 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   ctx.textAlign = "left";
 
   // Left: Hero 3D Viewport Frame
-  const heroX = 52;
+  const heroX = isPortrait ? 40 : 52;
   const heroY = 132;
-  const heroW = 1130;
-  const heroH = 660;
+  const heroW = isPortrait ? width - 80 : 1130;
+  const heroH = isPortrait ? 460 : 660;
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(heroX, heroY, heroW, heroH, 14);
@@ -136,10 +152,10 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   ctx.strokeRect(heroX, heroY, heroW, heroH);
 
   // Right Top: Scaled 2D Top-Down Plan Diagram
-  const planX = 1208;
-  const planY = 132;
-  const planW = 660;
-  const planH = 420;
+  const planX = isPortrait ? 40 : 1208;
+  const planY = isPortrait ? 608 : 132;
+  const planW = isPortrait ? width - 80 : 660;
+  const planH = isPortrait ? 340 : 420;
   ctx.fillStyle = isBp ? "#082047" : "#0e131c";
   ctx.fillRect(planX, planY, planW, planH);
   ctx.strokeStyle = isBp ? "rgba(56,189,248,0.45)" : "rgba(255,255,255,0.16)";
@@ -147,7 +163,7 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
 
   ctx.fillStyle = "#7dd3fc";
   ctx.font = "600 13px ui-monospace, Menlo, monospace";
-  ctx.fillText("2D TOP-DOWN SCHEMATIC PLAN (SCALED)", planX + 18, planY + 26);
+  ctx.fillText(`2D TOP-DOWN SCHEMATIC PLAN (SCALED · ${unit.toUpperCase()})`, planX + 18, planY + 26);
 
   const pad = 48;
   const availW = planW - pad * 2;
@@ -194,8 +210,9 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   ctx.textAlign = "left";
   ctx.fillText(formatLen(desk.depthCm, unit), deskOx + deskPxW + 8, deskOy + deskPxD / 2 + 4);
 
-  // Draw items in scaled schematic
-  for (const { item, w, d } of footprints) {
+  // Draw items in scaled schematic with 1-based callout badges matching the inventory list
+  for (let idx = 0; idx < footprints.length; idx++) {
+    const { item, w, d } = footprints[idx]!;
     const st = fitReport.items[item.id];
     const clr = clearanceReport.items[item.id];
     const hasWarn = (st && !st.fits) || Boolean(clr?.hasConflict);
@@ -213,13 +230,30 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
     ctx.lineWidth = 1.4;
     ctx.strokeRect(-iw / 2, -id / 2, iw, id);
     ctx.restore();
+
+    // Upright callout number badge
+    const badgeR = iw < 14 || id < 14 ? 7 : 9;
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 12, 20, 0.88)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, badgeR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = hasWarn ? "#eb7366" : item.placement === "under_desk" ? "#38bdf8" : "#5ec79a";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "#edf1f5";
+    ctx.font = `700 ${badgeR <= 7 ? 9 : 10}px ui-monospace, Menlo, monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(idx + 1), cx, cy + 0.5);
+    ctx.restore();
   }
 
   // Right Bottom: Item Inventory List
-  const listX = 1208;
-  const listY = 574;
-  const listW = 660;
-  const listH = 448;
+  const listX = isPortrait ? 40 : 1208;
+  const listY = isPortrait ? 964 : 574;
+  const listW = isPortrait ? 616 : 660;
+  const listH = isPortrait ? 346 : 448;
   ctx.fillStyle = isBp ? "#082047" : "#0e131c";
   ctx.fillRect(listX, listY, listW, listH);
   ctx.strokeStyle = isBp ? "rgba(56,189,248,0.45)" : "rgba(255,255,255,0.16)";
@@ -229,21 +263,27 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   ctx.font = "600 13px ui-monospace, Menlo, monospace";
   ctx.fillText("ITEM INVENTORY & CLEARANCE AUDIT", listX + 18, listY + 26);
 
-  const visibleItems = items.slice(0, 12);
+  const maxRows = isPortrait ? 9 : 12;
+  const visibleItems = items.slice(0, maxRows);
   let rowY = listY + 54;
-  for (const item of visibleItems) {
+  for (let idx = 0; idx < visibleItems.length; idx++) {
+    const item = visibleItems[idx]!;
     const st = fitReport.items[item.id];
     const clr = clearanceReport.items[item.id];
     const ok = (!st || st.fits) && !clr?.hasConflict;
 
     ctx.fillStyle = ok ? "#5ec79a" : "#eb7366";
     ctx.beginPath();
-    ctx.arc(listX + 24, rowY - 4, 4, 0, Math.PI * 2);
+    ctx.arc(listX + 22, rowY - 4, 4, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.fillStyle = "#7dd3fc";
+    ctx.font = "700 12px ui-monospace, Menlo, monospace";
+    ctx.fillText(String(idx + 1).padStart(2, "0"), listX + 32, rowY);
 
     ctx.fillStyle = "#edf1f5";
     ctx.font = "600 14px system-ui, sans-serif";
-    ctx.fillText(item.label.slice(0, 26), listX + 38, rowY);
+    ctx.fillText(fitText(ctx, item.label, listW - 230), listX + 56, rowY);
 
     ctx.fillStyle = "#9fb0c4";
     ctx.textAlign = "right";
@@ -256,17 +296,19 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
     ctx.textAlign = "left";
     rowY += 28;
   }
-  if (items.length > 12) {
+  if (items.length > maxRows) {
     ctx.fillStyle = "#64748b";
     ctx.font = "500 12px ui-monospace, Menlo, monospace";
-    ctx.fillText(`+ ${items.length - 12} more items in layout`, listX + 38, rowY);
+    ctx.fillText(`+ ${items.length - maxRows} more items in layout`, listX + 38, rowY);
   }
 
   // Bottom Left Strip: Fit Stats + Live URL + QR Code
-  const footX = 52;
-  const footY = 816;
-  const footW = 1130;
-  const footH = 206;
+  const footX = isPortrait ? 672 : 52;
+  const footY = isPortrait ? 964 : 816;
+  const footW = isPortrait ? width - 672 - 40 : 1130;
+  const footH = isPortrait ? 346 : 206;
+  const footTextW = isPortrait ? footW - 44 : footW - 44 - 200;
+  const footUrlW = isPortrait ? 170 : footW - 44 - 200;
   ctx.fillStyle = isBp ? "#082047" : "#0e131c";
   ctx.fillRect(footX, footY, footW, footH);
   ctx.strokeStyle = isBp ? "rgba(56,189,248,0.45)" : "rgba(255,255,255,0.16)";
@@ -279,7 +321,7 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
   ctx.fillStyle = "#edf1f5";
   ctx.font = "600 18px system-ui, sans-serif";
   ctx.fillText(
-    fitText(ctx, fitReport.summary, footW - 44 - 200),
+    fitText(ctx, fitReport.summary, footTextW),
     footX + 22,
     footY + 66,
   );
@@ -292,7 +334,7 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
       `Knee Bay: ${Math.round(clearanceReport.kneeZone.widthCm)}×${Math.round(clearanceReport.kneeZone.depthCm)} cm (${
         clearanceReport.kneeZone.comfortable ? "Clear" : "Tight"
       }) · Clearance issues: ${clearanceReport.conflictCount}`,
-      footW - 44 - 200,
+      footTextW,
     ),
     footX + 22,
     footY + 96,
@@ -301,22 +343,33 @@ export function exportPlanSheetPng(opts: PlanSheetExportOptions): void {
     fitText(
       ctx,
       "Presets labeled 'Example — editable'. Verify against real gear specs before drilling.",
-      footW - 44 - 200,
+      footTextW,
     ),
     footX + 22,
     footY + 124,
   );
 
+  const qrTooLong = shareUrl.length > 106;
+  const qrUrl = qrTooLong ? new URL(shareUrl).origin : shareUrl;
   ctx.fillStyle = "#7dd3fc";
   ctx.font = "600 15px ui-monospace, Menlo, monospace";
-  ctx.fillText(fitText(ctx, shareUrl, footW - 44 - 200), footX + 22, footY + 172);
+  ctx.fillText(
+    fitText(ctx, qrTooLong ? `${qrUrl} (QR opens app; use Share Link for full JSON)` : shareUrl, footUrlW),
+    footX + 22,
+    footY + 172,
+  );
 
   // Scannable QR Code on bottom right of summary box
-  const qrUrl = shareUrl.length > 100 ? new URL(shareUrl).origin : shareUrl;
-  drawQrToCanvas(ctx, qrUrl, footX + footW - 184, footY + 22, 162);
+  drawQrToCanvas(
+    ctx,
+    qrUrl,
+    footX + footW - 184,
+    isPortrait ? footY + footH - 184 : footY + 22,
+    162,
+  );
 
-  const link = document.createElement("a");
-  link.download = `deskspace-plan-${desk.widthCm}x${desk.depthCm}.png`;
-  link.href = out.toDataURL("image/png");
-  link.click();
+  downloadCanvasPng(
+    out,
+    `${APP_FILE_PREFIX}-plan-${desk.widthCm}x${desk.depthCm}${isPortrait ? "-portrait" : ""}.png`,
+  );
 }
