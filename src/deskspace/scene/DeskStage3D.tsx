@@ -732,6 +732,8 @@ export function DeskStage3D({
             snapshotMode,
             liteMode,
             previewGhost,
+            snapBurst,
+            puffBurst,
           ]}
         />
         <color attach="background" args={[initialBgRef.current]} />
@@ -1948,6 +1950,7 @@ function DragPositionSync({
   };
   reducedMotion: boolean;
 }) {
+  const invalidate = useThree((s) => s.invalidate);
   const skipTilt = reducedMotion;
   const physicsRef = useRef<{
     activeId: string | null;
@@ -1992,6 +1995,7 @@ function DragPositionSync({
           phys.activeId = null;
           phys.lift = 0;
         }
+        if (phys.activeId) invalidate();
       }
       return;
     }
@@ -2150,6 +2154,7 @@ function DragTrailAndSparks({
   renderStyle: RenderStyle;
   reducedMotion: boolean;
 }) {
+  const invalidate = useThree((s) => s.invalidate);
   const lineRef = useRef<THREE.Line>(null);
   const trailPtsRef = useRef<Float32Array>(new Float32Array(TRAIL_COUNT * 3));
   const trailPtsBRef = useRef<Float32Array>(new Float32Array(TRAIL_COUNT * 3));
@@ -2197,12 +2202,14 @@ function DragTrailAndSparks({
   useEffect(() => {
     if (!snapBurst || reducedMotion) return;
     sparkProgressRef.current = 0;
-  }, [snapBurst, reducedMotion]);
+    invalidate();
+  }, [snapBurst, reducedMotion, invalidate]);
 
   useEffect(() => {
     if (!puffBurst || reducedMotion) return;
     puffProgressRef.current = 0;
-  }, [puffBurst, reducedMotion]);
+    invalidate();
+  }, [puffBurst, reducedMotion, invalidate]);
 
   useLayoutEffect(() => {
     if (puffGroupRef.current) {
@@ -2261,12 +2268,16 @@ function DragTrailAndSparks({
       trailOpacityRef.current = 0.94;
     }
 
+    let needsNextFrame = false;
+
     if (!reducedMotion && trailOpacityRef.current > 0.01) {
       if (!draggedItem) {
         trailOpacityRef.current = THREE.MathUtils.damp(trailOpacityRef.current, 0, 9, delta);
         if (trailOpacityRef.current < 0.02) {
           trailOpacityRef.current = 0;
           trailActiveRef.current = false;
+        } else {
+          needsNextFrame = true;
         }
       }
       const mat = lineObj.material as THREE.LineBasicMaterial;
@@ -2289,6 +2300,7 @@ function DragTrailAndSparks({
         child.scale.setScalar(scale);
         child.visible = t < 0.98;
       }
+      needsNextFrame = true;
     } else if (sg) {
       for (let i = 0; i < sg.children.length; i++) {
         sg.children[i]!.visible = false;
@@ -2309,11 +2321,14 @@ function DragTrailAndSparks({
         child.scale.setScalar(puffScale * off[3]);
         child.visible = t < 0.98;
       }
+      needsNextFrame = true;
     } else if (pg) {
       for (let i = 0; i < pg.children.length; i++) {
         pg.children[i]!.visible = false;
       }
     }
+
+    if (needsNextFrame) invalidate();
   });
 
   return (

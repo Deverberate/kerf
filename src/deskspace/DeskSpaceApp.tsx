@@ -486,8 +486,10 @@ export function DeskSpaceApp() {
     setSnapBurst((prev) => ({ xCm, zCm, yCm, color, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
-  // Draggable + Retractable Bottom Dock state
-  const [dockOpen, setDockOpen] = useState(true);
+  // Draggable + Retractable Bottom Dock state (retracted by default on mobile to keep the 3D stage uncluttered)
+  const [dockOpen, setDockOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 900 : true,
+  );
   const [dockOffset, setDockOffset] = useState({ x: 0, y: 0 });
   const dockDragRef = useRef<{
     active: boolean;
@@ -2358,7 +2360,7 @@ export function DeskSpaceApp() {
           />
 
         {/* Mobile Collapsible Bottom-Sheet Inspector (supports both Desk & Item editing below 900px) */}
-        {!fitCheckOpen && (
+        {!fitCheckOpen && (selectedItem || !dockOpen) && (
           <MobileInspectorSheet
             panelSurface={panelSurface}
             desk={desk}
@@ -2373,6 +2375,7 @@ export function DeskSpaceApp() {
             markable={selectedItem ? MARKABLE_KINDS.has(selectedItem.kind) : false}
             expanded={mobileSheetExpanded}
             dockOpen={dockOpen}
+            onOpenDock={() => setDockOpen(true)}
             onToggleExpanded={() => setMobileSheetExpanded((v) => !v)}
             onSetExpanded={setMobileSheetExpanded}
             onUpdateDesk={(updater) => setDesk(updater)}
@@ -2609,7 +2612,7 @@ export function DeskSpaceApp() {
           dockOpen={dockOpen}
           dockOffset={dockOffset}
           dockMoved={dockMoved}
-          hiddenOnMobile={Boolean(selectedItem)}
+          hiddenOnMobile={Boolean(selectedItem) || !dockOpen}
           onSetDockOpen={setDockOpen}
           onResetDockOffset={() => setDockOffset({ x: 0, y: 0 })}
           onDockDragStart={onDockDragStart}

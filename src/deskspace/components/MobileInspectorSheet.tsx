@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Lightbulb,
   Lock,
+  Plus,
   RotateCw,
   SlidersHorizontal,
   Sparkles,
@@ -59,6 +60,7 @@ interface MobileInspectorSheetProps {
   markable: boolean;
   expanded: boolean;
   dockOpen?: boolean;
+  onOpenDock?: () => void;
   onToggleExpanded: () => void;
   onSetExpanded: (open: boolean) => void;
   onUpdateDesk: (updater: (prev: DeskSpec) => DeskSpec) => void;
@@ -85,7 +87,8 @@ export function MobileInspectorSheet({
   unit,
   markable,
   expanded,
-  dockOpen = true,
+  dockOpen = false,
+  onOpenDock,
   onToggleExpanded,
   onSetExpanded,
   onUpdateDesk,
@@ -122,14 +125,12 @@ export function MobileInspectorSheet({
 
   // Compact Desk trigger + sheet when no item is selected on <900px viewports
   if (!selectedItem) {
+    void dockOpen;
     return (
       <div
         className={cx(
           panelSurface,
-          "pointer-events-auto fixed inset-x-2.5 z-20 flex flex-col gap-2 rounded-2xl p-2.5 min-[900px]:hidden",
-          dockOpen
-            ? "bottom-[calc(4.35rem+env(safe-area-inset-bottom,0px))]"
-            : "bottom-[calc(3.1rem+env(safe-area-inset-bottom,0px))]",
+          "pointer-events-auto fixed inset-x-2.5 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl p-2 min-[900px]:hidden",
         )}
       >
         <div
@@ -160,6 +161,20 @@ export function MobileInspectorSheet({
               </div>
             </button>
             <div className="flex shrink-0 items-center gap-1">
+              {onOpenDock && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSetExpanded(false);
+                    onOpenDock();
+                  }}
+                  aria-label="Expand item dock"
+                  className="inline-flex min-h-10 items-center gap-1 rounded-full border border-[#e58f3c]/60 bg-[#e58f3c]/20 px-3 font-mono text-[10.5px] font-semibold text-white active:bg-[#e58f3c]/35"
+                >
+                  <Plus className="size-3.5 text-[#e58f3c]" />
+                  <span>Add</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onUpdateDesk((d) => ({ ...d, locked: !d.locked }))}
