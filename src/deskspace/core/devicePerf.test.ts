@@ -35,4 +35,10 @@ describe("devicePerf low-end detection", () => {
       isLowEndSignals({ cores: null, deviceMemoryGb: null, coarsePointer: false, mobileUserAgent: false, smallScreen: false }),
     ).toBe(false);
   });
+
+  it("allows modern multi-core phones to start in full quality", () => {
+    expect(
+      isLowEndSignals({ cores: 6, deviceMemoryGb: null, coarsePointer: true, mobileUserAgent: true, smallScreen: true }),
+    ).toBe(false);
+  });
 });

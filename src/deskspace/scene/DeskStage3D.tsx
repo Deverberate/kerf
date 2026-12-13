@@ -112,6 +112,8 @@ interface DeskStage3DProps {
   onEdgeBump?: () => void;
   onAlignSnap?: () => void;
   onRenderNowReady?: (renderNow: () => void) => void;
+  touchInteractionMode?: "orbit" | "move";
+  onResetCamera?: () => void;
 }
 
 const DESK_SURFACE_COLORS: Record<DeskSpec["material"], { color: string; roughness: number }> = {
@@ -185,6 +187,8 @@ export function DeskStage3D({
   onEdgeBump,
   onAlignSnap,
   onRenderNowReady,
+  touchInteractionMode = "orbit",
+  onResetCamera,
 }: DeskStage3DProps) {
   const lightingMood = roomTheme.mood;
   const [draggingTarget, setDraggingTarget] = useState<string | null>(null);
@@ -489,6 +493,9 @@ export function DeskStage3D({
 
   const handleItemDragStart = useCallback(
     (id: string, e: ThreeEvent<PointerEvent>) => {
+      if (e.nativeEvent?.pointerType === "touch" && touchInteractionMode === "orbit") {
+        return;
+      }
       const item = itemsByIdRef.current.get(id);
     if (!item || item.locked) return;
     const isTray = item.kind === "drawer_unit" && item.drawerStyle === "under_tray";
@@ -551,7 +558,7 @@ export function DeskStage3D({
     }
     onDragMotion?.();
     },
-    [getDragPlaneForItem, renderStyle, onDragMotion, toDeskLocalCm],
+    [getDragPlaneForItem, renderStyle, onDragMotion, toDeskLocalCm, touchInteractionMode],
   );
 
   const handleResizeDragStart = useCallback(
@@ -602,6 +609,7 @@ export function DeskStage3D({
     (e: ThreeEvent<PointerEvent>) => {
       e.stopPropagation();
       onSelectItem(null);
+      if (e.nativeEvent?.pointerType === "touch" && touchInteractionMode === "orbit") return;
       if (committedDeskRef.current.locked) return;
       if (e.ray.intersectPlane(floorPlane, _dragHit)) {
         dragOffsetRef.current = {
@@ -626,7 +634,7 @@ export function DeskStage3D({
     setDraggingTarget("__desk__");
     onDragMotion?.();
     },
-    [floorPlane, onDragMotion, onSelectItem],
+    [floorPlane, onDragMotion, onSelectItem, touchInteractionMode],
   );
 
   const handleHover = useCallback((id: string, hovering: boolean) => {
@@ -666,12 +674,15 @@ export function DeskStage3D({
   const deskRotY = (-renderDesk.rotationDeg * Math.PI) / 180;
 
   const initialBgRef = useRef(bgColor);
+  const lastMissedTapAtRef = useRef(0);
+  const demandFrameloop = isMobileOptimized && !draggingTarget && cameraMode !== "sweep";
 
   return (
     <div style={{ touchAction: "none" }} className="relative h-full w-full select-none bg-[#07090d]">
       <Canvas
+        frameloop={demandFrameloop ? "demand" : "always"}
         shadows={!liteMode}
-        dpr={liteMode ? 1 : isMobileOptimized ? [1, 1.35] : isLowEnd ? [1, 1.25] : [1, 1.75]}
+        dpr={liteMode ? 1 : isMobileOptimized ? [1, 1.5] : isLowEnd ? [1, 1.25] : [1, 1.75]}
         camera={{
           fov: typeof window !== "undefined" && window.innerWidth < 640 ? 42 : 36,
           near: 0.05,
@@ -694,8 +705,35 @@ export function DeskStage3D({
           onCanvasReady?.(gl.domElement);
           onRenderNowReady?.(() => renderNowRef.current());
         }}
-        onPointerMissed={() => onSelectItem(null)}
+        onPointerMissed={() => {
+          onSelectItem(null);
+          const now = performance.now();
+          if (now - lastMissedTapAtRef.current < 320) {
+            lastMissedTapAtRef.current = 0;
+            onResetCamera?.();
+          } else {
+            lastMissedTapAtRef.current = now;
+          }
+        }}
       >
+        <DemandInvalidator
+          deps={[
+            desk,
+            items,
+            renderStyle,
+            roomTheme,
+            timeOfDay,
+            cameraMode,
+            selectedId,
+            showClearances,
+            showDimensions,
+            explodeMode,
+            hideItems,
+            snapshotMode,
+            liteMode,
+            previewGhost,
+          ]}
+        />
         <color attach="background" args={[initialBgRef.current]} />
         <fog attach="fog" args={[initialBgRef.current, 4.6, 11.5]} />
         <LiteModeSync liteMode={liteMode} isLowEnd={isLowEnd} isMobileOptimized={isMobileOptimized} renderStyle={renderStyle} />
@@ -1282,7 +1320,7 @@ function StudioLighting({
   shadowSize: number;
   reducedMotion: boolean;
 }) {
-  const { gl, scene } = useThree();
+  const { gl, scene, invalidate } = useThree();
   const deskTopY = desk.heightCm * CM_TO_M;
 
   const ambientRef = useRef<THREE.AmbientLight>(null);
@@ -1371,6 +1409,8 @@ function StudioLighting({
         (!spotRef.current || Math.abs(spotRef.current.intensity - spec.spotIntensity) < 0.005))
     ) {
       lightingSettledRef.current = true;
+    } else {
+      invalidate();
     }
   });
 
@@ -2382,6 +2422,11 @@ function GreenResizeHandles({
             <coneGeometry args={[0.028, 0.042, 4]} />
             <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={0.45} roughness={0.3} />
           </mesh>
+          {/* Invisible generous touch hit-target for thumbs */}
+          <mesh position={[0, 0, 0]}>
+            <sphereGeometry args={[0.075, 8, 8]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
         </group>
       ))}
     </group>
@@ -2449,7 +2494,7 @@ const DeskMesh = memo(function DeskMesh({
         obj.raycast = NOOP_RAYCAST;
       }
     });
-  }, [renderStyle, hideItems, deskTopGeo, deskChamferGeo, h]);
+  }, [renderStyle, hideItems, deskTopGeo, deskChamferGeo, h, desk.material, isLowEnd]);
 
   return (
     <group ref={deskGroupRef}>
@@ -2464,6 +2509,7 @@ const DeskMesh = memo(function DeskMesh({
       >
         {isLowEnd ? (
           <meshStandardMaterial
+            key={`${desk.material}-low`}
             color={woodMap ? (desk.material === "walnut" ? "#d9c9bd" : "#e8dfd2") : mat.color}
             map={woodMap}
             roughness={mat.roughness}
@@ -2471,6 +2517,7 @@ const DeskMesh = memo(function DeskMesh({
           />
         ) : (
           <meshPhysicalMaterial
+            key={`${desk.material}-hi`}
             color={woodMap ? (desk.material === "walnut" ? "#d9c9bd" : "#e8dfd2") : mat.color}
             map={woodMap}
             roughnessMap={woodMap ? getWoodRoughnessTexture() : null}
@@ -2770,6 +2817,15 @@ function DustMotes({ desk }: { desk: DeskSpec }) {
   );
 }
 
+function DemandInvalidator({ deps }: { deps: readonly unknown[] }) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    invalidate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return null;
+}
+
 function CameraRig({
   desk,
   items,
@@ -2789,7 +2845,7 @@ function CameraRig({
   hasSelection: boolean;
   focusItemSignal?: { itemId: string; seq: number } | null;
 }) {
-  const { camera, gl, size } = useThree();
+  const { camera, gl, size, invalidate } = useThree();
   const controlsRef = useRef<OrbitControls | null>(null);
   const presetTransitionRef = useRef(true);
   const focusItemIdRef = useRef<string | null>(null);
@@ -2822,13 +2878,16 @@ function CameraRig({
       presetTransitionRef.current = false;
       focusItemIdRef.current = null;
     };
+    const onChange = () => invalidate();
     controls.addEventListener("start", onStart);
+    controls.addEventListener("change", onChange);
     controlsRef.current = controls;
     return () => {
       controls.removeEventListener("start", onStart);
+      controls.removeEventListener("change", onChange);
       controls.dispose();
     };
-  }, [camera, gl]);
+  }, [camera, gl, invalidate]);
 
   useEffect(() => {
     presetTransitionRef.current = true;
@@ -2982,7 +3041,10 @@ function CameraRig({
     controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.1, 1.5);
     controls.target.z = THREE.MathUtils.clamp(controls.target.z, cz - 1.5, cz + 1.5);
 
-    controls.update();
+    const moved = controls.update();
+    if (presetTransitionRef.current || moved) {
+      invalidate();
+    }
   });
 
   return null;

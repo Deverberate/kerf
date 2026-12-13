@@ -9,9 +9,17 @@ export interface DevicePerfSignals {
 }
 
 export function isLowEndSignals(signals: DevicePerfSignals): boolean {
-  if (signals.coarsePointer || signals.mobileUserAgent) return true;
   if (signals.cores !== null && signals.cores <= 4) return true;
   if (signals.deviceMemoryGb !== null && signals.deviceMemoryGb <= 4) return true;
+  // Modern phones/tablets (>4 cores) get full quality + FpsGuardrail fallback;
+  // only fall back immediately on mobile when hardware telemetry is unavailable.
+  if (
+    (signals.coarsePointer || signals.mobileUserAgent) &&
+    signals.cores === null &&
+    signals.deviceMemoryGb === null
+  ) {
+    return true;
+  }
   return false;
 }
 

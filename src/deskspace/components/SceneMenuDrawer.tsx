@@ -155,6 +155,7 @@ export function SceneMenuDrawer({
   onClose,
 }: SceneMenuDrawerProps) {
   const [sceneTab, setSceneTab] = useState<"look" | "view" | "export">("look");
+  const mobileSwipeYRef = useRef<number | null>(null);
   const isSectionOpen = (id: string, fallbackOpen: boolean) =>
     sceneSectionsOpen[id] ?? fallbackOpen;
 
@@ -177,42 +178,68 @@ export function SceneMenuDrawer({
   };
 
   return (
-    <aside
-      aria-hidden={!desktopOpen && !mobileOpen}
-      style={{
-        transform: desktopOpen
-          ? `translate3d(${sceneOffset.x}px, ${sceneOffset.y}px, 0) scale(1)`
-          : `translate3d(${sceneOffset.x}px, ${sceneOffset.y - 12}px, 0) scale(0.97)`,
-      }}
-      onPointerDown={onPanelDragStart}
-      onPointerMove={onPanelDragMove}
-      onPointerUp={onPanelDragEnd}
-      onPointerCancel={onPanelDragEnd}
-      className={cx(
-        panelSurface,
-        "thin-scrollbar absolute right-4 top-[4.75rem] z-20 flex max-h-[calc(100dvh-195px)] w-72 origin-top cursor-grab flex-col gap-3 overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl p-4 transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:cursor-grabbing max-[899px]:fixed max-[899px]:inset-x-2.5 max-[899px]:bottom-[max(0.625rem,env(safe-area-inset-bottom))] max-[899px]:top-auto max-[899px]:z-40 max-[899px]:w-auto max-[899px]:max-h-[72dvh] max-[899px]:cursor-default max-[899px]:p-3.5 max-[899px]:!transform-none",
-        desktopOpen
-          ? "min-[900px]:pointer-events-auto min-[900px]:visible min-[900px]:opacity-100"
-          : "min-[900px]:pointer-events-none min-[900px]:invisible min-[900px]:opacity-0",
-        mobileOpen
-          ? "max-[899px]:pointer-events-auto max-[899px]:visible max-[899px]:opacity-100 max-[899px]:translate-y-0"
-          : "max-[899px]:pointer-events-none max-[899px]:invisible max-[899px]:opacity-0 max-[899px]:translate-y-4",
-      )}
-    >
-      {/* Mobile Header */}
-      <div className="-mx-1 flex shrink-0 items-center justify-between gap-2 border-b border-white/10 px-1 pb-2 min-[900px]:hidden">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white/75">
-          Scene Settings
-        </span>
-        <button
-          type="button"
+    <>
+      {mobileOpen && (
+        <div
+          aria-hidden="true"
           onClick={onClose}
-          aria-label="Close scene settings"
-          className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
+          className="fixed inset-0 z-30 bg-black/45 backdrop-blur-[2px] min-[900px]:hidden"
+        />
+      )}
+      <aside
+        aria-hidden={!desktopOpen && !mobileOpen}
+        style={{
+          transform: desktopOpen
+            ? `translate3d(${sceneOffset.x}px, ${sceneOffset.y}px, 0) scale(1)`
+            : `translate3d(${sceneOffset.x}px, ${sceneOffset.y - 12}px, 0) scale(0.97)`,
+        }}
+        onPointerDown={onPanelDragStart}
+        onPointerMove={onPanelDragMove}
+        onPointerUp={onPanelDragEnd}
+        onPointerCancel={onPanelDragEnd}
+        className={cx(
+          panelSurface,
+          "thin-scrollbar absolute right-4 top-[4.75rem] z-20 flex max-h-[calc(100dvh-195px)] w-72 origin-top cursor-grab flex-col gap-3 overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl p-4 transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:cursor-grabbing max-[899px]:fixed max-[899px]:inset-x-2.5 max-[899px]:bottom-[max(0.625rem,env(safe-area-inset-bottom))] max-[899px]:top-auto max-[899px]:z-40 max-[899px]:w-auto max-[899px]:max-h-[72dvh] max-[899px]:cursor-default max-[899px]:p-3.5 max-[899px]:!transform-none",
+          desktopOpen
+            ? "min-[900px]:pointer-events-auto min-[900px]:visible min-[900px]:opacity-100"
+            : "min-[900px]:pointer-events-none min-[900px]:invisible min-[900px]:opacity-0",
+          mobileOpen
+            ? "max-[899px]:pointer-events-auto max-[899px]:visible max-[899px]:opacity-100 max-[899px]:translate-y-0"
+            : "max-[899px]:pointer-events-none max-[899px]:invisible max-[899px]:opacity-0 max-[899px]:translate-y-4",
+        )}
+      >
+        {/* Mobile Header (supports swipe-down to close) */}
+        <div
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest("button")) return;
+            mobileSwipeYRef.current = e.clientY;
+          }}
+          onPointerUp={(e) => {
+            if (mobileSwipeYRef.current === null) return;
+            const dy = e.clientY - mobileSwipeYRef.current;
+            mobileSwipeYRef.current = null;
+            if (dy > 36) onClose();
+          }}
+          onPointerCancel={() => {
+            mobileSwipeYRef.current = null;
+          }}
+          className="touch-none -mx-1 flex shrink-0 flex-col gap-1 border-b border-white/10 px-1 pb-2 min-[900px]:hidden"
         >
-          <X className="size-4" aria-hidden="true" />
-        </button>
-      </div>
+          <div className="mx-auto h-1 w-9 rounded-full bg-white/25" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white/75">
+              Scene Settings
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close scene settings"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
 
       {/* Desktop Rail Header with [ Inspector | Scene ] tabs */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 pb-2 max-[899px]:hidden">
@@ -822,6 +849,7 @@ export function SceneMenuDrawer({
         </div>
       )}
     </aside>
+    </>
   );
 }
 

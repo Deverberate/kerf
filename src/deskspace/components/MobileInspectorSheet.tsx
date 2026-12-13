@@ -1,5 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   ChevronDown,
   ChevronUp,
   Lightbulb,
@@ -95,7 +99,26 @@ export function MobileInspectorSheet({
   onApplySuggestion,
 }: MobileInspectorSheetProps) {
   const [tab, setTab] = useState<"size" | "mods" | "mark">("size");
+  const [nudgeStep, setNudgeStep] = useState<1 | 5>(1);
+  const swipeStartYRef = useRef<number | null>(null);
   const activeTab = tab === "mark" && !markable ? "size" : tab;
+
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("button, input, select")) return;
+    swipeStartYRef.current = e.clientY;
+  };
+
+  const handleHeaderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (swipeStartYRef.current === null) return;
+    const dy = e.clientY - swipeStartYRef.current;
+    swipeStartYRef.current = null;
+    if (dy > 32) onSetExpanded(false);
+    else if (dy < -32) onSetExpanded(true);
+  };
+
+  const handleHeaderPointerCancel = () => {
+    swipeStartYRef.current = null;
+  };
 
   // Compact Desk trigger + sheet when no item is selected on <900px viewports
   if (!selectedItem) {
@@ -109,48 +132,56 @@ export function MobileInspectorSheet({
             : "bottom-[calc(3.1rem+env(safe-area-inset-bottom,0px))]",
         )}
       >
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onToggleExpanded}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left"
-          >
-            {expanded ? (
-              <ChevronDown className="size-4 shrink-0 text-[#e58f3c]" />
-            ) : (
-              <ChevronUp className="size-4 shrink-0 text-[#e58f3c]" />
-            )}
-            <div className="min-w-0">
-              <p className="truncate font-mono text-[9px] uppercase tracking-[0.12em] text-white/50">
-                Desk · {desk.locked ? "Locked" : "Tap to Resize"}
-              </p>
-              <h3 className="truncate text-xs font-semibold text-white">
-                {desk.label} ({formatLen(desk.widthCm, unit, false)}×{formatLen(desk.depthCm, unit)})
-              </h3>
-            </div>
-          </button>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onUpdateDesk((d) => ({ ...d, locked: !d.locked }))}
-              aria-label={desk.locked ? "Unlock desk position" : "Lock desk position"}
-              className={cx(
-                "rounded-full border p-2",
-                desk.locked
-                  ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
-                  : "border-white/15 bg-white/5 text-white",
-              )}
-            >
-              {desk.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
-            </button>
+        <div
+          onPointerDown={handleHeaderPointerDown}
+          onPointerUp={handleHeaderPointerUp}
+          onPointerCancel={handleHeaderPointerCancel}
+          className="touch-none flex flex-col gap-1"
+        >
+          <div className="mx-auto h-1 w-9 rounded-full bg-white/25" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={onToggleExpanded}
-              aria-label={expanded ? "Collapse desk editor" : "Expand desk editor"}
-              className="rounded-full border border-white/15 bg-white/5 p-2 text-white/80"
+              className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left"
             >
-              <SlidersHorizontal className="size-3.5" />
+              {expanded ? (
+                <ChevronDown className="size-4 shrink-0 text-[#e58f3c]" />
+              ) : (
+                <ChevronUp className="size-4 shrink-0 text-[#e58f3c]" />
+              )}
+              <div className="min-w-0">
+                <p className="truncate font-mono text-[9px] uppercase tracking-[0.12em] text-white/50">
+                  Desk · {desk.locked ? "Locked" : "Tap to Resize"}
+                </p>
+                <h3 className="truncate text-xs font-semibold text-white">
+                  {desk.label} ({formatLen(desk.widthCm, unit, false)}×{formatLen(desk.depthCm, unit)})
+                </h3>
+              </div>
             </button>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onUpdateDesk((d) => ({ ...d, locked: !d.locked }))}
+                aria-label={desk.locked ? "Unlock desk position" : "Lock desk position"}
+                className={cx(
+                  "flex min-h-10 min-w-10 items-center justify-center rounded-full border",
+                  desk.locked
+                    ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
+                    : "border-white/15 bg-white/5 text-white",
+                )}
+              >
+                {desk.locked ? <Lock className="size-4" /> : <Unlock className="size-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={onToggleExpanded}
+                aria-label={expanded ? "Collapse desk editor" : "Expand desk editor"}
+                className="flex min-h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/80"
+              >
+                <SlidersHorizontal className="size-4" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -281,76 +312,84 @@ export function MobileInspectorSheet({
         "pointer-events-auto fixed inset-x-2.5 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl p-2.5 min-[900px]:hidden",
       )}
     >
-      <div className="flex items-center justify-between gap-1.5">
-        <button
-          type="button"
-          onClick={onToggleExpanded}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-        >
-          {expanded ? (
-            <ChevronDown className="size-4 shrink-0 text-[#e58f3c]" />
-          ) : (
-            <ChevronUp className="size-4 shrink-0 text-[#e58f3c]" />
-          )}
-          <div className="min-w-0">
-            <h3 className="truncate text-xs font-semibold text-white">{selectedItem.label}</h3>
-            <span className="block truncate font-mono text-[9.5px] text-white/55">
-              {formatDims(selectedItem.widthCm, selectedItem.depthCm, selectedItem.heightCm, unit)}
-              {selectedFit && !selectedFit.fits ? " · Issue" : ""}
-            </span>
-          </div>
-        </button>
-        <div className="flex shrink-0 items-center gap-1">
+      <div
+        onPointerDown={handleHeaderPointerDown}
+        onPointerUp={handleHeaderPointerUp}
+        onPointerCancel={handleHeaderPointerCancel}
+        className="touch-none flex flex-col gap-1"
+      >
+        <div className="mx-auto h-1 w-9 rounded-full bg-white/25" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-1.5">
           <button
             type="button"
-            onClick={() => onUpdateSelected({ locked: !selectedItem.locked })}
-            className={cx(
-              "rounded-full border p-2",
-              selectedItem.locked
-                ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
-                : "border-white/15 bg-white/5 text-white",
+            onClick={onToggleExpanded}
+            className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 text-left"
+          >
+            {expanded ? (
+              <ChevronDown className="size-4 shrink-0 text-[#e58f3c]" />
+            ) : (
+              <ChevronUp className="size-4 shrink-0 text-[#e58f3c]" />
             )}
-            aria-label={selectedItem.locked ? "Unlock item position" : "Lock item position"}
-          >
-            {selectedItem.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+            <div className="min-w-0">
+              <h3 className="truncate text-xs font-semibold text-white">{selectedItem.label}</h3>
+              <span className="block truncate font-mono text-[9.5px] text-white/55">
+                {formatDims(selectedItem.widthCm, selectedItem.depthCm, selectedItem.heightCm, unit)}
+                {selectedFit && !selectedFit.fits ? " · Issue" : ""}
+              </span>
+            </div>
           </button>
-          <button
-            type="button"
-            onClick={onPlacePerfectly}
-            disabled={selectedItem.locked}
-            className="rounded-full border border-[#5ec79a]/50 bg-[#5ec79a]/15 p-2 text-[#5ec79a] disabled:opacity-40"
-            aria-label="Place perfectly in the best fitting spot"
-            title="Place perfectly"
-          >
-            <Sparkles className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onRotateSelected}
-            className="rounded-full border border-white/15 bg-white/5 p-2 text-white"
-            aria-label="Rotate 90 degrees"
-          >
-            <RotateCw className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={onDeleteSelected}
-            className="rounded-full border border-white/15 bg-white/5 p-2 text-[#eb7366]"
-            aria-label="Remove item"
-          >
-            <Trash2 className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onSetExpanded(false);
-              onClearSelection();
-            }}
-            className="rounded-full border border-white/15 bg-white/5 p-2 text-white/70"
-            aria-label="Close item sheet"
-          >
-            <X className="size-3.5" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => onUpdateSelected({ locked: !selectedItem.locked })}
+              className={cx(
+                "flex min-h-10 min-w-10 items-center justify-center rounded-full border",
+                selectedItem.locked
+                  ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
+                  : "border-white/15 bg-white/5 text-white",
+              )}
+              aria-label={selectedItem.locked ? "Unlock item position" : "Lock item position"}
+            >
+              {selectedItem.locked ? <Lock className="size-4" /> : <Unlock className="size-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onPlacePerfectly}
+              disabled={selectedItem.locked}
+              className="flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[#5ec79a]/50 bg-[#5ec79a]/15 text-[#5ec79a] disabled:opacity-40"
+              aria-label="Place perfectly in the best fitting spot"
+              title="Place perfectly"
+            >
+              <Sparkles className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onRotateSelected}
+              className="flex min-h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white"
+              aria-label="Rotate 90 degrees"
+            >
+              <RotateCw className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              className="flex min-h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#eb7366]"
+              aria-label="Remove item"
+            >
+              <Trash2 className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSetExpanded(false);
+                onClearSelection();
+              }}
+              className="flex min-h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/70"
+              aria-label="Close item sheet"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
         </div>
       </div>
 
@@ -510,6 +549,85 @@ export function MobileInspectorSheet({
                   step={5}
                   onChange={onSetTiltDeg}
                 />
+              </div>
+
+              {/* Thumb Nudge D-Pad for 1 cm / 5 cm precision positioning */}
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 px-2.5 py-2">
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center gap-1">
+                    <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/50">
+                      Nudge
+                    </span>
+                    <span className="font-mono text-[9px] tabular-nums text-white/65">
+                      ({Math.round(selectedItem.xCm)}, {Math.round(selectedItem.zCm)})
+                    </span>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-white/10 bg-black/35 p-0.5">
+                    {([1, 5] as const).map((step) => (
+                      <button
+                        key={step}
+                        type="button"
+                        onClick={() => setNudgeStep(step)}
+                        className={cx(
+                          "min-h-7 rounded-md px-2 font-mono text-[9.5px] transition-colors",
+                          nudgeStep === step
+                            ? "bg-white font-semibold text-[#090b0e]"
+                            : "text-white/65 hover:text-white",
+                        )}
+                      >
+                        {step} cm
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  <span />
+                  <button
+                    type="button"
+                    disabled={selectedItem.locked}
+                    aria-label="Nudge back"
+                    onClick={() =>
+                      onUpdateSelected({ zCm: Math.round((selectedItem.zCm - nudgeStep) * 10) / 10 })
+                    }
+                    className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
+                  >
+                    <ArrowUp className="size-4" />
+                  </button>
+                  <span />
+                  <button
+                    type="button"
+                    disabled={selectedItem.locked}
+                    aria-label="Nudge left"
+                    onClick={() =>
+                      onUpdateSelected({ xCm: Math.round((selectedItem.xCm - nudgeStep) * 10) / 10 })
+                    }
+                    className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
+                  >
+                    <ArrowLeft className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedItem.locked}
+                    aria-label="Nudge forward"
+                    onClick={() =>
+                      onUpdateSelected({ zCm: Math.round((selectedItem.zCm + nudgeStep) * 10) / 10 })
+                    }
+                    className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
+                  >
+                    <ArrowDown className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedItem.locked}
+                    aria-label="Nudge right"
+                    onClick={() =>
+                      onUpdateSelected({ xCm: Math.round((selectedItem.xCm + nudgeStep) * 10) / 10 })
+                    }
+                    className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
+                  >
+                    <ArrowRight className="size-4" />
+                  </button>
+                </div>
               </div>
 
               {selectedClearanceSpec && selectedClearance && selectedClearance.zones.length > 0 && (
@@ -841,30 +959,45 @@ export function MobileInspectorSheet({
 
               <div className="flex items-center justify-between gap-2 pt-1">
                 <span className="font-mono text-[9px] uppercase text-white/50">Finish</span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-0.5">
                   {HARDWARE_FINISHES.map((fin) => (
                     <button
                       key={fin.id}
                       type="button"
                       title={fin.label}
+                      aria-label={`Finish ${fin.label}`}
                       onClick={() => onUpdateSelected({ finishColor: fin.hex })}
-                      className={cx(
-                        "size-5 rounded-full border",
-                        selectedItem.finishColor === fin.hex
-                          ? "scale-110 border-white"
-                          : "border-white/25",
-                      )}
-                      style={{ backgroundColor: fin.hex }}
-                    />
+                      className="flex min-h-10 min-w-10 items-center justify-center rounded-full"
+                    >
+                      <span
+                        className={cx(
+                          "size-5 rounded-full border",
+                          selectedItem.finishColor === fin.hex
+                            ? "scale-110 border-white ring-1 ring-[#e58f3c]"
+                            : "border-white/25",
+                        )}
+                        style={{ backgroundColor: fin.hex }}
+                      />
+                    </button>
                   ))}
                   {ACCENT_GLOW_OPTIONS.slice(0, 2).map((g) => (
                     <button
                       key={g.id}
                       type="button"
+                      aria-label={`Accent ${g.label}`}
                       onClick={() => onUpdateSelected({ accentColor: g.hex })}
-                      className="size-5 rounded-full border border-white/25"
-                      style={{ backgroundColor: g.hex }}
-                    />
+                      className="flex min-h-10 min-w-10 items-center justify-center rounded-full"
+                    >
+                      <span
+                        className={cx(
+                          "size-5 rounded-full border",
+                          selectedItem.accentColor === g.hex
+                            ? "scale-110 border-white ring-1 ring-[#e58f3c]"
+                            : "border-white/25",
+                        )}
+                        style={{ backgroundColor: g.hex }}
+                      />
+                    </button>
                   ))}
                 </div>
               </div>
@@ -880,7 +1013,7 @@ export function MobileInspectorSheet({
                     type="button"
                     onClick={() => onUpdateSelected({ markShape: m.id as LidMarkKind })}
                     className={cx(
-                      "rounded-full border px-2.5 py-1 font-mono text-[9.5px]",
+                      "min-h-9 rounded-full border px-3 py-1 font-mono text-[10px]",
                       (selectedItem.markShape ?? "none") === m.id
                         ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
                         : "border-white/10 text-white/65",
@@ -901,21 +1034,26 @@ export function MobileInspectorSheet({
                 />
               )}
               {(selectedItem.markShape ?? "none") !== "none" && (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1">
                   {MARK_COLOR_OPTIONS.map((c) => (
                     <button
                       key={c.id}
                       type="button"
                       title={c.label}
+                      aria-label={`Mark color ${c.label}`}
                       onClick={() => onUpdateSelected({ markColor: c.hex })}
-                      className={cx(
-                        "size-5 rounded-full border",
-                        (selectedItem.markColor ?? "#eef2f7") === c.hex
-                          ? "border-white ring-1 ring-[#e58f3c]"
-                          : "border-white/20",
-                      )}
-                      style={{ backgroundColor: c.hex }}
-                    />
+                      className="flex min-h-10 min-w-10 items-center justify-center rounded-full"
+                    >
+                      <span
+                        className={cx(
+                          "size-5 rounded-full border",
+                          (selectedItem.markColor ?? "#eef2f7") === c.hex
+                            ? "border-white ring-1 ring-[#e58f3c]"
+                            : "border-white/20",
+                        )}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    </button>
                   ))}
                 </div>
               )}

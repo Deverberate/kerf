@@ -6,7 +6,10 @@ import {
   ChevronDown,
   Command,
   LocateFixed,
+  Move,
+  Orbit,
   Redo2,
+  RotateCcw,
   Ruler,
   ShieldAlert,
   SlidersHorizontal,
@@ -231,6 +234,7 @@ export function DeskSpaceApp() {
   const [unit, setUnit] = useState<LengthUnit>("cm");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
+  const [touchInteractionMode, setTouchInteractionMode] = useState<"orbit" | "move">("orbit");
   const [inspectorTab, setInspectorTab] = useState<"size" | "mods" | "mark">("size");
 
   useEffect(() => {
@@ -1502,9 +1506,15 @@ export function DeskSpaceApp() {
               explodeMode={explodeMode}
               hideItems={hideItems}
               hasSelection={Boolean(selectedId)}
+              touchInteractionMode={touchInteractionMode}
               assembleRevision={assembleRevision}
               reducedMotion={reducedMotion}
               snapBurst={snapBurst}
+              onResetCamera={() => {
+                setCameraMode("hero");
+                setResetRevision((n) => n + 1);
+                triggerActionPopup("CAMERA RESET", "#38bdf8");
+              }}
               onCanvasReady={(el) => {
                 canvasElementRef.current = el;
                 if (!stageReady) {
@@ -1574,7 +1584,7 @@ export function DeskSpaceApp() {
             role="status"
             className={cx(
               panelSurface,
-              "pointer-events-auto absolute left-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+8.2rem)] z-30 flex max-w-[calc(100vw-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/85",
+              "pointer-events-auto absolute left-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+6.25rem)] z-30 flex max-w-[calc(100vw-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/85 min-[960px]:top-[calc(max(0.625rem,env(safe-area-inset-top))+8.2rem)]",
             )}
           >
             <span className="font-semibold uppercase">Layout {compareSlotId} pinned</span>
@@ -2029,6 +2039,139 @@ export function DeskSpaceApp() {
             </div>
           )}
         </header>
+
+        {/* Mobile Quick-Bar (< 960px): Touch Mode Toggle + 1-Tap Viewport Controls */}
+        <div
+          role="toolbar"
+          aria-label="Mobile viewport quick controls"
+          className="pointer-events-none absolute inset-x-0 top-[calc(max(0.625rem,env(safe-area-inset-top))+2.85rem)] z-30 flex justify-center px-2.5 min-[960px]:hidden"
+        >
+          <div
+            className={cx(
+              panelSurface,
+              "pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full px-1.5 py-1 no-scrollbar",
+            )}
+          >
+            <div
+              role="group"
+              aria-label="Touch interaction mode"
+              className="flex shrink-0 items-center rounded-full bg-black/35 p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={touchInteractionMode === "orbit"}
+                onClick={() => {
+                  setTouchInteractionMode("orbit");
+                  triggerActionPopup("ORBIT MODE", "#38bdf8");
+                }}
+                className={cx(
+                  "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                  touchInteractionMode === "orbit"
+                    ? "bg-white font-semibold text-[#090b0e]"
+                    : "text-white/70 hover:text-white",
+                )}
+              >
+                <Orbit className="size-3" aria-hidden="true" />
+                <span>Orbit</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={touchInteractionMode === "move"}
+                onClick={() => {
+                  setTouchInteractionMode("move");
+                  triggerActionPopup("MOVE MODE", "#e58f3c");
+                }}
+                className={cx(
+                  "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                  touchInteractionMode === "move"
+                    ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
+                    : "text-white/70 hover:text-white",
+                )}
+              >
+                <Move className="size-3" aria-hidden="true" />
+                <span>Move</span>
+              </button>
+            </div>
+
+            <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/15" />
+
+            <button
+              type="button"
+              aria-pressed={cameraMode === "top"}
+              onClick={() => {
+                const next = cameraMode === "top" ? "hero" : "top";
+                setCameraMode(next);
+                setResetRevision((n) => n + 1);
+              }}
+              className={cx(
+                "inline-flex min-h-8 shrink-0 items-center rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                cameraMode === "top"
+                  ? "bg-white font-semibold text-[#090b0e]"
+                  : "text-white/75 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              Top
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={showDimensions}
+              onClick={() => {
+                setShowDimensions((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
+                  return next;
+                });
+              }}
+              aria-label="Toggle desk rulers"
+              className={cx(
+                "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                showDimensions
+                  ? "bg-[#e58f3c]/20 text-[#e58f3c]"
+                  : "text-white/75 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              <Ruler className="size-3" aria-hidden="true" />
+              <span>Rulers</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={showClearances}
+              onClick={() => {
+                setShowClearances((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
+                  return next;
+                });
+              }}
+              aria-label="Toggle clearance envelopes"
+              className={cx(
+                "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                showClearances
+                  ? "bg-[#38bdf8]/20 text-[#7dd3fc]"
+                  : "text-white/75 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              <ShieldAlert className="size-3" aria-hidden="true" />
+              <span>Clearance</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCameraMode("hero");
+                setResetRevision((n) => n + 1);
+                triggerActionPopup("CAMERA RESET", "#38bdf8");
+              }}
+              aria-label="Center view"
+              className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <RotateCcw className="size-3" aria-hidden="true" />
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
 
         {/* Right Floating Unified Inspect / Modify HUD */}
         <DesktopInspectorPanel
