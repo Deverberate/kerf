@@ -702,7 +702,7 @@ export function DeskStage3D({
               ? THREE.NoToneMapping
               : THREE.ACESFilmicToneMapping
             : THREE.NoToneMapping,
-          toneMappingExposure: renderStyle === "toon" ? 1 : 1.15,
+          toneMappingExposure: renderStyle === "toon" ? 1 : 1.12,
         }}
         onCreated={({ gl }) => {
           setCanvasEl(gl.domElement);
@@ -2128,7 +2128,7 @@ function LiteModeSync({
   isMobileOptimized: boolean;
   renderStyle: RenderStyle;
 }) {
-  const { gl, setDpr } = useThree();
+  const { gl, scene, setDpr } = useThree();
   useEffect(() => {
     const nextDpr = liteMode ? 1 : isLowEnd ? 1.25 : Math.min(window.devicePixelRatio || 1, isMobileOptimized ? 1.35 : 1.75);
     setDpr(nextDpr);
@@ -2140,8 +2140,9 @@ function LiteModeSync({
         ? THREE.NoToneMapping
         : THREE.ACESFilmicToneMapping
       : THREE.NoToneMapping;
-    gl.toneMappingExposure = renderStyle === "toon" ? 1 : 1.15;
-  }, [gl, setDpr, liteMode, isLowEnd, isMobileOptimized, renderStyle]);
+    gl.toneMappingExposure = renderStyle === "toon" ? 1 : 1.12;
+    scene.environmentIntensity = renderStyle === "studio" ? 1.18 : 0.72;
+  }, [gl, scene, setDpr, liteMode, isLowEnd, isMobileOptimized, renderStyle]);
   return null;
 }
 
@@ -2548,8 +2549,9 @@ const DeskMesh = memo(function DeskMesh({
             roughnessMap={woodMap ? getWoodRoughnessTexture() : null}
             roughness={mat.roughness}
             metalness={desk.material === "matte_black" ? 0.24 : 0.03}
-            clearcoat={0.16}
-            clearcoatRoughness={0.55}
+            clearcoat={0.28}
+            clearcoatRoughness={0.38}
+            envMapIntensity={1.15}
           />
         )}
       </mesh>
@@ -2690,22 +2692,22 @@ function PostEffects({
 
       bloom = new BloomEffect({
         mipmapBlur: true,
-        luminanceThreshold: 1.08,
-        luminanceSmoothing: 0.12,
-        intensity: isBlueprint ? 0.08 : isToon ? 0.3 : 0.56,
-        radius: 0.52,
+        luminanceThreshold: 1.04,
+        luminanceSmoothing: 0.14,
+        intensity: isBlueprint ? 0.08 : isToon ? 0.3 : 0.44,
+        radius: 0.58,
       });
       toneMapping = new ToneMappingEffect({
         mode: isToon || isBlueprint ? ToneMappingMode.LINEAR : ToneMappingMode.ACES_FILMIC,
       });
       vignette = new VignetteEffect({
-        offset: 0.36,
-        darkness: isBlueprint ? 0.14 : isToon ? 0.18 : 0.42,
+        offset: 0.38,
+        darkness: isBlueprint ? 0.14 : isToon ? 0.18 : 0.3,
       });
       noise = new NoiseEffect({
         blendFunction: BlendFunction.SOFT_LIGHT,
       });
-      noise.blendMode.opacity.value = isToon || isBlueprint ? 0 : 0.025;
+      noise.blendMode.opacity.value = isToon || isBlueprint ? 0 : 0.018;
 
       effectPass = new EffectPass(camera, bloom, toneMapping, vignette, noise);
       composer.addPass(renderPass);
@@ -2735,10 +2737,10 @@ function PostEffects({
   useEffect(() => {
     const fx = effectsRef.current;
     if (!fx) return;
-    fx.bloom.intensity = isBlueprint ? 0.08 : isToon ? 0.3 : 0.56;
+    fx.bloom.intensity = isBlueprint ? 0.08 : isToon ? 0.3 : 0.44;
     fx.toneMapping.mode = isToon || isBlueprint ? ToneMappingMode.LINEAR : ToneMappingMode.ACES_FILMIC;
-    fx.vignette.darkness = isBlueprint ? 0.14 : isToon ? 0.18 : 0.42;
-    fx.noise.blendMode.opacity.value = isToon || isBlueprint ? 0 : 0.025;
+    fx.vignette.darkness = isBlueprint ? 0.14 : isToon ? 0.18 : 0.3;
+    fx.noise.blendMode.opacity.value = isToon || isBlueprint ? 0 : 0.018;
   }, [isToon, isBlueprint]);
 
   useEffect(() => {
