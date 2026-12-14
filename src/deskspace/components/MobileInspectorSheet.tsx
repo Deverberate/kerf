@@ -972,6 +972,27 @@ export function MobileInspectorSheet({
                 </div>
               )}
 
+              {(selectedItem.kind === "mouse" || selectedItem.kind === "headphone_stand") && (
+                <button
+                  type="button"
+                  aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                  onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                  className={cx(
+                    "inline-flex items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
+                    selectedItem.rgbEnabled
+                      ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                      : "border-white/15 bg-white/5 text-white/60",
+                  )}
+                >
+                  <span>
+                    {selectedItem.kind === "mouse"
+                      ? "RGB Mouse Lighting"
+                      : "RGB Headphones & Stand"}
+                  </span>
+                  <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
+                </button>
+              )}
+
               <div className="flex items-center justify-between gap-2 pt-1">
                 <span className="font-mono text-[9px] uppercase text-white/50">Finish</span>
                 <div className="flex flex-wrap items-center justify-end gap-0.5">

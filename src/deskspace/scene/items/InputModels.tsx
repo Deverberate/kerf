@@ -221,8 +221,65 @@ export function KeyboardModel({
   );
 }
 
-export function MouseModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
+export function MouseModel({
+  item,
+  w,
+  d,
+  h,
+  lightingMood = "late_night",
+  reducedMotion = false,
+  isLowEnd = false,
+}: {
+  item: DeskItem;
+  w: number;
+  d: number;
+  h: number;
+  lightingMood?: LightingMood;
+  reducedMotion?: boolean;
+  isLowEnd?: boolean;
+}) {
   const color = item.finishColor ?? "#1f242d";
+  const rgbOn = Boolean(item.rgbEnabled);
+  const isDark = lightingMood === "late_night";
+  const rgbGroupRef = useRef<THREE.Group>(null);
+  const rgbMatsRef = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
+  const rgbMixRef = useRef(rgbOn ? 1 : 0);
+  const rgbScratch = useRef(new THREE.Color());
+  const rgbAccumRef = useRef(0);
+
+  useFrame(({ clock }, delta) => {
+    const target = rgbOn ? 1 : 0;
+    const prevMix = rgbMixRef.current;
+    const nextMix = reducedMotion
+      ? target
+      : THREE.MathUtils.damp(prevMix, target, 6.5, Math.min(delta, 0.05));
+    const settled = Math.abs(nextMix - target) < 0.002;
+    const curMix = settled ? target : nextMix;
+    rgbMixRef.current = curMix;
+    const active = curMix > 0.005;
+    const transitioning = Math.abs(curMix - prevMix) > 0.0001 || (settled && prevMix !== target);
+
+    if (transitioning || active) {
+      if (rgbGroupRef.current) rgbGroupRef.current.visible = active;
+      const intensity = (isDark ? 2.4 : 1.5) * curMix;
+      rgbMatsRef.current.forEach((mat) => {
+        if (mat) mat.emissiveIntensity = intensity;
+      });
+    }
+
+    if (!active || reducedMotion) return;
+    rgbAccumRef.current += delta;
+    if (rgbAccumRef.current < (isLowEnd ? 0.12 : 0.06)) return;
+    rgbAccumRef.current = 0;
+    const hue = (clock.getElapsedTime() * 0.16) % 1;
+    rgbMatsRef.current.forEach((mat, idx) => {
+      if (!mat) return;
+      rgbScratch.current.setHSL((hue + idx * 0.18) % 1, 0.95, 0.58);
+      mat.color.copy(rgbScratch.current);
+      mat.emissive.copy(rgbScratch.current);
+    });
+  });
+
   return (
     <group>
       <mesh position={[0, h * 0.44, 0]} scale={[w * 0.5, h * 0.52, d * 0.5]} castShadow receiveShadow>
@@ -241,6 +298,60 @@ export function MouseModel({ item, w, d, h }: { item: DeskItem; w: number; d: nu
         <cylinderGeometry args={[0.006, 0.006, 0.008, 16]} />
         <meshPhysicalMaterial color="#98a2b3" metalness={0.9} roughness={0.2} />
       </mesh>
+      <group ref={rgbGroupRef} visible={rgbOn}>
+        {/* Scroll wheel RGB rim */}
+        <mesh
+          position={[0, h * 0.83, -d * 0.22]}
+          rotation={[0, Math.PI / 2, 0]}
+          userData={{ skipToon: true, skipOutline: true }}
+        >
+          <torusGeometry args={[0.0064, 0.0014, 8, 18]} />
+          <meshStandardMaterial
+            ref={(m) => {
+              rgbMatsRef.current[0] = m;
+            }}
+            color="#38bdf8"
+            emissive="#38bdf8"
+            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.5) : 0}
+            roughness={0.25}
+          />
+        </mesh>
+        {/* Palm accent RGB strip */}
+        <mesh
+          position={[0, h * 0.69, d * 0.2]}
+          rotation={[0.35, 0, 0]}
+          userData={{ skipToon: true, skipOutline: true }}
+        >
+          <boxGeometry args={[w * 0.24, 0.0025, 0.008]} />
+          <meshStandardMaterial
+            ref={(m) => {
+              rgbMatsRef.current[1] = m;
+            }}
+            color="#a855f7"
+            emissive="#a855f7"
+            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.5) : 0}
+            roughness={0.25}
+          />
+        </mesh>
+        {/* Base underglow ring */}
+        <mesh
+          position={[0, 0.0055, 0]}
+          scale={[w * 0.49, 1, d * 0.49]}
+          rotation={[Math.PI / 2, 0, 0]}
+          userData={{ skipToon: true, skipOutline: true }}
+        >
+          <torusGeometry args={[1, 0.045, 8, 28]} />
+          <meshStandardMaterial
+            ref={(m) => {
+              rgbMatsRef.current[2] = m;
+            }}
+            color="#f43f5e"
+            emissive="#f43f5e"
+            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.5) : 0}
+            roughness={0.25}
+          />
+        </mesh>
+      </group>
     </group>
   );
 }

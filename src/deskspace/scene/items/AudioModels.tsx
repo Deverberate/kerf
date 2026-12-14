@@ -1,4 +1,8 @@
-import type { DeskItem } from "../../core/types";
+import { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+
+import type { DeskItem, LightingMood } from "../../core/types";
 import { finishProps, MarkPlane } from "./itemHelpers";
 
 function SpeakerUnit({
@@ -120,10 +124,66 @@ export function AudioInterfaceModel({ item, w, d, h }: { item: DeskItem; w: numb
   );
 }
 
-export function HeadphoneStandModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
+export function HeadphoneStandModel({
+  item,
+  w,
+  d,
+  h,
+  lightingMood = "late_night",
+  reducedMotion = false,
+  isLowEnd = false,
+}: {
+  item: DeskItem;
+  w: number;
+  d: number;
+  h: number;
+  lightingMood?: LightingMood;
+  reducedMotion?: boolean;
+  isLowEnd?: boolean;
+}) {
   const baseR = Math.min(w, d) * 0.45;
   const style = item.standStyle ?? "u_arch";
   const color = item.finishColor ?? "#2c333f";
+  const rgbOn = Boolean(item.rgbEnabled);
+  const isDark = lightingMood === "late_night";
+  const rgbGroupRef = useRef<THREE.Group>(null);
+  const rgbMatsRef = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
+  const rgbMixRef = useRef(rgbOn ? 1 : 0);
+  const rgbScratch = useRef(new THREE.Color());
+  const rgbAccumRef = useRef(0);
+
+  useFrame(({ clock }, delta) => {
+    const target = rgbOn ? 1 : 0;
+    const prevMix = rgbMixRef.current;
+    const nextMix = reducedMotion
+      ? target
+      : THREE.MathUtils.damp(prevMix, target, 6.5, Math.min(delta, 0.05));
+    const settled = Math.abs(nextMix - target) < 0.002;
+    const curMix = settled ? target : nextMix;
+    rgbMixRef.current = curMix;
+    const active = curMix > 0.005;
+    const transitioning = Math.abs(curMix - prevMix) > 0.0001 || (settled && prevMix !== target);
+
+    if (transitioning || active) {
+      if (rgbGroupRef.current) rgbGroupRef.current.visible = active;
+      const intensity = (isDark ? 2.4 : 1.5) * curMix;
+      rgbMatsRef.current.forEach((mat) => {
+        if (mat) mat.emissiveIntensity = intensity;
+      });
+    }
+
+    if (!active || reducedMotion) return;
+    rgbAccumRef.current += delta;
+    if (rgbAccumRef.current < (isLowEnd ? 0.12 : 0.06)) return;
+    rgbAccumRef.current = 0;
+    const hue = (clock.getElapsedTime() * 0.15) % 1;
+    rgbMatsRef.current.forEach((mat, idx) => {
+      if (!mat) return;
+      rgbScratch.current.setHSL((hue + idx * 0.22) % 1, 0.95, 0.58);
+      mat.color.copy(rgbScratch.current);
+      mat.emissive.copy(rgbScratch.current);
+    });
+  });
 
   return (
     <group>
@@ -158,6 +218,59 @@ export function HeadphoneStandModel({ item, w, d, h }: { item: DeskItem; w: numb
         <cylinderGeometry args={[0.04, 0.04, 0.028, 20]} />
         <meshPhysicalMaterial color="#1c2028" roughness={0.45} metalness={0.3} />
       </mesh>
+      <group ref={rgbGroupRef} visible={rgbOn}>
+        {/* Left earcup RGB ring */}
+        <mesh
+          position={[-0.083, h * 0.64, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+          userData={{ skipToon: true, skipOutline: true }}
+        >
+          <torusGeometry args={[0.031, 0.0026, 8, 24]} />
+          <meshStandardMaterial
+            ref={(m) => {
+              rgbMatsRef.current[0] = m;
+            }}
+            color="#38bdf8"
+            emissive="#38bdf8"
+            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.5) : 0}
+            roughness={0.25}
+          />
+        </mesh>
+        {/* Right earcup RGB ring */}
+        <mesh
+          position={[0.083, h * 0.64, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+          userData={{ skipToon: true, skipOutline: true }}
+        >
+          <torusGeometry args={[0.031, 0.0026, 8, 24]} />
+          <meshStandardMaterial
+            ref={(m) => {
+              rgbMatsRef.current[1] = m;
+            }}
+            color="#a855f7"
+            emissive="#a855f7"
+            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.5) : 0}
+            roughness={0.25}
+          />
+        </mesh>
+        {/* Stand base RGB ring */}
+        <mesh
+          position={[0, 0.0165, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+          userData={{ skipToon: true, skipOutline: true }}
+        >
+          <torusGeometry args={[baseR * 0.96, 0.0024, 8, 28]} />
+          <meshStandardMaterial
+            ref={(m) => {
+              rgbMatsRef.current[2] = m;
+            }}
+            color="#f43f5e"
+            emissive="#f43f5e"
+            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.5) : 0}
+            roughness={0.25}
+          />
+        </mesh>
+      </group>
     </group>
   );
 }

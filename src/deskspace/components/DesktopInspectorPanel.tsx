@@ -1465,31 +1465,64 @@ export function DesktopInspectorPanel({
                 </div>
               )}
 
+              {selectedItem.kind === "mouse" && (
+                <button
+                  type="button"
+                  aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                  onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                  className={cx(
+                    "spring-pill inline-flex w-full items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
+                    selectedItem.rgbEnabled
+                      ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                      : "border-white/15 bg-white/5 text-white/60",
+                  )}
+                >
+                  <span>RGB Mouse Lighting</span>
+                  <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
+                </button>
+              )}
+
               {selectedItem.kind === "headphone_stand" && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[9px] uppercase text-white/50">Cradle</span>
-                  <div className="flex gap-1">
-                    {[
-                      { id: "u_arch", label: "U-Arch" },
-                      { id: "post", label: "Post" },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onUpdateSelected({ standStyle: opt.id as "u_arch" | "post" })
-                        }
-                        className={cx(
-                          "rounded-full border px-2.5 py-0.5 font-mono text-[10px]",
-                          (selectedItem.standStyle ?? "u_arch") === opt.id
-                            ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                            : "border-white/15 text-white/60",
-                        )}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[9px] uppercase text-white/50">Cradle</span>
+                    <div className="flex gap-1">
+                      {[
+                        { id: "u_arch", label: "U-Arch" },
+                        { id: "post", label: "Post" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() =>
+                            onUpdateSelected({ standStyle: opt.id as "u_arch" | "post" })
+                          }
+                          className={cx(
+                            "rounded-full border px-2.5 py-0.5 font-mono text-[10px]",
+                            (selectedItem.standStyle ?? "u_arch") === opt.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/60",
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                    onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                    className={cx(
+                      "spring-pill inline-flex w-full items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
+                      selectedItem.rgbEnabled
+                        ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                        : "border-white/15 bg-white/5 text-white/60",
+                    )}
+                  >
+                    <span>RGB Headphones &amp; Stand</span>
+                    <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
+                  </button>
                 </div>
               )}
 

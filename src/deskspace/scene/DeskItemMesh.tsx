@@ -572,7 +572,17 @@ export const DeskItemMesh = memo(function DeskItemMesh({
               isLowEnd={isLowEnd}
             />
           )}
-          {item.kind === "mouse" && <MouseModel item={item} w={w} d={d} h={h} />}
+          {item.kind === "mouse" && (
+            <MouseModel
+              item={item}
+              w={w}
+              d={d}
+              h={h}
+              lightingMood={lightingMood}
+              reducedMotion={reducedMotion}
+              isLowEnd={isLowEnd}
+            />
+          )}
           {item.kind === "mousepad" && <MousepadModel item={item} w={w} d={d} h={h} />}
           {item.kind === "lamp" && <LampModel item={item} w={w} d={d} h={h} reducedMotion={reducedMotion} />}
           {item.kind === "speaker" && <SpeakerModel item={item} w={w} d={d} h={h} />}
@@ -580,7 +590,17 @@ export const DeskItemMesh = memo(function DeskItemMesh({
           {item.kind === "microphone" && <MicrophoneModel item={item} w={w} d={d} h={h} />}
           {item.kind === "mic_arm" && <MicArmModel item={item} w={w} d={d} h={h} />}
           {item.kind === "audio_interface" && <AudioInterfaceModel item={item} w={w} d={d} h={h} />}
-          {item.kind === "headphone_stand" && <HeadphoneStandModel item={item} w={w} d={d} h={h} />}
+          {item.kind === "headphone_stand" && (
+            <HeadphoneStandModel
+              item={item}
+              w={w}
+              d={d}
+              h={h}
+              lightingMood={lightingMood}
+              reducedMotion={reducedMotion}
+              isLowEnd={isLowEnd}
+            />
+          )}
           {item.kind === "notebook" && <NotebookModel item={item} w={w} d={d} h={h} />}
           {item.kind === "phone" && (
             <PhoneModel item={item} w={w} d={d} h={h} lightingMood={lightingMood} />
