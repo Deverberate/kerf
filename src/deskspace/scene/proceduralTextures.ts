@@ -454,75 +454,119 @@ export function getScreenPatternTexture(
   pattern: "off" | "solid" | "gradient" | "grid" | "waves" | "noise",
   colorHex: string,
 ): THREE.CanvasTexture {
-  const key = `screen:${pattern}:${colorHex}`;
+  const key = `screen:v2:${pattern}:${colorHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
+  const W = 1024;
+  const H = 640;
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 320;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext("2d");
 
   if (ctx) {
     if (pattern === "off") {
-      ctx.fillStyle = "#07090d";
-      ctx.fillRect(0, 0, 512, 320);
+      ctx.fillStyle = "#06080c";
+      ctx.fillRect(0, 0, W, H);
     } else if (pattern === "solid") {
       ctx.fillStyle = colorHex;
-      ctx.fillRect(0, 0, 512, 320);
+      ctx.fillRect(0, 0, W, H);
     } else if (pattern === "gradient") {
-      const grad = ctx.createLinearGradient(0, 0, 512, 320);
-      grad.addColorStop(0, "#0b111a");
-      grad.addColorStop(0.55, colorHex);
-      grad.addColorStop(1, "#090d14");
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, "#090e17");
+      grad.addColorStop(0.52, colorHex);
+      grad.addColorStop(1, "#080c13");
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 512, 320);
+      ctx.fillRect(0, 0, W, H);
+
+      const radial = ctx.createRadialGradient(W * 0.35, H * 0.32, 20, W * 0.5, H * 0.5, W * 0.72);
+      radial.addColorStop(0, "rgba(255,255,255,0.14)");
+      radial.addColorStop(1, "rgba(4,6,10,0.42)");
+      ctx.fillStyle = radial;
+      ctx.fillRect(0, 0, W, H);
     } else if (pattern === "grid") {
-      ctx.fillStyle = "#090e15";
-      ctx.fillRect(0, 0, 512, 320);
+      const bg = ctx.createRadialGradient(W * 0.5, H * 0.5, 40, W * 0.5, H * 0.5, W * 0.65);
+      bg.addColorStop(0, "#0d1522");
+      bg.addColorStop(1, "#06090f");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
       ctx.strokeStyle = colorHex;
-      ctx.globalAlpha = 0.38;
+      ctx.globalAlpha = 0.16;
       ctx.lineWidth = 1;
-      for (let x = 0; x <= 512; x += 32) {
+      for (let x = 0; x <= W; x += 32) {
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, 320);
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, H);
         ctx.stroke();
       }
-      for (let y = 0; y <= 320; y += 32) {
+      for (let y = 0; y <= H; y += 32) {
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(512, y);
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(W, y + 0.5);
         ctx.stroke();
       }
+
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = 1.5;
+      for (let x = 0; x <= W; x += 128) {
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, H);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= H; y += 128) {
+        ctx.beginPath();
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(W, y + 0.5);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     } else if (pattern === "waves") {
-      ctx.fillStyle = "#080c12";
-      ctx.fillRect(0, 0, 512, 320);
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#070b12");
+      bg.addColorStop(1, "#0b1220");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
       ctx.strokeStyle = colorHex;
-      ctx.lineWidth = 2.5;
-      for (let w = 0; w < 6; w++) {
-        ctx.globalAlpha = 0.25 + w * 0.1;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let w = 0; w < 7; w++) {
+        ctx.globalAlpha = 0.18 + w * 0.1;
+        ctx.lineWidth = 2 + w * 0.35;
         ctx.beginPath();
-        for (let x = 0; x <= 512; x += 12) {
-          const y = 160 + Math.sin(x * 0.015 + w * 0.7) * (28 + w * 12);
+        for (let x = 0; x <= W; x += 6) {
+          const y = H * 0.5 + Math.sin(x * 0.0085 + w * 0.65) * (44 + w * 20);
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
     } else if (pattern === "noise") {
-      ctx.fillStyle = colorHex;
-      ctx.fillRect(0, 0, 512, 320);
-      ctx.fillStyle = "#07090d";
-      for (let i = 0; i < 2400; i++) {
-        ctx.globalAlpha = (i % 5) * 0.05;
-        ctx.fillRect((i * 73) % 512, (i * 137) % 320, 3, 3);
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, "#0b1018");
+      grad.addColorStop(0.55, colorHex);
+      grad.addColorStop(1, "#080c12");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#06080c";
+      for (let i = 0; i < 9000; i++) {
+        ctx.globalAlpha = ((i % 7) + 1) * 0.025;
+        ctx.fillRect((i * 131) % W, (i * 257) % H, 2, 2);
       }
+      ctx.globalAlpha = 1;
     }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = true;
   cache.set(key, tex);
   return tex;
 }

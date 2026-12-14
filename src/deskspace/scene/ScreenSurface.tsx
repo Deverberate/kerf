@@ -40,70 +40,88 @@ const FRAG_SHADER = /* glsl */ `
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
   }
 
+  float sdRoundedBox(vec2 p, vec2 b, float r) {
+    vec2 q = abs(p) - b + r;
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+  }
+
   void main() {
     vec2 uv = vUv;
-    vec3 base = vec3(0.03, 0.045, 0.07);
+    vec3 base = vec3(0.024, 0.034, 0.056);
     vec3 col = base;
 
     if (uStyle == 0) {
-      // Aurora mesh + subtle editorial workspace UI panes & horizon lines
-      float w1 = sin(uv.x * 3.5 + uTime * 0.45) * 0.15;
-      float w2 = cos(uv.x * 5.2 - uTime * 0.35) * 0.11;
-      float band1 = exp(-pow((uv.y - (0.52 + w1)) * 4.0, 2.0));
-      float band2 = exp(-pow((uv.y - (0.40 + w2)) * 4.8, 2.0));
-      vec3 warmMix = mix(uColor, vec3(0.95, 0.56, 0.24), 0.36);
-      float gridY = smoothstep(0.012, 0.0, abs(fract(uv.y * 5.0 + w1 * 0.35) - 0.5)) * 0.16;
-      col += uColor * band1 * 0.78 + warmMix * band2 * 0.48 + mix(uColor, warmMix, uv.x) * gridY;
+      // Smooth OLED aurora mesh + anti-aliased floating glass window
+      float w1 = sin(uv.x * 3.2 + uTime * 0.42) * 0.13 + cos(uv.x * 1.7 - uTime * 0.22) * 0.05;
+      float w2 = cos(uv.x * 4.6 - uTime * 0.31) * 0.10 + sin(uv.x * 2.1 + uTime * 0.18) * 0.04;
+      float band1 = exp(-pow((uv.y - (0.54 + w1)) * 3.6, 2.0));
+      float band2 = exp(-pow((uv.y - (0.39 + w2)) * 4.2, 2.0));
+      vec3 warmMix = mix(uColor, vec3(0.95, 0.56, 0.24), 0.32);
+      vec3 coolMix = mix(uColor, vec3(0.28, 0.72, 0.96), 0.42);
+      col += coolMix * band1 * 0.72 + warmMix * band2 * 0.46;
+      col += uColor * 0.14 * smoothstep(0.0, 1.0, 1.0 - abs(uv.y - 0.5) * 1.6);
 
-      // Subtle floating studio window card + top bar hint
-      vec2 cardMin = vec2(0.14, 0.18);
-      vec2 cardMax = vec2(0.86, 0.80);
-      if (uv.x > cardMin.x && uv.x < cardMax.x && uv.y > cardMin.y && uv.y < cardMax.y) {
-        col = mix(col, col * 0.55 + vec3(0.06, 0.08, 0.12), 0.42);
-        if (uv.y > 0.72) {
-          col += mix(uColor, vec3(0.9, 0.65, 0.35), 0.4) * 0.18;
-        }
-        float edge = min(min(uv.x - cardMin.x, cardMax.x - uv.x), min(uv.y - cardMin.y, cardMax.y - uv.y));
-        if (edge < 0.008) col += vec3(0.22);
-      }
+      // Anti-aliased rounded floating studio card
+      float dBox = sdRoundedBox(uv - vec2(0.5, 0.49), vec2(0.34, 0.29), 0.03);
+      float cardMask = 1.0 - smoothstep(-0.004, 0.004, dBox);
+      float cardBorder = smoothstep(0.009, 0.002, abs(dBox));
+      vec3 cardBg = mix(col * 0.52, vec3(0.055, 0.075, 0.115), 0.45);
+      float headerBar = smoothstep(0.70, 0.715, uv.y) * cardMask;
+      cardBg += mix(uColor, vec3(0.92, 0.65, 0.38), 0.35) * headerBar * 0.16;
+      col = mix(col, cardBg, cardMask * 0.65);
+      col += mix(uColor, vec3(1.0), 0.55) * cardBorder * 0.22;
     } else if (uStyle == 1) {
-      // Ambient gradient drift + topographic contour lines
+      // Ambient gradient drift + smooth topographic contour lines
       vec2 c1 = vec2(0.5 + sin(uTime * 0.25) * 0.28, 0.5 + cos(uTime * 0.2) * 0.22);
       vec2 c2 = vec2(0.5 - cos(uTime * 0.18) * 0.25, 0.5 - sin(uTime * 0.22) * 0.22);
-      float d1 = smoothstep(0.95, 0.0, length(uv - c1));
-      float d2 = smoothstep(0.9, 0.0, length(uv - c2));
-      float topo = smoothstep(0.04, 0.0, abs(fract((d1 - d2) * 4.5) - 0.5));
-      col += uColor * d1 * 0.7 + (uColor * 0.6 + vec3(0.18, 0.28, 0.38)) * d2 * 0.48 + vec3(0.18) * topo;
+      float d1 = smoothstep(0.98, 0.0, length(uv - c1));
+      float d2 = smoothstep(0.92, 0.0, length(uv - c2));
+      float field = (d1 - d2) * 4.5;
+      float fw = max(fwidth(field), 0.02);
+      float topo = 1.0 - smoothstep(0.0, fw * 1.4, abs(fract(field) - 0.5));
+      col += uColor * d1 * 0.68 + (uColor * 0.6 + vec3(0.18, 0.28, 0.38)) * d2 * 0.46 + vec3(0.16) * topo;
     } else if (uStyle == 2) {
-      // Soft sine waves + horizon glow
+      // Smooth layered sine waves + horizon glow
       for (int i = 0; i < 5; i++) {
         float fi = float(i);
-        float yOff = 0.24 + fi * 0.12 + sin(uv.x * 4.5 + uTime * (0.4 + fi * 0.1) + fi) * 0.06;
-        float line = smoothstep(0.022, 0.0, abs(uv.y - yOff));
-        col += mix(uColor, vec3(0.92, 0.62, 0.32), fi * 0.14) * line * (0.38 + fi * 0.14);
+        float yOff = 0.24 + fi * 0.12 + sin(uv.x * 4.2 + uTime * (0.38 + fi * 0.08) + fi) * 0.058;
+        float dist = abs(uv.y - yOff);
+        float line = smoothstep(0.016, 0.002, dist);
+        float halo = exp(-dist * 26.0) * 0.28;
+        vec3 waveCol = mix(uColor, vec3(0.92, 0.62, 0.32), fi * 0.14);
+        col += waveCol * (line * (0.45 + fi * 0.12) + halo);
       }
-      col += uColor * 0.15 * (1.0 - uv.y);
+      col += uColor * 0.16 * (1.0 - uv.y);
     } else if (uStyle == 3) {
-      // Grid pulse
-      vec2 grid = abs(fract(uv * vec2(12.0, 8.0) - 0.5) - 0.5) / fwidth(uv * vec2(12.0, 8.0));
+      // Anti-aliased grid pulse
+      vec2 coord = uv * vec2(14.0, 9.0);
+      vec2 fw = max(fwidth(coord), vec2(0.015));
+      vec2 grid = abs(fract(coord - 0.5) - 0.5) / fw;
       float line = 1.0 - min(min(grid.x, grid.y), 1.0);
       float pulse = 0.55 + 0.45 * sin(uv.x * 4.0 + uv.y * 3.0 - uTime * 1.1);
-      col += uColor * line * 0.38 * pulse + uColor * 0.08;
+      col += uColor * line * 0.44 * pulse + uColor * 0.10;
     } else {
-      // Starfield / soft bokeh
+      // Starfield / soft bokeh + subtle nebula
+      float neb = exp(-pow(length(uv - vec2(0.46, 0.52)) * 2.1, 2.0));
+      col += uColor * neb * 0.26;
       vec2 st = uv * vec2(18.0, 11.0);
       vec2 id = floor(st);
       vec2 f = fract(st) - 0.5;
       float r = hash(id);
-      if (r > 0.72) {
-        vec2 drift = vec2(sin(uTime * 0.35 + r * 12.0), cos(uTime * 0.28 + r * 9.0)) * 0.18;
+      if (r > 0.70) {
+        vec2 drift = vec2(sin(uTime * 0.35 + r * 12.0), cos(uTime * 0.28 + r * 9.0)) * 0.16;
         float d = length(f - drift);
-        float glow = smoothstep(0.28, 0.02, d) * (0.5 + 0.5 * sin(uTime * 1.4 + r * 20.0));
-        col += mix(uColor, vec3(1.0), 0.35) * glow * 0.85;
+        float glow = smoothstep(0.24, 0.02, d) * (0.55 + 0.45 * sin(uTime * 1.4 + r * 20.0));
+        col += mix(uColor, vec3(1.0), 0.4) * glow * 0.78;
       }
     }
 
-    gl_FragColor = vec4(col * uBrightness, 1.0);
+    // Subtle OLED bezel vignette + soft highlight roll-off (prevents bloom washout)
+    float vig = smoothstep(0.95, 0.25, length((uv - 0.5) * vec2(1.05, 1.15)));
+    col *= mix(0.72, 1.0, vig);
+    col *= uBrightness;
+    col = col / (1.0 + col * 0.22);
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 
@@ -192,21 +210,22 @@ export function ScreenSurface({
 
   if (effectiveMode === "off") {
     return (
-      <mesh position={position} geometry={geometry}>
-        <meshPhysicalMaterial color="#07090d" roughness={0.07} metalness={0.12} clearcoat={1} />
+      <mesh position={position} geometry={geometry} userData={{ skipToon: true }}>
+        <meshPhysicalMaterial color="#07090d" roughness={0.07} metalness={0.12} clearcoat={1} envMapIntensity={0.5} />
       </mesh>
     );
   }
 
   if (effectiveMode === "color") {
     return (
-      <mesh position={position} geometry={geometry}>
+      <mesh position={position} geometry={geometry} userData={{ skipToon: true }}>
         <meshPhysicalMaterial
-          color={screenColor}
+          color="#10141c"
           emissive={screenColor}
-          emissiveIntensity={glow * 1.15}
+          emissiveIntensity={glow * 0.68}
           roughness={0.08}
           clearcoat={1}
+          envMapIntensity={0.45}
         />
       </mesh>
     );
@@ -267,14 +286,16 @@ function StaticPatternScreen({
 }) {
   const tex = useMemo(() => getScreenPatternTexture(pattern, colorHex), [pattern, colorHex]);
   return (
-    <mesh position={position} geometry={geometry}>
+    <mesh position={position} geometry={geometry} userData={{ skipToon: true }}>
       <meshPhysicalMaterial
+        color="#10141c"
         map={tex}
         emissiveMap={tex}
         emissive="#ffffff"
-        emissiveIntensity={glow * 1.2}
+        emissiveIntensity={glow * 0.72}
         roughness={0.06}
         clearcoat={1}
+        envMapIntensity={0.45}
       />
     </mesh>
   );
@@ -303,7 +324,7 @@ function AnimatedShaderScreen({
     () => ({
       uTime: { value: 2.4 },
       uColor: { value: new THREE.Color(colorHex) },
-      uBrightness: { value: brightness * 1.35 },
+      uBrightness: { value: brightness * 0.72 },
       uStyle: { value: STYLE_INDEX[style] },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -313,7 +334,7 @@ function AnimatedShaderScreen({
   useEffect(() => {
     if (!matRef.current) return;
     matRef.current.uniforms.uColor!.value.set(colorHex);
-    matRef.current.uniforms.uBrightness!.value = brightness * 1.35;
+    matRef.current.uniforms.uBrightness!.value = brightness * 0.72;
     matRef.current.uniforms.uStyle!.value = STYLE_INDEX[style];
   }, [colorHex, brightness, style]);
 
@@ -380,6 +401,7 @@ function LocalMediaScreen({
   reducedMotion: boolean;
 }) {
   const invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl);
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
   const [failed, setFailed] = useState(false);
   const lastFrameAtRef = useRef(0);
@@ -435,6 +457,9 @@ function LocalMediaScreen({
       });
       const vTex = new THREE.VideoTexture(video);
       vTex.colorSpace = THREE.SRGBColorSpace;
+      vTex.minFilter = THREE.LinearFilter;
+      vTex.magFilter = THREE.LinearFilter;
+      vTex.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
       setTexture(vTex);
       return () => {
         disposed = true;
@@ -454,6 +479,10 @@ function LocalMediaScreen({
           return;
         }
         loaded.colorSpace = THREE.SRGBColorSpace;
+        loaded.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
+        loaded.minFilter = THREE.LinearMipmapLinearFilter;
+        loaded.magFilter = THREE.LinearFilter;
+        loaded.needsUpdate = true;
         setTexture(loaded);
       },
       undefined,
@@ -480,14 +509,16 @@ function LocalMediaScreen({
   }
 
   return (
-    <mesh position={position} geometry={geometry}>
+    <mesh position={position} geometry={geometry} userData={{ skipToon: true }}>
       <meshPhysicalMaterial
+        color={texture ? "#10141c" : "#0b111a"}
         map={texture}
         emissiveMap={texture}
         emissive={texture ? "#ffffff" : "#0b111a"}
-        emissiveIntensity={texture ? glow * 1.15 : 0.2}
+        emissiveIntensity={texture ? glow * 0.72 : 0.2}
         roughness={0.08}
         clearcoat={1}
+        envMapIntensity={0.45}
       />
     </mesh>
   );
