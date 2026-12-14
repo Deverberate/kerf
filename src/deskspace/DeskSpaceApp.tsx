@@ -6,6 +6,8 @@ import {
   ChevronDown,
   Command,
   Disc3,
+  Eye,
+  EyeOff,
   LayoutGrid,
   LocateFixed,
   MessageSquare,
@@ -18,8 +20,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Undo2,
-  Volume2,
-  VolumeX,
   X,
 } from "lucide-react";
 
@@ -288,7 +288,16 @@ export function DeskSpaceApp() {
   const [roomPanelOpen, setRoomPanelOpen] = useState(false);
   const [sceneMenuOpen, setSceneMenuOpen] = useState(false);
   const [rightRailTab, setRightRailTab] = useState<"inspector" | "scene">("inspector");
-  const [desktopRailOpen, setDesktopRailOpen] = useState(true);
+  const [desktopRailOpen, setDesktopRailOpen] = useState(false);
+  const [zenMode, setZenMode] = useState(false);
+
+  // Auto-open contextual Inspector when user clicks an item in 3D
+  useEffect(() => {
+    if (selectedId) {
+      setRightRailTab("inspector");
+      setDesktopRailOpen(true);
+    }
+  }, [selectedId]);
   const [resetRevision, setResetRevision] = useState(0);
   const [renderStyle, setRenderStyle] = useState<RenderStyle>(
     () => initial.initialView?.renderStyle ?? initial.savedView?.renderStyle ?? "toon",
@@ -771,7 +780,14 @@ export function DeskSpaceApp() {
         setRoomPanelOpen(false);
         setFeedbackOpen(false);
         setFitCheckOpen(false);
+        setZenMode(false);
         setSelectedId(null);
+        return;
+      }
+
+      if ((e.key === "h" || e.key === "H") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setZenMode((v) => !v);
         return;
       }
 
@@ -1732,121 +1748,75 @@ export function DeskSpaceApp() {
           <span className="absolute bottom-0 right-0 h-3 w-3 border-b border-r border-white/18" />
         </div>
 
-        {/* Left-Edge Floating Studio Telemetry & 1-Click Render Mode Card (Desktop >= 960px) */}
-        <aside
-          aria-label="Workstation telemetry"
+        {/* Minimal Zen Exit Pill when Zen Mode (H) is active */}
+        {zenMode && (
+          <div className="pointer-events-none absolute left-5 top-5 z-40">
+            <button
+              type="button"
+              onClick={() => setZenMode(false)}
+              className={cx(
+                panelSurface,
+                "pointer-events-auto inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-[10px] tracking-[0.14em] text-white/85 hover:text-white",
+              )}
+            >
+              <Eye className="size-3.5 text-[#e58f3c]" aria-hidden="true" />
+              <span>{APP_WORDMARK} · Exit Zen (H)</span>
+            </button>
+          </div>
+        )}
+
+        {/* Bottom-Left Compact 3-Way Render Style Switcher (Desktop >= 960px) */}
+        {!zenMode && !heroOpen && (
+          <div
+            role="group"
+            aria-label="Render mode"
+            className={cx(
+              panelSurface,
+              "pointer-events-auto absolute bottom-4 left-5 z-20 hidden items-center gap-0.5 rounded-full p-1 min-[960px]:flex",
+            )}
+          >
+            {(
+              [
+                { id: "studio", label: "Studio" },
+                { id: "toon", label: "Toon" },
+                { id: "blueprint", label: "CAD" },
+              ] as const
+            ).map((mode) => {
+              const active = renderStyle === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={(e) =>
+                    triggerStyleTransition(mode.id, { x: e.clientX, y: e.clientY })
+                  }
+                  className={cx(
+                    "rounded-full px-2.5 py-1 font-mono text-[9.5px] font-medium transition-all",
+                    active
+                      ? mode.id === "toon"
+                        ? "bg-[#e58f3c] font-semibold text-[#090b0e] shadow-sm"
+                        : mode.id === "blueprint"
+                          ? "bg-[#38bdf8] font-semibold text-[#071c3e] shadow-sm"
+                          : "bg-white font-semibold text-[#090b0e] shadow-sm"
+                      : "text-white/60 hover:text-white",
+                  )}
+                >
+                  {mode.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Top HUD Bar — Clean 3-Zone Studio Rail */}
+        {!zenMode && (
+        <header
           className={cx(
-            panelSurface,
-            "pointer-events-auto absolute left-5 top-[4.85rem] z-20 hidden w-[216px] flex-col gap-2.5 rounded-2xl p-3 min-[960px]:flex",
+            "pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-1.5 p-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] transition-opacity duration-200 sm:gap-3 sm:p-5",
+            heroOpen ? "opacity-0" : "opacity-100",
           )}
         >
-          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-            <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/55">
-              Workstation
-            </span>
-            <span className="rounded-full border border-white/12 bg-white/[0.06] px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-[#e58f3c]">
-              {desk.material}
-            </span>
-          </div>
-
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="font-mono text-sm font-semibold tabular-nums tracking-tight text-white">
-              {desk.widthCm}×{desk.depthCm}×{desk.heightCm}
-            </span>
-            <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-white/45">
-              cm · {items.length} items
-            </span>
-          </div>
-
-          {/* Segmented Surface Usage LED Meter */}
-          <div className="space-y-1">
-            <div className="flex items-center justify-between font-mono text-[9.5px]">
-              <span className="uppercase tracking-[0.12em] text-white/50">Surface</span>
-              <span
-                className={cx(
-                  "font-semibold tabular-nums",
-                  !fitReport.allFit
-                    ? "text-[#eb7366]"
-                    : clearanceReport.conflictCount > 0
-                      ? "text-[#e0b354]"
-                      : "text-[#5ec79a]",
-                )}
-              >
-                {100 - fitReport.freeAreaPct}% used
-              </span>
-            </div>
-            <div className="grid grid-cols-10 gap-0.5" aria-hidden="true">
-              {Array.from({ length: 10 }).map((_, idx) => {
-                const filled = (100 - fitReport.freeAreaPct) >= (idx + 1) * 10;
-                const activeColor = !fitReport.allFit
-                  ? "bg-[#eb7366]"
-                  : clearanceReport.conflictCount > 0
-                    ? "bg-[#e0b354]"
-                    : "bg-[#5ec79a]";
-                return (
-                  <span
-                    key={idx}
-                    className={cx(
-                      "h-1.5 rounded-[2px] transition-colors duration-200",
-                      filled ? activeColor : "bg-white/10",
-                    )}
-                  />
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between border-t border-white/10 pt-2 font-mono text-[9.5px]">
-            <span className="uppercase tracking-[0.12em] text-white/50">Knee Bay</span>
-            <span className={clearanceReport.kneeZone.comfortable ? "text-[#5ec79a]" : "text-[#e0b354]"}>
-              {Math.round(clearanceReport.kneeZone.widthCm)}×{Math.round(clearanceReport.kneeZone.depthCm)} cm ·{" "}
-              {clearanceReport.kneeZone.comfortable ? "Clear" : "Tight"}
-            </span>
-          </div>
-
-          {/* 1-Click Visual Render Mode Switcher */}
-          <div className="space-y-1 border-t border-white/10 pt-2">
-            <span className="block font-mono text-[9px] uppercase tracking-[0.14em] text-white/45">
-              Render Mode
-            </span>
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-0.5">
-              {(
-                [
-                  { id: "studio", label: "Studio" },
-                  { id: "toon", label: "Toon" },
-                  { id: "blueprint", label: "CAD" },
-                ] as const
-              ).map((mode) => {
-                const active = renderStyle === mode.id;
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={(e) =>
-                      triggerStyleTransition(mode.id, { x: e.clientX, y: e.clientY })
-                    }
-                    className={cx(
-                      "rounded-lg py-1 font-mono text-[9.5px] font-medium transition-all",
-                      active
-                        ? mode.id === "toon"
-                          ? "bg-[#e58f3c] font-semibold text-[#090b0e] shadow-sm"
-                          : mode.id === "blueprint"
-                            ? "bg-[#38bdf8] font-semibold text-[#071c3e] shadow-sm"
-                            : "bg-white font-semibold text-[#090b0e] shadow-sm"
-                        : "text-white/60 hover:text-white",
-                    )}
-                  >
-                    {mode.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </aside>
-
-        {/* Top HUD Bar — Precision Studio Instrument Rail */}
-        <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-1.5 p-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:gap-3 sm:p-5">
           <div className="pointer-events-auto relative flex min-w-0 items-center gap-1.5 sm:gap-2">
             <div className={cx(panelSurface, "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 sm:gap-2 sm:px-3.5 sm:py-1.5")}>
               <svg viewBox="0 0 64 64" className="size-2.5 shrink-0 text-white sm:size-3" aria-hidden="true" fill="none">
@@ -1874,7 +1844,7 @@ export function DeskSpaceApp() {
                 }}
                 className={cx(
                   panelSurface,
-                  "spring-pill flex max-w-full items-center gap-1.5 overflow-hidden rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:border-white/30 sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[11px]",
+                  "spring-pill flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:border-white/30 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]",
                   !fitReport.allFit
                     ? "text-[#eb7366]"
                     : clearanceReport.conflictCount > 0
@@ -1889,24 +1859,15 @@ export function DeskSpaceApp() {
                 )}
                 <span className="whitespace-nowrap sm:hidden">
                   {fitReport.allFit && clearanceReport.conflictCount === 0
-                    ? `${100 - fitReport.freeAreaPct}% used`
-                    : `${adjustments.length + clearanceReport.conflictCount} issue${
-                        adjustments.length + clearanceReport.conflictCount === 1 ? "" : "s"
-                      } · ${100 - fitReport.freeAreaPct}% used`}
+                    ? `${100 - fitReport.freeAreaPct}%`
+                    : `${adjustments.length + clearanceReport.conflictCount} fix`}
                 </span>
-                <span className="hidden whitespace-nowrap sm:inline lg:hidden">
+                <span className="hidden whitespace-nowrap sm:inline">
                   {fitReport.allFit && clearanceReport.conflictCount === 0
-                    ? `${100 - fitReport.freeAreaPct}% of desk used`
+                    ? `${items.length} fit · ${100 - fitReport.freeAreaPct}%`
                     : `${adjustments.length + clearanceReport.conflictCount} issue${
                         adjustments.length + clearanceReport.conflictCount === 1 ? "" : "s"
-                      } · ${100 - fitReport.freeAreaPct}% used`}
-                </span>
-                <span className="hidden whitespace-nowrap lg:inline">
-                  {clearanceReport.conflictCount > 0 && fitReport.allFit
-                    ? `${fitReport.summary} · ${clearanceReport.conflictCount} clearance issue${
-                        clearanceReport.conflictCount === 1 ? "" : "s"
-                      }`
-                    : fitReport.summary}
+                      }`}
                 </span>
                 <span
                   aria-hidden="true"
@@ -2108,8 +2069,8 @@ export function DeskSpaceApp() {
                   : "text-white/65 hover:bg-white/10 hover:text-white",
               )}
             >
-              <Ruler className="size-3" aria-hidden="true" />
-              <span>Rulers</span>
+              <Ruler className="size-3.5" aria-hidden="true" />
+              <span className="hidden min-[1560px]:inline">Rulers</span>
             </button>
 
             <button
@@ -2130,8 +2091,8 @@ export function DeskSpaceApp() {
                   : "text-white/65 hover:bg-white/10 hover:text-white",
               )}
             >
-              <ShieldAlert className="size-3" aria-hidden="true" />
-              <span>Clearance</span>
+              <ShieldAlert className="size-3.5" aria-hidden="true" />
+              <span className="hidden min-[1560px]:inline">Clearance</span>
             </button>
 
             <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
@@ -2168,28 +2129,6 @@ export function DeskSpaceApp() {
             >
               <Command className="size-3" aria-hidden="true" />
               <span>K</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                unlockAudioFromGesture();
-                setSoundMuted((prev) => {
-                  const next = !prev;
-                  if (!next) playWooshSound(false);
-                  triggerActionPopup(next ? "SOUND MUTED" : "SOUND ON", next ? "#94a3b8" : "#5ec79a");
-                  return next;
-                });
-              }}
-              aria-label={soundMuted ? "Unmute sound" : "Mute sound"}
-              title={soundMuted ? "Unmute sound (M)" : "Mute sound (M)"}
-              className="flex size-7 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              {soundMuted ? (
-                <VolumeX className="size-3.5 text-white/45" aria-hidden="true" />
-              ) : (
-                <Volume2 className="size-3.5" aria-hidden="true" />
-              )}
             </button>
           </div>
 
@@ -2230,11 +2169,11 @@ export function DeskSpaceApp() {
               }}
               className={cx(
                 panelSurface,
-                "spring-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/90 transition-colors hover:border-[#e58f3c]/50 hover:text-white sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[11px]",
+                "spring-pill hidden shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/90 transition-colors hover:border-[#e58f3c]/50 hover:text-white sm:inline-flex sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]",
               )}
             >
-              <LayoutGrid className="size-3 text-[#e58f3c] sm:size-3.5" aria-hidden="true" />
-              <span className="hidden min-[460px]:inline">Showcase</span>
+              <LayoutGrid className="size-3.5 text-[#e58f3c]" aria-hidden="true" />
+              <span className="hidden min-[1560px]:inline">Showcase</span>
             </button>
 
             <button
@@ -2250,19 +2189,18 @@ export function DeskSpaceApp() {
               }}
               className={cx(
                 panelSurface,
-                "spring-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:text-white sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]",
+                "spring-pill hidden size-8 shrink-0 items-center justify-center rounded-full transition-colors hover:text-white sm:inline-flex sm:size-9",
                 ambientPlaying && !soundMuted ? "border-[#e58f3c]/60 text-[#fbbf77]" : "text-white/85",
               )}
             >
               <Disc3
                 className={cx(
-                  "size-3 sm:size-3.5",
+                  "size-3.5",
                   ambientPlaying && !soundMuted ? "animate-spin text-[#e58f3c]" : "text-[#38bdf8]",
                 )}
                 style={{ animationDuration: "4s" }}
                 aria-hidden="true"
               />
-              <span className="hidden xl:inline">Sound</span>
             </button>
 
             <button
@@ -2276,11 +2214,23 @@ export function DeskSpaceApp() {
               title="Feedback & Bug Report"
               className={cx(
                 panelSurface,
-                "spring-pill hidden shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] text-white/85 transition-colors hover:text-white md:inline-flex",
+                "spring-pill hidden size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:text-white sm:size-9 md:inline-flex",
               )}
             >
               <MessageSquare className="size-3.5 text-[#38bdf8]" aria-hidden="true" />
-              <span className="hidden xl:inline">Feedback</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setZenMode(true)}
+              aria-label="Zen View (H)"
+              title="Hide HUD for Clean View (H)"
+              className={cx(
+                panelSurface,
+                "spring-pill hidden size-8 shrink-0 items-center justify-center rounded-full text-white/80 transition-colors hover:text-white sm:size-9 min-[960px]:inline-flex",
+              )}
+            >
+              <EyeOff className="size-3.5" aria-hidden="true" />
             </button>
 
             <button
@@ -2329,7 +2279,6 @@ export function DeskSpaceApp() {
               >
                 <SlidersHorizontal className="size-3 text-[#38bdf8] sm:size-3.5" aria-hidden="true" />
                 <span className="whitespace-nowrap">Scene</span>
-                <span className="hidden whitespace-nowrap text-white/45 lg:inline">· {formatRenderStyleLabel(renderStyle)} · {ROOM_MOOD_PRESETS[roomTheme.mood].label}</span>
                 <ChevronDown
                   className={cx(
                     "size-3 opacity-75 transition-transform duration-200 sm:size-3.5",
@@ -2354,6 +2303,7 @@ export function DeskSpaceApp() {
             </div>
           )}
         </header>
+        )}
 
         {/* Mobile Quick-Bar (< 960px): Touch Mode Toggle + 1-Tap Viewport Controls */}
         <div
@@ -2488,10 +2438,28 @@ export function DeskSpaceApp() {
           </div>
         </div>
 
+        {/* Contextual Trigger Chip when Desktop Right Inspector is Closed */}
+        {!zenMode && !heroOpen && !desktopRailOpen && !fitCheckOpen && (
+          <button
+            type="button"
+            onClick={() => {
+              setRightRailTab("inspector");
+              setDesktopRailOpen(true);
+            }}
+            className={cx(
+              panelSurface,
+              "spring-pill pointer-events-auto absolute right-5 top-[4.85rem] z-20 hidden items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-[10px] text-white/85 transition-colors hover:border-[#e58f3c]/50 hover:text-white min-[900px]:inline-flex",
+            )}
+          >
+            <SlidersHorizontal className="size-3 text-[#e58f3c]" aria-hidden="true" />
+            <span>Edit Desk · {desk.widthCm}×{desk.depthCm}</span>
+          </button>
+        )}
+
         {/* Right Floating Unified Inspect / Modify HUD */}
         <DesktopInspectorPanel
           panelSurface={panelSurface}
-          desktopOpen={desktopRailOpen && !fitCheckOpen && rightRailTab === "inspector"}
+          desktopOpen={!zenMode && desktopRailOpen && !fitCheckOpen && rightRailTab === "inspector"}
           inspectOffset={inspectOffset}
           rightRailTab={rightRailTab}
           onSelectRightRailTab={(tab) => {
@@ -2540,7 +2508,7 @@ export function DeskSpaceApp() {
 
         <SceneMenuDrawer
           panelSurface={panelSurface}
-          desktopOpen={desktopRailOpen && !fitCheckOpen && rightRailTab === "scene"}
+          desktopOpen={!zenMode && desktopRailOpen && !fitCheckOpen && rightRailTab === "scene"}
           mobileOpen={sceneMenuOpen}
           rightRailTab={rightRailTab}
           onSelectRightRailTab={(tab) => {
@@ -2925,6 +2893,7 @@ export function DeskSpaceApp() {
               <div className="space-y-2 text-xs">
                 {[
                   ["⌘K / Ctrl+K", "Open Command Palette"],
+                  ["H", "Toggle Zen Mode (hide HUD)"],
                   ["T", "Cycle render style (Toon / Studio / Blueprint)"],
                   ["L", "Toggle Lite mode (performance)"],
                   ["M", "Mute / unmute sound"],
@@ -2948,23 +2917,25 @@ export function DeskSpaceApp() {
         )}
 
         {/* Draggable + Retractable Categorized Component Dock */}
-        <BottomItemDock
-          panelSurface={panelSurface}
-          renderStyle={renderStyle}
-          dockOpen={dockOpen}
-          dockOffset={dockOffset}
-          dockMoved={dockMoved}
-          hiddenOnMobile={Boolean(selectedItem) || !dockOpen}
-          onSetDockOpen={setDockOpen}
-          onResetDockOffset={() => setDockOffset({ x: 0, y: 0 })}
-          onDockDragStart={onDockDragStart}
-          onDockDragMove={onDockDragMove}
-          onDockDragEnd={onDockDragEnd}
-          onAddItem={(kind) => {
-            handleAddItem(kind);
-            handleDragMotion();
-          }}
-        />
+        {!zenMode && !heroOpen && (
+          <BottomItemDock
+            panelSurface={panelSurface}
+            renderStyle={renderStyle}
+            dockOpen={dockOpen}
+            dockOffset={dockOffset}
+            dockMoved={dockMoved}
+            hiddenOnMobile={Boolean(selectedItem) || !dockOpen}
+            onSetDockOpen={setDockOpen}
+            onResetDockOffset={() => setDockOffset({ x: 0, y: 0 })}
+            onDockDragStart={onDockDragStart}
+            onDockDragMove={onDockDragMove}
+            onDockDragEnd={onDockDragEnd}
+            onAddItem={(kind) => {
+              handleAddItem(kind);
+              handleDragMotion();
+            }}
+          />
+        )}
 
         {/* Setup Showcase Page (smooth transition, browse/publish/import & twist) */}
         {(showcaseOpen || showcaseMounted) && (
