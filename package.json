@@ -1,9 +1,9 @@
 {
-  "name": "rigfit",
+  "name": "kerf",
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "RigFit — an explainable PC compatibility engine with a dimension-aware 3D proof stage.",
+  "description": "Kerf — a 3D desk setup and fit planner with real-time clearance checks.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

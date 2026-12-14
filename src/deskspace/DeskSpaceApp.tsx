@@ -313,13 +313,7 @@ export function DeskSpaceApp() {
   const [liteMode, setLiteMode] = useState<boolean>(
     () => loadLiteModePreference() ?? detectLowEndDevice(),
   );
-  const [showEntryChooser, setShowEntryChooser] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("deskspace-entry-seen-v1") !== "1";
-    } catch {
-      return true;
-    }
-  });
+  const [showEntryChooser, setShowEntryChooser] = useState<boolean>(false);
   const [layoutSlots, setLayoutSlots] = useState<LayoutSlots>(() => loadLayoutSlots());
   const [compareSlotId, setCompareSlotId] = useState<LayoutSlotId | null>(null);
   const [sceneSectionsOpen, setSceneSectionsOpen] = useState<Record<string, boolean>>({});

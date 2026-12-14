@@ -606,7 +606,6 @@ export function ShowcaseView({
               {filteredSetups.map((setup) => {
                 const summary = setupSummaries.get(setup.id) ?? summarizeShowcaseSetup(setup);
                 const isLiked = likedIds.includes(setup.id);
-                const likeCount = setup.baseLikes + (isLiked ? 1 : 0);
 
                 return (
                   <article
@@ -700,7 +699,7 @@ export function ShowcaseView({
                         <button
                           type="button"
                           onClick={() => handleLike(setup.id)}
-                          aria-label={isLiked ? "Unlike setup" : "Like setup"}
+                          aria-label={isLiked ? "Remove from saved" : "Save setup"}
                           className={cx(
                             "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
                             isLiked
@@ -709,7 +708,7 @@ export function ShowcaseView({
                           )}
                         >
                           <Heart className={cx("size-3", isLiked && "fill-current")} aria-hidden="true" />
-                          <span>{likeCount}</span>
+                          <span>{isLiked ? "Saved" : "Save"}</span>
                         </button>
 
                         <div className="flex items-center gap-1.5">

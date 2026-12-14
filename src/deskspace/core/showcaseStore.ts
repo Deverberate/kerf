@@ -31,7 +31,6 @@ export interface ShowcaseSetup {
   renderStyle: RenderStyle;
   desk: DeskSpec;
   items: DeskItem[];
-  baseLikes: number;
 }
 
 export interface ShowcaseSummary {
@@ -50,7 +49,6 @@ const CURATED_META: Record<
     category: Exclude<ShowcaseCategory, "all">;
     notes: string;
     renderStyle: RenderStyle;
-    baseLikes: number;
   }
 > = {
   dorm_study: {
@@ -58,42 +56,36 @@ const CURATED_META: Record<
     category: "study",
     notes: "Compact 120×60 birch footprint tuned for dorms: angled laptop riser frees space for a TKL board, notebook, and warm study lamp.",
     renderStyle: "toon",
-    baseLikes: 42,
   },
   coding_studio: {
     author: "Kerf Studio",
     category: "coding",
     notes: "180×80 matte black dual-system rig with a 34\" ultrawide on a 100 cm shelf, side laptop riser, and smoked-glass mATX tower.",
     renderStyle: "studio",
-    baseLikes: 68,
   },
   video_call: {
     author: "Kerf Studio",
     category: "creator",
     notes: "Creator & call desk on 160×80 walnut: boom arm, key lamp, and audio hub positioned for clean camera framing.",
     renderStyle: "toon",
-    baseLikes: 37,
   },
   music_producer: {
     author: "Kerf Studio",
     category: "music",
     notes: "Symmetrical left/right studio monitors, desktop audio interface, MIDI keys, and headphone stand on a wide 180×80 surface.",
     renderStyle: "studio",
-    baseLikes: 51,
   },
   console_lounge: {
     author: "Kerf Studio",
     category: "gaming",
     notes: "Warm golden-hour 160×80 walnut lounge setup pairing a 34\" display with a flat console and accent chair.",
     renderStyle: "toon",
-    baseLikes: 29,
   },
   studio_print: {
     author: "Kerf Studio",
     category: "creator",
     notes: "Heavy maker & studio bench (200×90) fitting an 88-key weighted piano, 220mm bedslinger 3D printer, A4 printer, and scanner.",
     renderStyle: "blueprint",
-    baseLikes: 54,
   },
 };
 
@@ -103,7 +95,6 @@ export function templateToShowcaseSetup(tpl: DeskLayoutTemplate, index: number):
     category: "coding" as const,
     notes: tpl.note,
     renderStyle: "toon" as const,
-    baseLikes: 20,
   };
   return {
     id: `curated-${tpl.id}`,
@@ -118,7 +109,6 @@ export function templateToShowcaseSetup(tpl: DeskLayoutTemplate, index: number):
     renderStyle: meta.renderStyle,
     desk: { ...tpl.desk },
     items: tpl.items.map((it) => ({ ...it })),
-    baseLikes: meta.baseLikes,
   };
 }
 
@@ -179,7 +169,6 @@ export function loadUserShowcaseSetups(): ShowcaseSetup[] {
             : "toon",
         desk: clean.desk,
         items: clean.items,
-        baseLikes: typeof r.baseLikes === "number" ? r.baseLikes : 1,
       });
     }
     return valid;
@@ -230,7 +219,6 @@ export function publishShowcaseSetup(params: {
     renderStyle: params.renderStyle,
     desk: clean.desk,
     items: clean.items,
-    baseLikes: 1,
   };
   const existing = loadUserShowcaseSetups();
   const next = [entry, ...existing].slice(0, 24);
@@ -274,7 +262,7 @@ export function parseShareLinkToSetup(
   input: string,
   titleOverride?: string,
   authorOverride?: string,
-): { setup: Omit<ShowcaseSetup, "id" | "createdAt" | "baseLikes"> } | { error: string } {
+): { setup: Omit<ShowcaseSetup, "id" | "createdAt"> } | { error: string } {
   const trimmed = input.trim();
   if (!trimmed) return { error: "Paste a Kerf share link first." };
 
