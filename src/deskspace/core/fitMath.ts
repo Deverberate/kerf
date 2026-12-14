@@ -347,7 +347,24 @@ export function getAdjustmentSuggestions(
 
     const halfW = desk.widthCm / 2;
     const halfD = desk.depthCm / 2;
-    const step = 2;
+    const hasSideWing = items.some((it) => it.kind === "side_extension");
+    const itemIdx = items.findIndex((it) => it.id === item.id);
+    const testItems = [...items];
+    const candidate: DeskItem = { ...item };
+    if (itemIdx >= 0) testItems[itemIdx] = candidate;
+
+    const testCandidate = (cx: number, cz: number) => {
+      const dist = Math.hypot(cx - item.xCm, cz - item.zCm);
+      if (dist >= bestDist) return;
+      candidate.xCm = cx;
+      candidate.zCm = cz;
+      const testStatus = evaluateDeskFit(desk, testItems).items[item.id];
+      if (testStatus?.fits) {
+        bestDist = dist;
+        bestX = cx;
+        bestZ = cz;
+      }
+    };
 
     if (item.kind === "side_extension") {
       const { w: wingW, d: wingD } = effectiveFootprint(item);
@@ -361,31 +378,37 @@ export function getAdjustmentSuggestions(
           if (Math.abs(dx) < halfW + wingW * 0.45 && Math.abs(dz) < halfD + wingD * 0.45) {
             continue;
           }
-          const candidate: DeskItem = { ...item, xCm: Math.round(dx), zCm: Math.round(dz) };
-          const testItems = items.map((it) => (it.id === item.id ? candidate : it));
-          const testStatus = evaluateDeskFit(desk, testItems).items[item.id];
-          if (testStatus?.fits) {
-            const dist = Math.hypot(candidate.xCm - item.xCm, candidate.zCm - item.zCm);
-            if (dist < bestDist) {
-              bestDist = dist;
-              bestX = candidate.xCm;
-              bestZ = candidate.zCm;
-            }
-          }
+          testCandidate(Math.round(dx), Math.round(dz));
         }
       }
     } else {
-      for (let dx = -halfW; dx <= halfW; dx += step) {
-        for (let dz = -halfD; dz <= halfD; dz += step) {
-          const candidate: DeskItem = { ...item, xCm: Math.round(dx), zCm: Math.round(dz) };
-          const testItems = items.map((it) => (it.id === item.id ? candidate : it));
-          const testStatus = evaluateDeskFit(desk, testItems).items[item.id];
-          if (testStatus?.fits) {
-            const dist = Math.hypot(candidate.xCm - item.xCm, candidate.zCm - item.zCm);
-            if (dist < bestDist) {
-              bestDist = dist;
-              bestX = candidate.xCm;
-              bestZ = candidate.zCm;
+      const { w: effW, d: effD } = effectiveFootprint(item);
+      const canClampToDesk =
+        item.placement === "on_desk" &&
+        !hasSideWing &&
+        item.rotationDeg % 90 === 0;
+      const minX = canClampToDesk ? -halfW + effW / 2 : -halfW;
+      const maxX = canClampToDesk ? halfW - effW / 2 : halfW;
+      const minZ = canClampToDesk ? -halfD + effD / 2 : -halfD;
+      const maxZ = canClampToDesk ? halfD - effD / 2 : halfD;
+
+      if (minX <= maxX && minZ <= maxZ) {
+        for (let dx = minX; dx <= maxX; dx += 4) {
+          for (let dz = minZ; dz <= maxZ; dz += 4) {
+            testCandidate(Math.round(dx), Math.round(dz));
+          }
+        }
+        // Always check clamped boundaries in case step=4 stepped past the edge
+        testCandidate(Math.round(minX), Math.round(Math.max(minZ, Math.min(maxZ, item.zCm))));
+        testCandidate(Math.round(maxX), Math.round(Math.max(minZ, Math.min(maxZ, item.zCm))));
+        if (bestX !== null && bestZ !== null) {
+          const rMinX = Math.max(minX, bestX - 3);
+          const rMaxX = Math.min(maxX, bestX + 3);
+          const rMinZ = Math.max(minZ, bestZ - 3);
+          const rMaxZ = Math.min(maxZ, bestZ + 3);
+          for (let dx = rMinX; dx <= rMaxX; dx += 1) {
+            for (let dz = rMinZ; dz <= rMaxZ; dz += 1) {
+              testCandidate(Math.round(dx), Math.round(dz));
             }
           }
         }

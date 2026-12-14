@@ -2499,9 +2499,9 @@ const DeskMesh = memo(function DeskMesh({
     return null;
   }, [desk.material]);
   const contactTex = useMemo(() => getContactShadowTexture(), []);
-  const deskTopGeo = useMemo(() => getRoundedBoxGeometry(w, topThickness, d, 0.003, 2), [w, d]);
+  const deskTopGeo = useMemo(() => getRoundedBoxGeometry(w, topThickness, d, 0.003, 1), [w, d]);
   const deskChamferGeo = useMemo(
-    () => getRoundedBoxGeometry(Math.max(0.2, w - 0.016), 0.008, Math.max(0.2, d - 0.016), 0.002, 2),
+    () => getRoundedBoxGeometry(Math.max(0.2, w - 0.016), 0.008, Math.max(0.2, d - 0.016), 0.002, 1),
     [w, d],
   );
 
