@@ -61,6 +61,7 @@ import { BottomItemDock } from "./components/BottomItemDock";
 import { DesktopInspectorPanel } from "./components/DesktopInspectorPanel";
 import type { FeedbackItem } from "./components/FeedbackModal";
 import { GUIDED_TOUR_STEPS, GuidedTourBar } from "./components/GuidedTourBar";
+import { HeroLandingOverlay } from "./components/HeroLandingOverlay";
 import { MobileInspectorSheet } from "./components/MobileInspectorSheet";
 import {
   formatRenderStyleLabel,
@@ -313,6 +314,22 @@ export function DeskSpaceApp() {
     () => loadLiteModePreference() ?? detectLowEndDevice(),
   );
   const [showEntryChooser, setShowEntryChooser] = useState<boolean>(false);
+  const [heroOpen, setHeroOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("kerf_hero_seen_v1") !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const [heroTemplateId, setHeroTemplateId] = useState<string | null>(null);
+  const dismissHero = useCallback(() => {
+    setHeroOpen(false);
+    try {
+      localStorage.setItem("kerf_hero_seen_v1", "1");
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [layoutSlots, setLayoutSlots] = useState<LayoutSlots>(() => loadLayoutSlots());
   const [compareSlotId, setCompareSlotId] = useState<LayoutSlotId | null>(null);
   const [sceneSectionsOpen, setSceneSectionsOpen] = useState<Record<string, boolean>>({});
@@ -2765,6 +2782,27 @@ export function DeskSpaceApp() {
             />
           </Suspense>
         )}
+
+        <HeroLandingOverlay
+          open={heroOpen && !showcaseOpen}
+          activeTemplateId={heroTemplateId}
+          renderStyle={renderStyle}
+          templates={LAYOUT_TEMPLATES}
+          deskWidthCm={desk.widthCm}
+          deskDepthCm={desk.depthCm}
+          freeAreaPct={fitReport.freeAreaPct}
+          allFit={fitReport.allFit}
+          onSelectTemplate={(tpl) => {
+            setHeroTemplateId(tpl.id);
+            handleApplyTemplate(tpl);
+          }}
+          onSelectRenderStyle={(style, origin) => triggerStyleTransition(style, origin)}
+          onEnterStudio={dismissHero}
+          onOpenFitCheck={() => {
+            dismissHero();
+            setFitCheckOpen(true);
+          }}
+        />
 
         {/* Interactive 5-Step Guided Tour Floating Bar */}
         {showEntryChooser && (
