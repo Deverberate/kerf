@@ -346,7 +346,20 @@ export function MobileInspectorSheet({
               <ChevronUp className="size-4 shrink-0 text-[#e58f3c]" />
             )}
             <div className="min-w-0">
-              <h3 className="truncate text-xs font-semibold text-white">{selectedItem.label}</h3>
+              <div className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    "inline-block size-1.5 shrink-0 rounded-full",
+                    selectedFit && !selectedFit.fits
+                      ? "bg-[#eb7366]"
+                      : selectedClearance?.hasConflict
+                        ? "bg-[#e0b354]"
+                        : "bg-[#5ec79a]",
+                  )}
+                />
+                <h3 className="truncate text-xs font-semibold text-white">{selectedItem.label}</h3>
+              </div>
               <span className="block truncate font-mono text-[9.5px] text-white/55">
                 {formatDims(selectedItem.widthCm, selectedItem.depthCm, selectedItem.heightCm, unit)}
                 {selectedFit && !selectedFit.fits ? " · Issue" : ""}

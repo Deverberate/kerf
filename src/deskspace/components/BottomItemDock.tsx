@@ -266,7 +266,7 @@ export function BottomItemDock({
                       "group relative flex shrink-0 items-center gap-1.5 overflow-hidden rounded-lg px-2 py-1 text-left transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out will-change-transform motion-reduce:!transform-none sm:gap-2 sm:rounded-xl sm:px-2.5 sm:py-1.5",
                       renderStyle === "toon"
                         ? "border-2 border-[#080a0f] bg-[#212d42] shadow-[0_2px_0_#080a0f] hover:border-[#e58f3c]/80 hover:bg-[#2a3852] active:translate-y-[1px] active:shadow-none"
-                        : "border border-white/10 bg-white/[0.04] hover:border-[#e58f3c]/60 hover:bg-white/[0.09]",
+                        : "studio-chip",
                     )}
                   >
                     <span

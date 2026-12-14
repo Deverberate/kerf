@@ -185,9 +185,27 @@ export function DesktopInspectorPanel({
         <>
           <div className="flex shrink-0 items-start justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <p className="truncate font-mono text-[9px] uppercase tracking-[0.1em] text-white/45">
-                Example · Editable Name
-              </p>
+              <div className="mb-0.5 flex items-center gap-1.5">
+                <span className="truncate font-mono text-[9px] uppercase tracking-[0.14em] text-white/45">
+                  SPEC · {selectedItem.kind.replace(/_/g, " ")}
+                </span>
+                <span
+                  className={cx(
+                    "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 font-mono text-[8.5px] font-semibold uppercase tracking-[0.08em]",
+                    selectedFit && !selectedFit.fits
+                      ? "bg-[#eb7366]/18 text-[#eb7366]"
+                      : selectedClearance?.hasConflict
+                        ? "bg-[#e0b354]/18 text-[#e0b354]"
+                        : "bg-[#5ec79a]/18 text-[#5ec79a]",
+                  )}
+                >
+                  {selectedFit && !selectedFit.fits
+                    ? "Overlap"
+                    : selectedClearance?.hasConflict
+                      ? "Tight"
+                      : "Clear"}
+                </span>
+              </div>
               <input
                 type="text"
                 aria-label="Item name"

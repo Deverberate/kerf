@@ -106,8 +106,7 @@ import type { SnapBurstSpec } from "./scene/DeskStage3D";
 const DeskStage3D = lazy(() =>
   import("./scene/DeskStage3D").then((m) => ({ default: m.DeskStage3D })),
 );
-const GLASS_STUDIO =
-  "bg-[#0b0e14]/48 backdrop-blur-xl border border-white/14 ring-1 ring-inset ring-white/10 shadow-[0_18px_52px_rgba(0,0,0,0.42)] text-[#edf1f5]";
+const GLASS_STUDIO = "studio-glass";
 const TOON_SURFACE =
   "bg-[#172030]/88 backdrop-blur-md border-2 border-[#080a0f] shadow-[4px_4px_0_rgba(8,10,15,0.92)] text-[#edf1f5]";
 const BLUEPRINT_SURFACE =
@@ -1708,7 +1707,22 @@ export function DeskSpaceApp() {
           </div>
         )}
 
-        {/* Top HUD Bar — Single-Row Responsive Controls */}
+        {/* Subtle CAD Viewport Framing (non-interactive) */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-3 z-10 hidden min-[960px]:block">
+          <span className="absolute left-0 top-0 h-3 w-3 border-l border-t border-white/18" />
+          <span className="absolute right-0 top-0 h-3 w-3 border-r border-t border-white/18" />
+          <span className="absolute bottom-0 left-0 h-3 w-3 border-b border-l border-white/18" />
+          <span className="absolute bottom-0 right-0 h-3 w-3 border-b border-r border-white/18" />
+          <div className="absolute bottom-1 left-2 flex items-center gap-2 font-mono text-[9.5px] uppercase tracking-[0.16em] text-white/35">
+            <span className="inline-block size-1.5 rounded-full bg-[#e58f3c]/70" />
+            <span>
+              STAGE · {desk.widthCm}×{desk.depthCm}×{desk.heightCm} CM · {items.length}{" "}
+              {items.length === 1 ? "ITEM" : "ITEMS"}
+            </span>
+          </div>
+        </div>
+
+        {/* Top HUD Bar — Precision Studio Instrument Rail */}
         <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-1.5 p-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:gap-3 sm:p-5">
           <div className="pointer-events-auto relative flex min-w-0 items-center gap-1.5 sm:gap-2">
             <div className={cx(panelSurface, "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 sm:gap-2 sm:px-3.5 sm:py-1.5")}>
@@ -1721,7 +1735,7 @@ export function DeskSpaceApp() {
               </span>
             </div>
 
-            {/* Interactive Fit Status Pill + Animated Adjustments Dropdown */}
+            {/* Interactive Fit Telemetry Pill + Animated Adjustments Dropdown */}
             <div className="relative min-w-0">
               <button
                 type="button"
@@ -1737,7 +1751,7 @@ export function DeskSpaceApp() {
                 }}
                 className={cx(
                   panelSurface,
-                  "spring-pill flex max-w-full items-center gap-1 overflow-hidden rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:border-white/30 sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]",
+                  "spring-pill flex max-w-full items-center gap-1.5 overflow-hidden rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:border-white/30 sm:gap-2 sm:px-3 sm:py-1.5 sm:text-[11px]",
                   !fitReport.allFit
                     ? "text-[#eb7366]"
                     : clearanceReport.conflictCount > 0
@@ -1770,6 +1784,22 @@ export function DeskSpaceApp() {
                         clearanceReport.conflictCount === 1 ? "" : "s"
                       }`
                     : fitReport.summary}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="hidden h-1.5 w-10 overflow-hidden rounded-full bg-white/10 min-[1180px]:inline-flex"
+                >
+                  <span
+                    className={cx(
+                      "h-full rounded-full transition-[width] duration-300",
+                      !fitReport.allFit
+                        ? "bg-[#eb7366]"
+                        : clearanceReport.conflictCount > 0
+                          ? "bg-[#e0b354]"
+                          : "bg-[#5ec79a]",
+                    )}
+                    style={{ width: `${Math.min(100, Math.max(6, 100 - fitReport.freeAreaPct))}%` }}
+                  />
                 </span>
                 <ChevronDown
                   className={cx(
@@ -2139,9 +2169,9 @@ export function DeskSpaceApp() {
                 setAdjustmentsOpen(false);
               }}
               className={cx(
-                panelSurface,
-                "spring-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors hover:text-white sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[11px]",
-                fitCheckOpen ? "border-[#5ec79a]/60 text-[#5ec79a]" : "text-white/85",
+                renderStyle === "toon" ? panelSurface : "cta-fit-pill",
+                "spring-pill inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 font-mono text-[10px] font-semibold transition-all hover:-translate-y-0.5 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[11px]",
+                fitCheckOpen ? "ring-2 ring-[#5ec79a]/60 text-[#5ec79a]" : "",
               )}
             >
               <Sparkles className="size-3 text-[#5ec79a] sm:size-3.5" aria-hidden="true" />
