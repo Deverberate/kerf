@@ -1713,14 +1713,120 @@ export function DeskSpaceApp() {
           <span className="absolute right-0 top-0 h-3 w-3 border-r border-t border-white/18" />
           <span className="absolute bottom-0 left-0 h-3 w-3 border-b border-l border-white/18" />
           <span className="absolute bottom-0 right-0 h-3 w-3 border-b border-r border-white/18" />
-          <div className="absolute bottom-1 left-2 flex items-center gap-2 font-mono text-[9.5px] uppercase tracking-[0.16em] text-white/35">
-            <span className="inline-block size-1.5 rounded-full bg-[#e58f3c]/70" />
-            <span>
-              STAGE · {desk.widthCm}×{desk.depthCm}×{desk.heightCm} CM · {items.length}{" "}
-              {items.length === 1 ? "ITEM" : "ITEMS"}
+        </div>
+
+        {/* Left-Edge Floating Studio Telemetry & 1-Click Render Mode Card (Desktop >= 960px) */}
+        <aside
+          aria-label="Workstation telemetry"
+          className={cx(
+            panelSurface,
+            "pointer-events-auto absolute left-5 top-[4.85rem] z-20 hidden w-[216px] flex-col gap-2.5 rounded-2xl p-3 min-[960px]:flex",
+          )}
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+            <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/55">
+              Workstation
+            </span>
+            <span className="rounded-full border border-white/12 bg-white/[0.06] px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.08em] text-[#e58f3c]">
+              {desk.material}
             </span>
           </div>
-        </div>
+
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="font-mono text-sm font-semibold tabular-nums tracking-tight text-white">
+              {desk.widthCm}×{desk.depthCm}×{desk.heightCm}
+            </span>
+            <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-white/45">
+              cm · {items.length} items
+            </span>
+          </div>
+
+          {/* Segmented Surface Usage LED Meter */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between font-mono text-[9.5px]">
+              <span className="uppercase tracking-[0.12em] text-white/50">Surface</span>
+              <span
+                className={cx(
+                  "font-semibold tabular-nums",
+                  !fitReport.allFit
+                    ? "text-[#eb7366]"
+                    : clearanceReport.conflictCount > 0
+                      ? "text-[#e0b354]"
+                      : "text-[#5ec79a]",
+                )}
+              >
+                {100 - fitReport.freeAreaPct}% used
+              </span>
+            </div>
+            <div className="grid grid-cols-10 gap-0.5" aria-hidden="true">
+              {Array.from({ length: 10 }).map((_, idx) => {
+                const filled = (100 - fitReport.freeAreaPct) >= (idx + 1) * 10;
+                const activeColor = !fitReport.allFit
+                  ? "bg-[#eb7366]"
+                  : clearanceReport.conflictCount > 0
+                    ? "bg-[#e0b354]"
+                    : "bg-[#5ec79a]";
+                return (
+                  <span
+                    key={idx}
+                    className={cx(
+                      "h-1.5 rounded-[2px] transition-colors duration-200",
+                      filled ? activeColor : "bg-white/10",
+                    )}
+                  />
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between border-t border-white/10 pt-2 font-mono text-[9.5px]">
+            <span className="uppercase tracking-[0.12em] text-white/50">Knee Bay</span>
+            <span className={clearanceReport.kneeZone.comfortable ? "text-[#5ec79a]" : "text-[#e0b354]"}>
+              {Math.round(clearanceReport.kneeZone.widthCm)}×{Math.round(clearanceReport.kneeZone.depthCm)} cm ·{" "}
+              {clearanceReport.kneeZone.comfortable ? "Clear" : "Tight"}
+            </span>
+          </div>
+
+          {/* 1-Click Visual Render Mode Switcher */}
+          <div className="space-y-1 border-t border-white/10 pt-2">
+            <span className="block font-mono text-[9px] uppercase tracking-[0.14em] text-white/45">
+              Render Mode
+            </span>
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-0.5">
+              {(
+                [
+                  { id: "studio", label: "Studio" },
+                  { id: "toon", label: "Toon" },
+                  { id: "blueprint", label: "CAD" },
+                ] as const
+              ).map((mode) => {
+                const active = renderStyle === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={(e) =>
+                      triggerStyleTransition(mode.id, { x: e.clientX, y: e.clientY })
+                    }
+                    className={cx(
+                      "rounded-lg py-1 font-mono text-[9.5px] font-medium transition-all",
+                      active
+                        ? mode.id === "toon"
+                          ? "bg-[#e58f3c] font-semibold text-[#090b0e] shadow-sm"
+                          : mode.id === "blueprint"
+                            ? "bg-[#38bdf8] font-semibold text-[#071c3e] shadow-sm"
+                            : "bg-white font-semibold text-[#090b0e] shadow-sm"
+                        : "text-white/60 hover:text-white",
+                    )}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </aside>
 
         {/* Top HUD Bar — Precision Studio Instrument Rail */}
         <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-1.5 p-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:gap-3 sm:p-5">

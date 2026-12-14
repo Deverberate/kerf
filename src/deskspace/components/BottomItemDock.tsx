@@ -157,60 +157,66 @@ export function BottomItemDock({
       )}
     >
       {dockOpen ? (
-        <div className="pointer-events-auto flex max-w-full flex-col items-center gap-1.5">
-          {/* Compact Category Filter Pill Bar */}
-          <div
-            role="tablist"
-            aria-label="Filter dock items by category"
-            className={cx(
-              panelSurface,
-              "no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-full px-1.5 py-1",
-            )}
-          >
-            {DOCK_CATEGORIES.map((cat) => {
-              const active = activeCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setActiveCategory(cat.id);
-                    trackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
-                  }}
-                  className={cx(
-                    "spring-pill shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[10px] tracking-[0.06em] transition-colors",
-                    active
-                      ? renderStyle === "toon"
-                        ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
-                        : "bg-white font-semibold text-[#090b0e]"
-                      : "text-white/60 hover:bg-white/10 hover:text-white",
-                  )}
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Main Floating Item Dock (scrollbar-free with clean edge fade & arrow buttons) */}
-          <div
-            className={cx(
-              panelSurface,
-              "flex max-w-[min(860px,calc(100vw-1.5rem))] items-center gap-1 rounded-2xl p-1.5 transition-all duration-200 sm:gap-1.5 sm:p-2",
-            )}
-          >
+        <div
+          className={cx(
+            panelSurface,
+            "pointer-events-auto flex max-w-[min(900px,calc(100vw-1.25rem))] flex-col overflow-hidden rounded-2xl transition-all duration-200",
+          )}
+        >
+          {/* Integrated Studio Tray Header: Drag Handle + Category Tabs */}
+          <div className="flex items-center gap-2 border-b border-white/10 bg-white/[0.025] px-2.5 py-1.5 sm:px-3">
             <div
               onPointerDown={onDockDragStart}
               onPointerMove={onDockDragMove}
               onPointerUp={onDockDragEnd}
               onPointerCancel={onDockDragEnd}
               title="Drag dock anywhere"
-              className="flex shrink-0 cursor-grab items-center px-1 text-white/40 hover:text-white/80 active:cursor-grabbing"
+              className="flex shrink-0 cursor-grab items-center gap-1.5 pr-1 text-white/45 hover:text-white/85 active:cursor-grabbing"
             >
-              <GripVertical className="size-4" />
+              <GripVertical className="size-3.5" />
+              <span className="hidden font-mono text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/55 sm:inline">
+                Components
+              </span>
+              <span className="hidden rounded-full bg-white/10 px-1.5 py-0.5 font-mono text-[9px] tabular-nums text-white/70 sm:inline">
+                {visibleTemplates.length}
+              </span>
             </div>
+
+            <div
+              role="tablist"
+              aria-label="Filter dock items by category"
+              className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+            >
+              {DOCK_CATEGORIES.map((cat) => {
+                const active = activeCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setActiveCategory(cat.id);
+                      trackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+                    }}
+                    className={cx(
+                      "spring-pill shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-[0.06em] transition-colors",
+                      active
+                        ? renderStyle === "toon"
+                          ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
+                          : "bg-white font-semibold text-[#090b0e] shadow-sm"
+                        : "text-white/60 hover:bg-white/10 hover:text-white",
+                    )}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Unified Horizontal Component Rail */}
+          <div className="flex items-center gap-1 p-1.5 sm:gap-1.5 sm:p-2">
 
             {visibleTemplates.length > 5 && (
               <button

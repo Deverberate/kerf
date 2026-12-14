@@ -133,6 +133,12 @@ export function DesktopInspectorPanel({
       className={cx(
         panelSurface,
         "thin-scrollbar absolute right-4 top-[4.75rem] z-20 hidden max-h-[calc(100dvh-195px)] w-72 origin-top cursor-grab flex-col gap-3 overflow-y-auto rounded-2xl p-4 transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:cursor-grabbing min-[900px]:flex",
+        selectedItem &&
+          (selectedFit && !selectedFit.fits
+            ? "border-t-2 border-t-[#eb7366]"
+            : selectedClearance?.hasConflict
+              ? "border-t-2 border-t-[#e0b354]"
+              : "border-t-2 border-t-[#5ec79a]"),
         desktopOpen
           ? "pointer-events-auto visible opacity-100"
           : "pointer-events-none invisible opacity-0",
