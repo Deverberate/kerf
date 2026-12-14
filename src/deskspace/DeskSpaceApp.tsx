@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   LocateFixed,
   MessageSquare,
+  MoreHorizontal,
   Move,
   Orbit,
   Redo2,
@@ -290,6 +291,7 @@ export function DeskSpaceApp() {
   const [rightRailTab, setRightRailTab] = useState<"inspector" | "scene">("inspector");
   const [desktopRailOpen, setDesktopRailOpen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   // Auto-open contextual Inspector when user clicks an item in 3D
   useEffect(() => {
@@ -549,10 +551,8 @@ export function DeskSpaceApp() {
     setSnapBurst((prev) => ({ xCm, zCm, yCm, color, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
-  // Draggable + Retractable Bottom Dock state (retracted by default on mobile to keep the 3D stage uncluttered)
-  const [dockOpen, setDockOpen] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 900 : true,
-  );
+  // Draggable + Retractable Bottom Dock state (collapsed to a sleek Add Gear pill by default)
+  const [dockOpen, setDockOpen] = useState(false);
   const [dockOffset, setDockOffset] = useState({ x: 0, y: 0 });
   const dockDragRef = useRef<{
     active: boolean;
@@ -780,6 +780,7 @@ export function DeskSpaceApp() {
         setRoomPanelOpen(false);
         setFeedbackOpen(false);
         setFitCheckOpen(false);
+        setMoreMenuOpen(false);
         setZenMode(false);
         setSelectedId(null);
         return;
@@ -2160,86 +2161,12 @@ export function DeskSpaceApp() {
 
             <button
               type="button"
-              aria-expanded={showcaseOpen}
-              onClick={() => {
-                setShowcaseOpen(true);
-                setSceneMenuOpen(false);
-                setAdjustmentsOpen(false);
-                setFitCheckOpen(false);
-              }}
-              className={cx(
-                panelSurface,
-                "spring-pill hidden shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/90 transition-colors hover:border-[#e58f3c]/50 hover:text-white sm:inline-flex sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-[11px]",
-              )}
-            >
-              <LayoutGrid className="size-3.5 text-[#e58f3c]" aria-hidden="true" />
-              <span className="hidden min-[1560px]:inline">Showcase</span>
-            </button>
-
-            <button
-              type="button"
-              aria-expanded={soundDrawerOpen}
-              aria-label="Open ambient soundstage"
-              title="Ambient Soundstage"
-              onClick={() => {
-                unlockAudioFromGesture();
-                setSoundDrawerOpen((o) => !o);
-                setSceneMenuOpen(false);
-                setAdjustmentsOpen(false);
-              }}
-              className={cx(
-                panelSurface,
-                "spring-pill hidden size-8 shrink-0 items-center justify-center rounded-full transition-colors hover:text-white sm:inline-flex sm:size-9",
-                ambientPlaying && !soundMuted ? "border-[#e58f3c]/60 text-[#fbbf77]" : "text-white/85",
-              )}
-            >
-              <Disc3
-                className={cx(
-                  "size-3.5",
-                  ambientPlaying && !soundMuted ? "animate-spin text-[#e58f3c]" : "text-[#38bdf8]",
-                )}
-                style={{ animationDuration: "4s" }}
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setFeedbackOpen(true);
-                setSceneMenuOpen(false);
-                setAdjustmentsOpen(false);
-              }}
-              aria-label="Open feedback"
-              title="Feedback & Bug Report"
-              className={cx(
-                panelSurface,
-                "spring-pill hidden size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:text-white sm:size-9 md:inline-flex",
-              )}
-            >
-              <MessageSquare className="size-3.5 text-[#38bdf8]" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setZenMode(true)}
-              aria-label="Zen View (H)"
-              title="Hide HUD for Clean View (H)"
-              className={cx(
-                panelSurface,
-                "spring-pill hidden size-8 shrink-0 items-center justify-center rounded-full text-white/80 transition-colors hover:text-white sm:size-9 min-[960px]:inline-flex",
-              )}
-            >
-              <EyeOff className="size-3.5" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
               aria-expanded={fitCheckOpen}
               onClick={() => {
                 setFitCheckOpen((o) => !o);
                 setSceneMenuOpen(false);
                 setAdjustmentsOpen(false);
+                setMoreMenuOpen(false);
               }}
               className={cx(
                 renderStyle === "toon" ? panelSurface : "cta-fit-pill",
@@ -2258,6 +2185,7 @@ export function DeskSpaceApp() {
                 type="button"
                 aria-expanded={sceneMenuOpen || (desktopRailOpen && rightRailTab === "scene")}
                 onClick={() => {
+                  setMoreMenuOpen(false);
                   if (typeof window !== "undefined" && window.innerWidth >= 900) {
                     if (desktopRailOpen && rightRailTab === "scene") {
                       setDesktopRailOpen(false);
@@ -2286,6 +2214,99 @@ export function DeskSpaceApp() {
                   )}
                 />
               </button>
+            </div>
+
+            {/* Compact ••• Menu (Showcase, Sound, Feedback, Zen View) */}
+            <div className="relative">
+              <button
+                type="button"
+                aria-expanded={moreMenuOpen}
+                aria-label="More studio tools"
+                title="Showcase, Sound, Feedback & Zen Mode"
+                onClick={() => {
+                  setMoreMenuOpen((o) => !o);
+                  setSceneMenuOpen(false);
+                  setAdjustmentsOpen(false);
+                }}
+                className={cx(
+                  panelSurface,
+                  "spring-pill inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white/85 transition-colors hover:text-white sm:size-9",
+                  moreMenuOpen && "border-[#e58f3c]/60 text-white",
+                )}
+              >
+                <MoreHorizontal className="size-4" aria-hidden="true" />
+              </button>
+
+              {moreMenuOpen && (
+                <div
+                  className={cx(
+                    panelSurface,
+                    "absolute right-0 top-full z-40 mt-2 flex w-48 flex-col gap-1 rounded-2xl p-1.5 shadow-2xl",
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setShowcaseOpen(true);
+                      setFitCheckOpen(false);
+                    }}
+                    className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 hover:bg-white/10 hover:text-white"
+                  >
+                    <LayoutGrid className="size-3.5 text-[#e58f3c]" aria-hidden="true" />
+                    <span>Showcase Setups</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unlockAudioFromGesture();
+                      setMoreMenuOpen(false);
+                      setSoundDrawerOpen((o) => !o);
+                    }}
+                    className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 hover:bg-white/10 hover:text-white"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Disc3
+                        className={cx(
+                          "size-3.5",
+                          ambientPlaying && !soundMuted ? "animate-spin text-[#e58f3c]" : "text-[#38bdf8]",
+                        )}
+                        style={{ animationDuration: "4s" }}
+                        aria-hidden="true"
+                      />
+                      <span>Ambient Sound</span>
+                    </span>
+                    {ambientPlaying && !soundMuted && (
+                      <span className="size-1.5 rounded-full bg-[#5ec79a]" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setFeedbackOpen(true);
+                    }}
+                    className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 hover:bg-white/10 hover:text-white"
+                  >
+                    <MessageSquare className="size-3.5 text-[#38bdf8]" aria-hidden="true" />
+                    <span>Feedback</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setZenMode(true);
+                    }}
+                    className="hidden items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 hover:bg-white/10 hover:text-white min-[960px]:flex"
+                  >
+                    <span className="flex items-center gap-2">
+                      <EyeOff className="size-3.5 text-white/70" aria-hidden="true" />
+                      <span>Zen View</span>
+                    </span>
+                    <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-white/55">H</kbd>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

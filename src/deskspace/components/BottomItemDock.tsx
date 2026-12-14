@@ -332,16 +332,6 @@ export function BottomItemDock({
                 <span>Snap</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={() => onSetDockOpen(false)}
-              aria-label="Retract item dock"
-              title="Hide dock"
-              className="spring-pill ml-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-white/70 hover:bg-white/15 hover:text-white"
-            >
-              <ChevronDown className="size-3.5" />
-            </button>
           </div>
         </div>
       ) : (
@@ -351,11 +341,11 @@ export function BottomItemDock({
           aria-label="Expand item dock"
           className={cx(
             panelSurface,
-            "pointer-events-auto spring-pill inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-[11px] text-white/80 hover:text-white",
+            "pointer-events-auto spring-pill inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-[10.5px] font-medium text-white/85 hover:border-[#e58f3c]/50 hover:text-white",
           )}
         >
           <ChevronUp className="size-3.5 text-[#e58f3c]" />
-          <span>Add Items</span>
+          <span>Add Gear</span>
         </button>
       )}
     </div>

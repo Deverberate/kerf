@@ -1806,36 +1806,37 @@ export function DesktopInspectorPanel({
               </button>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-1.5">
-            {DESK_PRESETS.map((preset, idx) => {
-              const [name, dims] = preset.label.split(" · ");
-              const isLastOdd = idx === DESK_PRESETS.length - 1 && DESK_PRESETS.length % 2 === 1;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() =>
-                    onUpdateDesk((d) => ({
-                      ...preset,
-                      xCm: d.xCm,
-                      zCm: d.zCm,
-                      rotationDeg: d.rotationDeg,
-                    }))
-                  }
-                  className={cx(
-                    "flex flex-col rounded-xl border px-2.5 py-1.5 text-left transition-colors",
-                    isLastOdd && "col-span-2 flex-row items-center justify-between",
-                    desk.id === preset.id
-                      ? "border-[#e58f3c] bg-[#e58f3c]/15 text-white"
-                      : "border-white/10 text-white/70 hover:border-white/25 hover:text-white",
-                  )}
-                >
-                  <span className="truncate text-[11px] font-medium">{name}</span>
-                  <span className="font-mono text-[9px] tabular-nums text-white/50">{dims}</span>
-                </button>
-              );
-            })}
-          </div>
+          <label className="flex flex-col gap-1">
+            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/45">
+              Desk Preset
+            </span>
+            <select
+              aria-label="Desk preset"
+              value={DESK_PRESETS.some((p) => p.id === desk.id) ? desk.id : "custom"}
+              onChange={(e) => {
+                const preset = DESK_PRESETS.find((p) => p.id === e.target.value);
+                if (!preset) return;
+                onUpdateDesk((d) => ({
+                  ...preset,
+                  xCm: d.xCm,
+                  zCm: d.zCm,
+                  rotationDeg: d.rotationDeg,
+                }));
+              }}
+              className="w-full cursor-pointer rounded-xl border border-white/15 bg-black/35 px-2.5 py-2 font-mono text-[11px] text-white focus:border-[#e58f3c] focus:outline-none"
+            >
+              {desk.id === "custom" && (
+                <option value="custom" className="bg-[#0e131c]">
+                  Custom · {desk.widthCm}×{desk.depthCm} cm
+                </option>
+              )}
+              {DESK_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id} className="bg-[#0e131c]">
+                  {preset.label} cm
+                </option>
+              ))}
+            </select>
+          </label>
           <div className="grid grid-cols-2 gap-1.5 pt-1">
             <StepperNumberInput
               label={`W · ${unit}`}
