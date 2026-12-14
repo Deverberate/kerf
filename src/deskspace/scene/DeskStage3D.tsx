@@ -54,6 +54,7 @@ import { applyRenderStyleToGroup } from "./toonStyle";
 const CM_TO_M = 0.01;
 const NOOP_RAYCAST = () => {};
 const _dragHit = new THREE.Vector3();
+const _trayPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _targetPos = new THREE.Vector3();
 const _targetLook = new THREE.Vector3();
 const _targetUp = new THREE.Vector3(0, 1, 0);
@@ -83,6 +84,7 @@ interface DeskStage3DProps {
   resetRevision: number;
   renderStyle?: RenderStyle;
   explodeMode?: boolean;
+  paused?: boolean;
   assembleRevision?: number;
   reducedMotion?: boolean;
   snapBurst?: SnapBurstSpec | null;
@@ -170,6 +172,7 @@ export function DeskStage3D({
   showDimensions = false,
   snapshotMode = false,
   liteMode = false,
+  paused = false,
   unit = "cm",
   previewGhost = null,
   adjustments = [],
@@ -484,7 +487,8 @@ export function DeskStage3D({
           0.05,
           (committedDeskRef.current.heightCm - 3.2 - item.heightCm) * CM_TO_M,
         );
-        return new THREE.Plane(new THREE.Vector3(0, 1, 0), -trayY);
+        _trayPlane.constant = -trayY;
+        return _trayPlane;
       }
       return floorPlane;
     },
@@ -680,7 +684,7 @@ export function DeskStage3D({
   return (
     <div style={{ touchAction: "none" }} className="relative h-full w-full select-none bg-[#07090d]">
       <Canvas
-        frameloop={demandFrameloop ? "demand" : "always"}
+        frameloop={paused ? "never" : demandFrameloop ? "demand" : "always"}
         shadows={!liteMode}
         dpr={liteMode ? 1 : isMobileOptimized ? [1, 1.5] : isLowEnd ? [1, 1.25] : [1, 1.75]}
         camera={{
@@ -731,6 +735,7 @@ export function DeskStage3D({
             hideItems,
             snapshotMode,
             liteMode,
+            paused,
             previewGhost,
             snapBurst,
             puffBurst,
@@ -761,7 +766,12 @@ export function DeskStage3D({
         />
 
         {!isLowEnd ? (
-          <PostEffects renderStyle={renderStyle} suspended={!!draggingTarget || postDragSuspended} renderNowRef={renderNowRef} />
+          <PostEffects
+            renderStyle={renderStyle}
+            suspended={!!draggingTarget || postDragSuspended}
+            isMobileOptimized={isMobileOptimized}
+            renderNowRef={renderNowRef}
+          />
         ) : (
           <RenderNowBridge renderNowRef={renderNowRef} />
         )}
@@ -1586,7 +1596,7 @@ const RoomArchitecture = memo(function RoomArchitecture({
     <group ref={roomRootRef}>
       <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[18, 18]} />
-        {isLowEnd ? (
+        {isLowEnd || isToon || isBlueprint ? (
           <meshStandardMaterial
             color={isToon || isBlueprint ? "#ffffff" : effectiveFloorColor}
             map={toonFloorMap}
@@ -1616,7 +1626,7 @@ const RoomArchitecture = memo(function RoomArchitecture({
       />
       <mesh position={[0, wallH / 2, wallBackZ]} receiveShadow>
         <planeGeometry args={[wallLen, wallH]} />
-        {isLowEnd ? (
+        {isLowEnd || isToon || isBlueprint ? (
           <meshStandardMaterial
             color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
             map={toonWallMap ?? wallTex}
@@ -1660,7 +1670,7 @@ const RoomArchitecture = memo(function RoomArchitecture({
       </mesh>
       <mesh position={[wallLeftX, wallH / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
         <planeGeometry args={[wallLen, wallH]} />
-        {isLowEnd ? (
+        {isLowEnd || isToon || isBlueprint ? (
           <meshStandardMaterial
             color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
             map={toonWallMap ?? wallTex}
@@ -2522,7 +2532,7 @@ const DeskMesh = memo(function DeskMesh({
         raycast={deskTopRaycast}
         onPointerDown={onDeskPointerDown}
       >
-        {isLowEnd ? (
+        {isLowEnd || renderStyle === "toon" || renderStyle === "blueprint" ? (
           <meshStandardMaterial
             key={`${desk.material}-low`}
             color={woodMap ? (desk.material === "walnut" ? "#d9c9bd" : "#e8dfd2") : mat.color}
@@ -2637,10 +2647,12 @@ function RenderNowBridge({ renderNowRef }: { renderNowRef?: { current: () => voi
 function PostEffects({
   renderStyle,
   suspended = false,
+  isMobileOptimized = false,
   renderNowRef,
 }: {
   renderStyle: RenderStyle;
   suspended?: boolean;
+  isMobileOptimized?: boolean;
   renderNowRef?: { current: () => void };
 }) {
   const isToon = renderStyle === "toon";
@@ -2672,6 +2684,7 @@ function PostEffects({
         isWebGL2 || Boolean(rawCtx?.getExtension?.("EXT_color_buffer_half_float"));
       composer = new EffectComposer(gl, {
         frameBufferType: supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
+        multisampling: isMobileOptimized ? 0 : 2,
       });
       renderPass = new RenderPass(scene, camera);
 

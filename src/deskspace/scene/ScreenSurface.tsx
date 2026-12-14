@@ -297,6 +297,8 @@ function AnimatedShaderScreen({
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const matRef = useRef<THREE.ShaderMaterial>(null);
+  const lastFrameAtRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
   const uniforms = useMemo(
     () => ({
       uTime: { value: 2.4 },
@@ -315,10 +317,34 @@ function AnimatedShaderScreen({
     matRef.current.uniforms.uStyle!.value = STYLE_INDEX[style];
   }, [colorHex, brightness, style]);
 
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, []);
+
   useFrame(({ clock }) => {
     if (!matRef.current || reducedMotion) return;
     matRef.current.uniforms.uTime!.value = 2.4 + clock.getElapsedTime();
-    invalidate();
+    const now = performance.now();
+    const elapsed = now - lastFrameAtRef.current;
+    if (elapsed >= 32) {
+      lastFrameAtRef.current = now;
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      invalidate();
+    } else if (timerRef.current === null) {
+      timerRef.current = window.setTimeout(() => {
+        timerRef.current = null;
+        lastFrameAtRef.current = performance.now();
+        invalidate();
+      }, Math.max(1, 32 - elapsed));
+    }
   });
 
   return (
@@ -356,10 +382,36 @@ function LocalMediaScreen({
   const invalidate = useThree((s) => s.invalidate);
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
   const [failed, setFailed] = useState(false);
+  const lastFrameAtRef = useRef(0);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, []);
 
   useFrame(() => {
     if (kind === "video" && !reducedMotion && !failed) {
-      invalidate();
+      const now = performance.now();
+      const elapsed = now - lastFrameAtRef.current;
+      if (elapsed >= 32) {
+        lastFrameAtRef.current = now;
+        if (timerRef.current !== null) {
+          window.clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        invalidate();
+      } else if (timerRef.current === null) {
+        timerRef.current = window.setTimeout(() => {
+          timerRef.current = null;
+          lastFrameAtRef.current = performance.now();
+          invalidate();
+        }, Math.max(1, 32 - elapsed));
+      }
     }
   });
 

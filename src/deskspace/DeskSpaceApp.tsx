@@ -31,7 +31,7 @@ import { evaluateClearances, type ClearanceZoneResult } from "./core/clearanceMa
 import { evaluateDeskFit, getAdjustmentSuggestions } from "./core/fitMath";
 import { findBestFitSpot, relocateItemToBestFit } from "./core/fitSolver";
 import { LAYOUT_TEMPLATES, type DeskLayoutTemplate } from "./core/layoutTemplates";
-import { exportPlanSheetPng, type PlanSheetOrientation } from "./core/planSheetExport";
+import type { PlanSheetOrientation } from "./core/planSheetExport";
 import {
   detectLowEndDevice,
   loadLiteModePreference,
@@ -57,13 +57,9 @@ import { copyTextWithFallback, downloadCanvasPng } from "./core/clipboard";
 import { playBumpSound, playSnapSound, playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
 import { AMBIENT_TRACKS, ambientEngine, type AmbientTrack } from "./core/ambientAudio";
 import type { ShowcaseSetup } from "./core/showcaseStore";
-import { AmbientSoundDrawer } from "./components/AmbientSoundDrawer";
 import { BottomItemDock } from "./components/BottomItemDock";
-import { CommandPaletteModal } from "./components/CommandPaletteModal";
 import { DesktopInspectorPanel } from "./components/DesktopInspectorPanel";
-import { FeedbackModal, type FeedbackItem } from "./components/FeedbackModal";
-import { FirstRunChooser, markEntryChooserSeen, shouldShowEntryChooser } from "./components/FirstRunChooser";
-import { FitCheckModal } from "./components/FitCheckModal";
+import type { FeedbackItem } from "./components/FeedbackModal";
 import { GUIDED_TOUR_STEPS, GuidedTourBar } from "./components/GuidedTourBar";
 import { MobileInspectorSheet } from "./components/MobileInspectorSheet";
 import {
@@ -71,8 +67,26 @@ import {
   formatSunClock,
   SceneMenuDrawer,
 } from "./components/SceneMenuDrawer";
-import { ShowcaseView } from "./components/ShowcaseView";
 import { StageErrorBoundary } from "./components/StageErrorBoundary";
+
+const AmbientSoundDrawer = lazy(() =>
+  import("./components/AmbientSoundDrawer").then((m) => ({ default: m.AmbientSoundDrawer })),
+);
+const CommandPaletteModal = lazy(() =>
+  import("./components/CommandPaletteModal").then((m) => ({ default: m.CommandPaletteModal })),
+);
+const FeedbackModal = lazy(() =>
+  import("./components/FeedbackModal").then((m) => ({ default: m.FeedbackModal })),
+);
+const FirstRunChooser = lazy(() =>
+  import("./components/FirstRunChooser").then((m) => ({ default: m.FirstRunChooser })),
+);
+const FitCheckModal = lazy(() =>
+  import("./components/FitCheckModal").then((m) => ({ default: m.FitCheckModal })),
+);
+const ShowcaseView = lazy(() =>
+  import("./components/ShowcaseView").then((m) => ({ default: m.ShowcaseView })),
+);
 import {
   STORAGE_KEY,
   clearLayoutSlot,
@@ -299,7 +313,13 @@ export function DeskSpaceApp() {
   const [liteMode, setLiteMode] = useState<boolean>(
     () => loadLiteModePreference() ?? detectLowEndDevice(),
   );
-  const [showEntryChooser, setShowEntryChooser] = useState<boolean>(() => shouldShowEntryChooser());
+  const [showEntryChooser, setShowEntryChooser] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("deskspace-entry-seen-v1") !== "1";
+    } catch {
+      return true;
+    }
+  });
   const [layoutSlots, setLayoutSlots] = useState<LayoutSlots>(() => loadLayoutSlots());
   const [compareSlotId, setCompareSlotId] = useState<LayoutSlotId | null>(null);
   const [sceneSectionsOpen, setSceneSectionsOpen] = useState<Record<string, boolean>>({});
@@ -313,6 +333,14 @@ export function DeskSpaceApp() {
   const [soundMuted, setSoundMuted] = useState(false);
   const [showcaseOpen, setShowcaseOpen] = useState(false);
   const [soundDrawerOpen, setSoundDrawerOpen] = useState(false);
+  const [showcaseMounted, setShowcaseMounted] = useState(false);
+  const [soundDrawerMounted, setSoundDrawerMounted] = useState(false);
+  useEffect(() => {
+    if (showcaseOpen) setShowcaseMounted(true);
+  }, [showcaseOpen]);
+  useEffect(() => {
+    if (soundDrawerOpen) setSoundDrawerMounted(true);
+  }, [soundDrawerOpen]);
   const [ambientPlaying, setAmbientPlaying] = useState(false);
   const [ambientTrackId, setAmbientTrackId] = useState<AmbientTrack["id"]>("late_night_hum");
   const [ambientVolume, setAmbientVolume] = useState(0.55);
@@ -725,7 +753,9 @@ export function DeskSpaceApp() {
         setPaletteOpen(false);
         setShortcutsOpen(false);
         setShowEntryChooser(false);
-        markEntryChooserSeen();
+        try {
+          localStorage.setItem("deskspace-entry-seen-v1", "1");
+        } catch {}
         setAdjustmentsOpen(false);
         setSceneMenuOpen(false);
         setRoomPanelOpen(false);
@@ -1298,17 +1328,19 @@ export function DeskSpaceApp() {
               mood: roomTheme.mood,
             })
           : "https://deskspace.embarko.app";
-      exportPlanSheetPng({
-        srcCanvas,
-        desk,
-        items,
-        fitReport,
-        clearanceReport,
-        renderStyle,
-        lightingLabel,
-        unit,
-        shareUrl,
-        orientation,
+      void import("./core/planSheetExport").then(({ exportPlanSheetPng }) => {
+        exportPlanSheetPng({
+          srcCanvas,
+          desk,
+          items,
+          fitReport,
+          clearanceReport,
+          renderStyle,
+          lightingLabel,
+          unit,
+          shareUrl,
+          orientation,
+        });
       });
       toast.success(
         orientation === "portrait"
@@ -1423,7 +1455,9 @@ export function DeskSpaceApp() {
   };
 
   const closeEntryChooser = useCallback(() => {
-    markEntryChooserSeen();
+    try {
+      localStorage.setItem("deskspace-entry-seen-v1", "1");
+    } catch {}
     setShowEntryChooser(false);
   }, []);
 
@@ -1557,6 +1591,7 @@ export function DeskSpaceApp() {
               showDimensions={showDimensions}
               snapshotMode={snapshotMode}
               liteMode={liteMode}
+              paused={showcaseOpen}
               unit={unit}
               previewGhost={
                 fitSolverResult
@@ -2523,7 +2558,8 @@ export function DeskSpaceApp() {
 
         {/* ⌘K Command Palette */}
         {paletteOpen && (
-          <CommandPaletteModal
+          <Suspense fallback={null}>
+            <CommandPaletteModal
             panelSurface={panelSurface}
             query={paletteQuery}
             templates={LAYOUT_TEMPLATES}
@@ -2596,20 +2632,23 @@ export function DeskSpaceApp() {
             onUndo={handleUndo}
             onRedo={handleRedo}
             onClose={() => setPaletteOpen(false)}
-          />
+            />
+          </Suspense>
         )}
 
         {/* Interactive 5-Step Guided Tour Floating Bar */}
         {showEntryChooser && (
-          <FirstRunChooser
-            panelSurface={panelSurface}
-            templates={LAYOUT_TEMPLATES}
-            deskPresets={DESK_PRESETS}
-            onPickTemplate={handleEntryTemplate}
-            onPickGuided={handleEntryGuided}
-            onPickBlank={handleEntryBlank}
-            onSkip={closeEntryChooser}
-          />
+          <Suspense fallback={null}>
+            <FirstRunChooser
+              panelSurface={panelSurface}
+              templates={LAYOUT_TEMPLATES}
+              deskPresets={DESK_PRESETS}
+              onPickTemplate={handleEntryTemplate}
+              onPickGuided={handleEntryGuided}
+              onPickBlank={handleEntryBlank}
+              onSkip={closeEntryChooser}
+            />
+          </Suspense>
         )}
 
         {tourStep !== null && GUIDED_TOUR_STEPS[tourStep] && (
@@ -2623,7 +2662,8 @@ export function DeskSpaceApp() {
 
         {/* "Will It Fit?" 1 cm Grid Solver Modal */}
         {fitCheckOpen && (
-          <FitCheckModal
+          <Suspense fallback={null}>
+            <FitCheckModal
             panelSurface={panelSurface}
             unit={unit}
             fitQueryLabel={fitQueryLabel}
@@ -2656,25 +2696,28 @@ export function DeskSpaceApp() {
             onChangeH={setFitQueryH}
             onPlaceBestFit={handlePlaceBestFit}
             onClose={() => setFitCheckOpen(false)}
-          />
+            />
+          </Suspense>
         )}
 
         {/* Local Feedback Modal (no login, anonymous/custom name, 2-day name expiry) */}
         {feedbackOpen && (
-          <FeedbackModal
-            panelSurface={panelSurface}
-            feedbackName={feedbackName}
-            feedbackMsg={feedbackMsg}
-            feedbackItems={feedbackItems}
-            desk={desk}
-            itemCount={items.length}
-            fitSummary={fitReport.summary}
-            renderStyle={renderStyle}
-            onNameChange={setFeedbackName}
-            onMsgChange={setFeedbackMsg}
-            onSubmit={submitFeedback}
-            onClose={() => setFeedbackOpen(false)}
-          />
+          <Suspense fallback={null}>
+            <FeedbackModal
+              panelSurface={panelSurface}
+              feedbackName={feedbackName}
+              feedbackMsg={feedbackMsg}
+              feedbackItems={feedbackItems}
+              desk={desk}
+              itemCount={items.length}
+              fitSummary={fitReport.summary}
+              renderStyle={renderStyle}
+              onNameChange={setFeedbackName}
+              onMsgChange={setFeedbackMsg}
+              onSubmit={submitFeedback}
+              onClose={() => setFeedbackOpen(false)}
+            />
+          </Suspense>
         )}
 
         {themeReveal && (
@@ -2756,33 +2799,41 @@ export function DeskSpaceApp() {
         />
 
         {/* Setup Showcase Page (smooth transition, browse/publish/import & twist) */}
-        <ShowcaseView
-          open={showcaseOpen}
-          panelSurface={panelSurface}
-          currentDesk={desk}
-          currentItems={items}
-          currentMood={roomTheme.mood}
-          currentRenderStyle={renderStyle}
-          onImportSetup={handleImportShowcaseSetup}
-          onOpenFeedback={() => setFeedbackOpen(true)}
-          onClose={() => setShowcaseOpen(false)}
-        />
+        {(showcaseOpen || showcaseMounted) && (
+          <Suspense fallback={null}>
+            <ShowcaseView
+              open={showcaseOpen}
+              panelSurface={panelSurface}
+              currentDesk={desk}
+              currentItems={items}
+              currentMood={roomTheme.mood}
+              currentRenderStyle={renderStyle}
+              onImportSetup={handleImportShowcaseSetup}
+              onOpenFeedback={() => setFeedbackOpen(true)}
+              onClose={() => setShowcaseOpen(false)}
+            />
+          </Suspense>
+        )}
 
         {/* Mac4-inspired Ambient Soundstage Drawer */}
-        <AmbientSoundDrawer
-          open={soundDrawerOpen}
-          panelSurface={panelSurface}
-          isPlaying={ambientPlaying}
-          trackId={ambientTrackId}
-          volume={ambientVolume}
-          muted={soundMuted}
-          onTogglePlay={handleToggleAmbientPlay}
-          onSelectTrack={handleSelectAmbientTrack}
-          onStepTrack={handleStepAmbientTrack}
-          onChangeVolume={handleChangeAmbientVolume}
-          onToggleMuted={() => setSoundMuted((m) => !m)}
-          onClose={() => setSoundDrawerOpen(false)}
-        />
+        {(soundDrawerOpen || soundDrawerMounted) && (
+          <Suspense fallback={null}>
+            <AmbientSoundDrawer
+              open={soundDrawerOpen}
+              panelSurface={panelSurface}
+              isPlaying={ambientPlaying}
+              trackId={ambientTrackId}
+              volume={ambientVolume}
+              muted={soundMuted}
+              onTogglePlay={handleToggleAmbientPlay}
+              onSelectTrack={handleSelectAmbientTrack}
+              onStepTrack={handleStepAmbientTrack}
+              onChangeVolume={handleChangeAmbientVolume}
+              onToggleMuted={() => setSoundMuted((m) => !m)}
+              onClose={() => setSoundDrawerOpen(false)}
+            />
+          </Suspense>
+        )}
       </div>
     </div>
   );

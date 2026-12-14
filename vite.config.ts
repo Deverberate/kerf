@@ -22,6 +22,9 @@ export default defineConfig({
       output: {
         manualChunks: {
           three: ["three"],
+          r3f: ["@react-three/fiber"],
+          postfx: ["postprocessing"],
+          "ui-icons": ["lucide-react"],
         },
       },
     },

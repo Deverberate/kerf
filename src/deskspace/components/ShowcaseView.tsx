@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -68,7 +68,7 @@ const ITEM_COLOR_MAP: Partial<Record<DeskItemKind, string>> = {
   scanner: "#94a3b8",
 };
 
-function SetupBlueprintSvg({
+const SetupBlueprintSvg = memo(function SetupBlueprintSvg({
   desk,
   items,
   className,
@@ -161,7 +161,7 @@ function SetupBlueprintSvg({
       </text>
     </svg>
   );
-}
+});
 
 export function ShowcaseView({
   open,
@@ -229,6 +229,11 @@ export function ShowcaseView({
   }, [open, selectedSetup, composerOpen, onClose]);
 
   const allSetups = useMemo(() => [...userSetups, ...curatedSetups], [userSetups, curatedSetups]);
+
+  const setupSummaries = useMemo(
+    () => new Map(allSetups.map((s) => [s.id, summarizeShowcaseSetup(s)])),
+    [allSetups],
+  );
 
   const filteredSetups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -599,7 +604,7 @@ export function ShowcaseView({
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {filteredSetups.map((setup) => {
-                const summary = summarizeShowcaseSetup(setup);
+                const summary = setupSummaries.get(setup.id) ?? summarizeShowcaseSetup(setup);
                 const isLiked = likedIds.includes(setup.id);
                 const likeCount = setup.baseLikes + (isLiked ? 1 : 0);
 
