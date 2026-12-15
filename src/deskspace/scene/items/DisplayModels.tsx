@@ -7,7 +7,7 @@ import type { DeskItem, LightingMood } from "../../core/types";
 import { getKeyboardRgbGlowTexture, getKeyboardTexture, getRgbGlowTexture } from "../proceduralTextures";
 import { ScreenSurface } from "../ScreenSurface";
 import { getRoundedBoxGeometry } from "../roundedBoxCache";
-import { MarkPlane, SurfaceGlowPlane, WirelessDongle } from "./itemHelpers";
+import { CM_TO_M, MarkPlane, SurfaceGlowPlane, WirelessDongle } from "./itemHelpers";
 
 function buildCurvedBezelGeometry(w: number, h: number, depth: number, curveAmount: number): THREE.BufferGeometry {
   const geo = new THREE.BoxGeometry(w, h, depth, 24, 1, 1);
@@ -33,7 +33,7 @@ export function MonitorModel({
   item,
   w,
   d,
-  h,
+  h: _h,
   lightingMood,
   hasPcCase = true,
   hasDisplaySource = true,
@@ -56,8 +56,11 @@ export function MonitorModel({
   deskDepthCm?: number;
   isLowEnd?: boolean;
 }) {
-  const panelH = h * 0.72;
-  const standH = h * 0.28;
+  const panelW = item.widthCm * CM_TO_M;
+  const panelH = item.heightCm * CM_TO_M * 0.72;
+  const standH = item.heightCm * CM_TO_M * 0.28;
+  const isPortrait = item.monitorOrientation === "portrait";
+  const panelPivotRef = useRef<THREE.Group>(null);
   const activeSrc = sharedScreen && spanSlice ? sharedScreen : null;
   const screenMode = activeSrc ? activeSrc.screenMode : (item.screenMode ?? "animated");
   const explicitOff = screenMode === "off" || item.screenPattern === "off";
@@ -71,11 +74,23 @@ export function MonitorModel({
   const bezel = item.bezelColor ?? "#11151c";
   const curveAmt = Math.min(100, Math.max(0, item.monitorCurve ?? 0));
   const curvedBezelGeo = useMemo(
-    () => (curveAmt > 0.5 ? buildCurvedBezelGeometry(w, panelH, 0.018, curveAmt) : null),
-    [w, panelH, curveAmt],
+    () => (curveAmt > 0.5 ? buildCurvedBezelGeometry(panelW, panelH, 0.018, curveAmt) : null),
+    [panelW, panelH, curveAmt],
   );
   useEffect(() => () => curvedBezelGeo?.dispose(), [curvedBezelGeo]);
-  const bezelGeo = curvedBezelGeo ?? getRoundedBoxGeometry(w, panelH, 0.018, 0.003);
+  const bezelGeo = curvedBezelGeo ?? getRoundedBoxGeometry(panelW, panelH, 0.018, 0.003);
+
+  const landscapePivotY = standH + panelH * 0.45;
+  const portraitPivotY = Math.max(landscapePivotY, panelW * 0.5 + 0.045);
+
+  useFrame((_, delta) => {
+    if (!panelPivotRef.current) return;
+    const goalZ = isPortrait ? Math.PI / 2 : 0;
+    const goalY = isPortrait ? portraitPivotY : landscapePivotY;
+    const dt = Math.min(delta, 0.05);
+    panelPivotRef.current.rotation.z = THREE.MathUtils.damp(panelPivotRef.current.rotation.z, goalZ, 10, dt);
+    panelPivotRef.current.position.y = THREE.MathUtils.damp(panelPivotRef.current.position.y, goalY, 10, dt);
+  });
 
   return (
     <group>
@@ -107,56 +122,57 @@ export function MonitorModel({
 
       {/* Neck */}
       <mesh
-        position={[0, standH * 0.65, standType === "arm_plate" ? -d * 0.36 : -d * 0.22]}
+        position={[0, (isPortrait ? portraitPivotY * 0.52 : standH * 0.65), standType === "arm_plate" ? -d * 0.36 : -d * 0.22]}
         castShadow
       >
-        <boxGeometry args={[0.036, standH * 1.1, 0.026]} />
+        <boxGeometry args={[0.036, isPortrait ? portraitPivotY * 0.92 : standH * 1.1, 0.026]} />
         <meshPhysicalMaterial color="#2a323f" metalness={0.85} roughness={0.26} clearcoat={0.2} />
       </mesh>
 
-      {/* Display Bezel */}
-      <mesh
-        position={[0, standH + panelH * 0.45, -d * 0.08]}
-        geometry={bezelGeo}
-        castShadow
-        receiveShadow
+      {/* Pivoting Display Panel (Landscape ↔ Portrait 90° spin on arm) */}
+      <group
+        ref={panelPivotRef}
+        position={[0, isPortrait ? portraitPivotY : landscapePivotY, -d * 0.08]}
       >
-        <meshPhysicalMaterial color={bezel} metalness={0.45} roughness={0.38} clearcoat={0.3} />
-      </mesh>
-
-      {/* Screen Surface (Off / Color / Pattern / GPU Animated / Local Media) */}
-      <ScreenSurface
-        width={w - 0.014}
-        height={panelH - 0.016}
-        position={[0, standH + panelH * 0.45, -d * 0.08 + 0.01]}
-        isOff={isOff}
-        noSignal={noSignal}
-        screenMode={screenMode}
-        screenPattern={activeSrc ? activeSrc.screenPattern : item.screenPattern}
-        animatedWallpaper={activeSrc ? activeSrc.animatedWallpaper : item.animatedWallpaper}
-        screenColor={activeSrc ? (activeSrc.screenColor ?? item.accentColor) : (item.screenColor ?? item.accentColor)}
-        screenMediaUrl={activeSrc ? activeSrc.screenMediaUrl : item.screenMediaUrl}
-        screenMediaKind={activeSrc ? activeSrc.screenMediaKind : item.screenMediaKind}
-        lightingMood={lightingMood}
-        curveAmount={curveAmt}
-        spanSlice={spanSlice}
-      />
-
-      {/* Bottom-right Bezel Power / Standby LED */}
-      {!explicitOff && (
-        <mesh position={[w * 0.43, standH + 0.008, -d * 0.08 + 0.0105]} userData={{ skipToon: true }}>
-          <boxGeometry args={[0.008, 0.0025, 0.002]} />
-          <meshBasicMaterial color={noSignal ? "#e58f3c" : "#5ec79a"} />
+        {/* Display Bezel */}
+        <mesh geometry={bezelGeo} castShadow receiveShadow>
+          <meshPhysicalMaterial color={bezel} metalness={0.45} roughness={0.38} clearcoat={0.3} />
         </mesh>
-      )}
 
-      {/* Optional Original Mark on Rear of Display */}
-      <MarkPlane
-        item={item}
-        baseSize={Math.min(w, panelH)}
-        position={[0, standH + panelH * 0.45, -d * 0.08 - 0.0105]}
-        rotation={[0, Math.PI, 0]}
-      />
+        {/* Screen Surface (Off / Color / Pattern / GPU Animated / Local Media) */}
+        <ScreenSurface
+          width={panelW - 0.014}
+          height={panelH - 0.016}
+          position={[0, 0, 0.01]}
+          isOff={isOff}
+          noSignal={noSignal}
+          screenMode={screenMode}
+          screenPattern={activeSrc ? activeSrc.screenPattern : item.screenPattern}
+          animatedWallpaper={activeSrc ? activeSrc.animatedWallpaper : item.animatedWallpaper}
+          screenColor={activeSrc ? (activeSrc.screenColor ?? item.accentColor) : (item.screenColor ?? item.accentColor)}
+          screenMediaUrl={activeSrc ? activeSrc.screenMediaUrl : item.screenMediaUrl}
+          screenMediaKind={activeSrc ? activeSrc.screenMediaKind : item.screenMediaKind}
+          lightingMood={lightingMood}
+          curveAmount={curveAmt}
+          spanSlice={spanSlice}
+        />
+
+        {/* Bottom-right Bezel Power / Standby LED */}
+        {!explicitOff && (
+          <mesh position={[panelW * 0.43, -panelH * 0.45, 0.0105]} userData={{ skipToon: true }}>
+            <boxGeometry args={[0.008, 0.0025, 0.002]} />
+            <meshBasicMaterial color={noSignal ? "#e58f3c" : "#5ec79a"} />
+          </mesh>
+        )}
+
+        {/* Optional Original Mark on Rear of Display */}
+        <MarkPlane
+          item={item}
+          baseSize={Math.min(panelW, panelH)}
+          position={[0, 0, -0.0105]}
+          rotation={[0, Math.PI, 0]}
+        />
+      </group>
 
       {!isOff && (
         <SurfaceGlowPlane

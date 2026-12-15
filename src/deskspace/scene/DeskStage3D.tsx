@@ -2547,7 +2547,7 @@ const DeskMesh = memo(function DeskMesh({
         obj.raycast = NOOP_RAYCAST;
       }
     });
-  }, [renderStyle, hideItems, deskTopGeo, deskChamferGeo, h, desk.material, isLowEnd]);
+  }, [renderStyle, hideItems, deskTopGeo, deskChamferGeo, h, desk.material, desk.underDeskLed, desk.cableTray, isLowEnd]);
 
   return (
     <group ref={deskGroupRef}>
@@ -2619,6 +2619,57 @@ const DeskMesh = memo(function DeskMesh({
               <meshBasicMaterial color="#e58f3c" />
             </mesh>
           </group>
+
+          {/* Desk Mod: Under-Desk Cable Management Tray */}
+          {desk.cableTray && (
+            <group position={[0, h - topThickness - 0.052, -d / 2 + 0.11]}>
+              <mesh geometry={getRoundedBoxGeometry(Math.max(0.45, w * 0.56), 0.01, 0.11, 0.003, 2)} castShadow>
+                <meshPhysicalMaterial color="#171b24" roughness={0.44} metalness={0.68} />
+              </mesh>
+              <mesh position={[0, 0.022, 0.05]} geometry={getRoundedBoxGeometry(Math.max(0.45, w * 0.56), 0.044, 0.008, 0.002, 2)} castShadow>
+                <meshPhysicalMaterial color="#1d222d" roughness={0.44} metalness={0.68} />
+              </mesh>
+              {[-Math.max(0.18, w * 0.24), Math.max(0.18, w * 0.24)].map((bx, idx) => (
+                <mesh key={idx} position={[bx, 0.028, -0.02]}>
+                  <boxGeometry args={[0.016, 0.046, 0.022]} />
+                  <meshStandardMaterial color="#2a313f" roughness={0.35} metalness={0.78} />
+                </mesh>
+              ))}
+            </group>
+          )}
+
+          {/* Desk Mod: Under-Desk Ambient LED Strip */}
+          {desk.underDeskLed && (
+            <group>
+              <mesh position={[0, h - topThickness - 0.006, -d / 2 + 0.018]} userData={{ skipToon: true }}>
+                <boxGeometry args={[Math.max(0.4, w - 0.08), 0.005, 0.007]} />
+                <meshStandardMaterial
+                  color={desk.ledColor ?? "#38bdf8"}
+                  emissive={desk.ledColor ?? "#38bdf8"}
+                  emissiveIntensity={2.2}
+                />
+              </mesh>
+              {[-w / 2 + 0.018, w / 2 - 0.018].map((lx, idx) => (
+                <mesh key={idx} position={[lx, h - topThickness - 0.006, 0]} userData={{ skipToon: true }}>
+                  <boxGeometry args={[0.007, 0.005, Math.max(0.24, d - 0.08)]} />
+                  <meshStandardMaterial
+                    color={desk.ledColor ?? "#38bdf8"}
+                    emissive={desk.ledColor ?? "#38bdf8"}
+                    emissiveIntensity={1.9}
+                  />
+                </mesh>
+              ))}
+              {!isLowEnd && (
+                <pointLight
+                  position={[0, h - topThickness - 0.05, -d / 2 - 0.04]}
+                  color={desk.ledColor ?? "#38bdf8"}
+                  intensity={0.75}
+                  distance={2.1}
+                  decay={2}
+                />
+              )}
+            </group>
+          )}
         </group>
       )}
       {(

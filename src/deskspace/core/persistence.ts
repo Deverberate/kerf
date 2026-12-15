@@ -74,6 +74,9 @@ function sanitizeDeskSpec(raw: unknown): { desk: DeskSpec; hadIssues: boolean } 
     zCm: z.value,
     rotationDeg: rot.value,
     locked: typeof r.locked === "boolean" ? r.locked : undefined,
+    underDeskLed: typeof r.underDeskLed === "boolean" ? r.underDeskLed : undefined,
+    ledColor: typeof r.ledColor === "string" ? r.ledColor.slice(0, 16) : undefined,
+    cableTray: typeof r.cableTray === "boolean" ? r.cableTray : undefined,
   };
 
   return { desk: normalizeDeskIdentity(desk), hadIssues };
@@ -105,6 +108,7 @@ const KNOWN_ITEM_EXTRA_KEYS: readonly (keyof DeskItem)[] = [
   "standType",
   "bezelColor",
   "monitorCurve",
+  "monitorOrientation",
   "orientation",
   "panelLook",
   "ventStyle",

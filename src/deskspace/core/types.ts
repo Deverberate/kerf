@@ -15,6 +15,10 @@ export interface DeskSpec {
   rotationDeg: number;
   /** Lock desk position/rotation against accidental dragging */
   locked?: boolean;
+  /** Desk Mods: Under-desk LED ambient strip + rear cable tray */
+  underDeskLed?: boolean;
+  ledColor?: string;
+  cableTray?: boolean;
 }
 
 export type DeskItemKind =
@@ -125,7 +129,8 @@ export interface DeskItem {
   /** Monitor specific */
   standType?: "center_foot" | "wide_legs" | "arm_plate";
   bezelColor?: string;
-  monitorCurve?: number; // 0..100 curvature percentage
+  monitorCurve?: number;
+  monitorOrientation?: "landscape" | "portrait"; // 0..100 curvature percentage
 
   /** PC Case & Console orientation / looks */
   orientation?: "upright" | "flat";

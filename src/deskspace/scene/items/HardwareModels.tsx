@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { DeskItem } from "../../core/types";
 import { getRgbGlowTexture } from "../proceduralTextures";
 import { getRoundedBoxGeometry } from "../roundedBoxCache";
-import { CM_TO_M, finishProps, MarkPlane, SurfaceGlowPlane, WirelessDongle } from "./itemHelpers";
+import { finishProps, MarkPlane, SurfaceGlowPlane, WirelessDongle } from "./itemHelpers";
 
 export function ConsoleModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
   const mat = finishProps(item.finishStyle, 0.4, 0.28);
@@ -229,9 +229,6 @@ export function PcCaseModel({
     }
   });
   const shelfEnabled = Boolean(item.caseShelfEnabled) && item.placement === "under_desk";
-  const shelfW = (item.caseShelfWidthCm ?? Math.max(item.widthCm + 10, 30)) * CM_TO_M;
-  const shelfD = (item.caseShelfDepthCm ?? Math.max(item.depthCm + 10, 35)) * CM_TO_M;
-  const shelfH = (item.caseShelfHeightCm ?? 8) * CM_TO_M;
   const footH = 0.012;
   const bodyH = Math.max(0.12, h - footH);
   const bodyCY = footH + bodyH / 2;
@@ -239,20 +236,21 @@ export function PcCaseModel({
   return (
     <group>
       {shelfEnabled && (
-        <group position={[0, -shelfH - 0.01, 0]}>
-          <mesh position={[0, shelfH - 0.008, 0]} castShadow receiveShadow>
-            <boxGeometry args={[shelfW, 0.016, shelfD]} />
-            <meshPhysicalMaterial color="#2a2f39" roughness={0.42} metalness={0.35} />
+        <group>
+          {/* Under-desk steel suspension cradle & top mounting brackets */}
+          <mesh position={[0, -0.006, 0]} castShadow receiveShadow>
+            <boxGeometry args={[w + 0.024, 0.012, d * 0.86]} />
+            <meshPhysicalMaterial color="#1f2530" roughness={0.38} metalness={0.75} />
           </mesh>
-          {([[-1, -1], [1, -1], [-1, 1], [1, 1]] as const).map(([sx, sz], i) => (
-            <mesh key={i} position={[sx * (shelfW / 2 - 0.02), (shelfH - 0.016) / 2, sz * (shelfD / 2 - 0.02)]} castShadow>
-              <boxGeometry args={[0.02, shelfH - 0.016, 0.02]} />
-              <meshPhysicalMaterial color="#6b7280" roughness={0.35} metalness={0.7} />
+          {[-w / 2 - 0.008, w / 2 + 0.008].map((sx, i) => (
+            <mesh key={i} position={[sx, h / 2 + 0.008, 0]} castShadow>
+              <boxGeometry args={[0.012, h + 0.028, 0.042]} />
+              <meshPhysicalMaterial color="#2d3442" roughness={0.32} metalness={0.82} />
             </mesh>
           ))}
-          <mesh position={[0, shelfH + 0.001, shelfD / 2 - 0.01]} castShadow>
-            <boxGeometry args={[shelfW * 0.7, 0.01, 0.02]} />
-            <meshPhysicalMaterial color="#11151c" roughness={0.5} metalness={0.2} />
+          <mesh position={[0, h + 0.018, 0]} castShadow>
+            <boxGeometry args={[w + 0.06, 0.008, 0.048]} />
+            <meshPhysicalMaterial color="#252c38" roughness={0.35} metalness={0.8} />
           </mesh>
         </group>
       )}

@@ -21,6 +21,10 @@ export function effectiveBaseDimensions(item: DeskItem): { w: number; d: number;
   let d = item.depthCm;
   let h = item.heightCm;
 
+  if (item.kind === "monitor" && item.monitorOrientation === "portrait") {
+    w = Math.max(18, Math.round(item.heightCm * 0.72));
+    h = Math.max(item.heightCm, Math.round(item.widthCm + item.heightCm * 0.28));
+  }
   if ((item.kind === "pc_case" || item.kind === "console") && item.orientation === "flat") {
     w = item.heightCm;
     h = item.widthCm;
