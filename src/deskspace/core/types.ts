@@ -118,6 +118,7 @@ export interface DeskItem {
 
   /** Laptop specific */
   lidOpen?: boolean;
+  lidAngleDeg?: number;
   /** Laptop tilt in degrees (used when placed on a stand) */
   laptopTiltDeg?: number;
 

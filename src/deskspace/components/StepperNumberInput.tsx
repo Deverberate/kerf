@@ -72,6 +72,7 @@ export function StepperNumberInput({
           onFocus={(e) => e.target.select()}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               commitDraft(draft);
               e.currentTarget.blur();
             } else if (e.key === "Escape") {

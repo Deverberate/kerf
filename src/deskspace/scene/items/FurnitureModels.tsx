@@ -137,12 +137,10 @@ export function DrawerUnitModel({
             }}
             position={[0, cy, d / 2 + 0.005]}
           >
-            <mesh castShadow>
-              <boxGeometry args={[w * 0.92, slotH * 0.88, 0.014]} />
+            <mesh geometry={getRoundedBoxGeometry(w * 0.92, slotH * 0.88, 0.014, 0.0025, 2)} castShadow>
               <meshPhysicalMaterial color={bodyColor} roughness={0.42} metalness={0.25} />
             </mesh>
-            <mesh position={[0, slotH * 0.22, 0.013]}>
-              <boxGeometry args={[w * 0.36, 0.011, 0.012]} />
+            <mesh position={[0, slotH * 0.22, 0.013]} geometry={getRoundedBoxGeometry(w * 0.36, 0.011, 0.012, 0.002, 2)}>
               <meshStandardMaterial
                 color={selected && blocked ? "#eb7366" : accent}
                 emissive={selected && blocked ? "#eb7366" : "#000000"}
@@ -223,8 +221,7 @@ export function SideExtensionModel({ item, w, d, h }: { item: DeskItem; w: numbe
       {style === "open_shelf" && (
         <group>
           {[h * 0.22, h * 0.56].map((sy, i) => (
-            <mesh key={i} position={[0, sy, 0]} castShadow receiveShadow>
-              <boxGeometry args={[w - 0.04, 0.02, d - 0.04]} />
+            <mesh key={i} position={[0, sy, 0]} geometry={getRoundedBoxGeometry(w - 0.04, 0.02, d - 0.04, 0.003, 2)} castShadow receiveShadow>
               <meshPhysicalMaterial color={topColor} roughness={0.68} />
             </mesh>
           ))}
@@ -398,8 +395,7 @@ export function ChairModel({
       {style === "gaming" && (
         <>
           {[-seatW * 0.44, seatW * 0.44].map((bx, i) => (
-            <mesh key={i} position={[bx, seatY + 0.022, 0]} castShadow>
-              <boxGeometry args={[0.065, 0.055, seatD * 0.92]} />
+            <mesh key={i} position={[bx, seatY + 0.022, 0]} geometry={getRoundedBoxGeometry(0.065, 0.055, seatD * 0.92, 0.012, 2)} castShadow>
               <meshPhysicalMaterial color={accentColor} roughness={0.55} />
             </mesh>
           ))}
@@ -408,8 +404,7 @@ export function ChairModel({
 
       {style !== "stool" && (
         <group position={[0, seatY + backH / 2 + 0.04, -seatD / 2 + 0.03]} rotation={[-0.08, 0, 0]}>
-          <mesh position={[0, -backH * 0.25, -0.022]} castShadow>
-            <boxGeometry args={[0.06, backH * 0.55, 0.028]} />
+          <mesh position={[0, -backH * 0.25, -0.022]} geometry={getRoundedBoxGeometry(0.06, backH * 0.55, 0.028, 0.006, 2)} castShadow>
             <meshStandardMaterial color="#181c22" metalness={0.75} roughness={0.3} />
           </mesh>
           {style === "ergo" ? (
@@ -425,8 +420,7 @@ export function ChairModel({
                 <planeGeometry args={[seatW * 0.74, backH * 0.84]} />
                 <meshStandardMaterial color="#252b36" roughness={0.88} metalness={0.08} />
               </mesh>
-              <mesh position={[0, -backH * 0.24, 0.022]} castShadow>
-                <boxGeometry args={[seatW * 0.68, 0.075, 0.024]} />
+              <mesh position={[0, -backH * 0.24, 0.022]} geometry={getRoundedBoxGeometry(seatW * 0.68, 0.075, 0.024, 0.008, 2)} castShadow>
                 <meshPhysicalMaterial color={accentColor} roughness={0.58} metalness={0.15} />
               </mesh>
             </group>
@@ -445,13 +439,11 @@ export function ChairModel({
           )}
           {style === "gaming" && (
             <>
-              <mesh position={[0, -backH * 0.24, 0.036]} castShadow>
-                <boxGeometry args={[seatW * 0.58, 0.11, 0.045]} />
+              <mesh position={[0, -backH * 0.24, 0.036]} geometry={getRoundedBoxGeometry(seatW * 0.58, 0.11, 0.045, 0.014, 2)} castShadow>
                 <meshPhysicalMaterial color={accentColor} roughness={0.62} />
               </mesh>
               {[-seatW * 0.42, seatW * 0.42].map((wx, i) => (
-                <mesh key={i} position={[wx, backH * 0.14, 0.025]} castShadow>
-                  <boxGeometry args={[0.065, backH * 0.56, 0.055]} />
+                <mesh key={i} position={[wx, backH * 0.14, 0.025]} geometry={getRoundedBoxGeometry(0.065, backH * 0.56, 0.055, 0.012, 2)} castShadow>
                   <meshPhysicalMaterial color={accentColor} roughness={0.55} />
                 </mesh>
               ))}

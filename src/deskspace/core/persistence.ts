@@ -100,6 +100,7 @@ const KNOWN_ITEM_EXTRA_KEYS: readonly (keyof DeskItem)[] = [
   "screenMediaKind",
   "screenSpan",
   "lidOpen",
+  "lidAngleDeg",
   "laptopTiltDeg",
   "standType",
   "bezelColor",

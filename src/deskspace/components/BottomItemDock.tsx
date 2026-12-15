@@ -194,7 +194,7 @@ export function BottomItemDock({
                       trackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
                     }}
                     className={cx(
-                      "spring-pill shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] tracking-[0.05em] transition-colors",
+                      "spring-pill min-h-[34px] shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-[0.05em] transition-colors",
                       active
                         ? renderStyle === "toon"
                           ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
@@ -213,7 +213,7 @@ export function BottomItemDock({
               onClick={() => onSetDockOpen(false)}
               aria-label="Collapse components dock"
               title="Collapse components dock"
-              className="flex size-6 shrink-0 items-center justify-center rounded-full text-white/45 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full text-white/45 transition-colors hover:bg-white/10 hover:text-white"
             >
               <ChevronDown className="size-3.5" aria-hidden="true" />
             </button>
@@ -338,7 +338,7 @@ export function BottomItemDock({
         <button
           type="button"
           onClick={() => onSetDockOpen(true)}
-          aria-label="Expand item dock"
+          aria-label="Add Gear — expand item dock"
           className={cx(
             panelSurface,
             "pointer-events-auto spring-pill inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-[10.5px] font-medium text-white/85 hover:border-[#e58f3c]/50 hover:text-white",

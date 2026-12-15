@@ -30,6 +30,7 @@ import type {
   RenderStyle,
   RoomThemeSpec,
 } from "../core/types";
+import { CableRoutingLayer } from "./CableRoutingLayer";
 import { ClearanceLayer } from "./ClearanceLayer";
 import { DeskItemMesh } from "./DeskItemMesh";
 import {
@@ -83,8 +84,6 @@ interface DeskStage3DProps {
   timeOfDay?: number | null;
   resetRevision: number;
   renderStyle?: RenderStyle;
-  explodeMode?: boolean;
-  paused?: boolean;
   assembleRevision?: number;
   reducedMotion?: boolean;
   snapBurst?: SnapBurstSpec | null;
@@ -93,6 +92,7 @@ interface DeskStage3DProps {
   clearanceReport?: ClearanceEvaluation;
   showClearances?: boolean;
   showDimensions?: boolean;
+  showCables?: boolean;
   /** Hide UI-only 3D helpers for clean poster / plan-sheet captures. */
   snapshotMode?: boolean;
   /** User/low-end Lite mode: caps DPR and skips heavy post-processing. */
@@ -161,7 +161,6 @@ export function DeskStage3D({
   timeOfDay = null,
   resetRevision,
   renderStyle = "toon",
-  explodeMode = false,
   assembleRevision = 0,
   reducedMotion = false,
   snapBurst = null,
@@ -170,9 +169,9 @@ export function DeskStage3D({
   clearanceReport,
   showClearances = false,
   showDimensions = false,
+  showCables = true,
   snapshotMode = false,
   liteMode = false,
-  paused = false,
   unit = "cm",
   previewGhost = null,
   adjustments = [],
@@ -641,29 +640,47 @@ export function DeskStage3D({
     [floorPlane, onDragMotion, onSelectItem, touchInteractionMode],
   );
 
+  const hoverRafRef = useRef<number | null>(null);
+  const pendingHoverRef = useRef<string | null>(null);
+  useEffect(() => {
+    return () => {
+      if (hoverRafRef.current !== null) cancelAnimationFrame(hoverRafRef.current);
+    };
+  }, []);
+
   const handleHover = useCallback((id: string, hovering: boolean) => {
     if (draggingTargetRef.current) return;
-    setHoveredId((prev) => (hovering ? id : prev === id ? null : prev));
+    pendingHoverRef.current = hovering ? id : pendingHoverRef.current === id ? null : pendingHoverRef.current;
+    if (hoverRafRef.current !== null) return;
+    hoverRafRef.current = requestAnimationFrame(() => {
+      hoverRafRef.current = null;
+      const next = draggingTargetRef.current ? null : pendingHoverRef.current;
+      setHoveredId((prev) => (prev === next ? prev : next));
+    });
   }, []);
 
   const hasPcCase = useMemo(
     () => renderItems.some((it) => it.kind === "pc_case"),
     [renderItems],
   );
+  const hasDisplaySource = useMemo(
+    () => renderItems.some((it) => it.kind === "pc_case" || it.kind === "laptop" || it.kind === "console"),
+    [renderItems],
+  );
   const screenSpanPlan = useMemo(
-    () => computeScreenSpanPlan(renderItems, fitReport.items, renderDesk.heightCm, hasPcCase),
-    [renderItems, fitReport.items, renderDesk.heightCm, hasPcCase],
+    () => computeScreenSpanPlan(renderItems, fitReport.items, renderDesk.heightCm, hasDisplaySource),
+    [renderItems, fitReport.items, renderDesk.heightCm, hasDisplaySource],
   );
 
   const screenBiasColor = useMemo(() => {
     const activeScreen = renderItems.find(
       (it) =>
-        ((it.kind === "monitor" && hasPcCase) || (it.kind === "laptop" && (it.lidOpen ?? true))) &&
+        ((it.kind === "monitor" && hasDisplaySource) || (it.kind === "laptop" && (it.lidOpen ?? true))) &&
         it.screenMode !== "off" &&
         (it.screenMode !== "pattern" || it.screenPattern !== "off"),
     );
     return activeScreen?.screenColor || activeScreen?.accentColor || roomTheme.accentColor;
-  }, [renderItems, hasPcCase, roomTheme.accentColor]);
+  }, [renderItems, hasDisplaySource, roomTheme.accentColor]);
 
   const isBlueprint = renderStyle === "blueprint";
   const sunSpec = useMemo(
@@ -684,7 +701,7 @@ export function DeskStage3D({
   return (
     <div style={{ touchAction: "none" }} className="relative h-full w-full select-none bg-[#07090d]">
       <Canvas
-        frameloop={paused ? "never" : demandFrameloop ? "demand" : "always"}
+        frameloop={demandFrameloop ? "demand" : "always"}
         shadows={!liteMode}
         dpr={liteMode ? 1 : isMobileOptimized ? [1, 1.5] : isLowEnd ? [1, 1.25] : [1, 1.75]}
         camera={{
@@ -731,18 +748,17 @@ export function DeskStage3D({
             selectedId,
             showClearances,
             showDimensions,
-            explodeMode,
+            showCables,
             hideItems,
             snapshotMode,
             liteMode,
-            paused,
             previewGhost,
             snapBurst,
             puffBurst,
           ]}
         />
         <color attach="background" args={[initialBgRef.current]} />
-        <fog attach="fog" args={[initialBgRef.current, 4.6, 11.5]} />
+        <fog attach="fog" args={[initialBgRef.current, 3.4, 7.6]} />
         <LiteModeSync liteMode={liteMode} isLowEnd={isLowEnd} isMobileOptimized={isMobileOptimized} renderStyle={renderStyle} />
 
         <StudioLighting
@@ -768,7 +784,7 @@ export function DeskStage3D({
         {!isLowEnd ? (
           <PostEffects
             renderStyle={renderStyle}
-            suspended={!!draggingTarget || postDragSuspended}
+            suspended={false}
             isMobileOptimized={isMobileOptimized}
             renderNowRef={renderNowRef}
           />
@@ -836,13 +852,24 @@ export function DeskStage3D({
           />
 
           {/* In-scene Clash-of-Clans-style Green Resize Handles (unlocked item or desk) */}
-          {!explodeMode && !hideItems && !snapshotMode && (
+          {!hideItems && !snapshotMode && (
             <GreenResizeHandles
               desk={renderDesk}
               selectedItem={selectedId ? itemsById.get(selectedId) ?? null : null}
               renderStyle={renderStyle}
               visible={!draggingTarget}
               onResizeStart={handleResizeDragStart}
+            />
+          )}
+
+          {!hideItems && (
+            <CableRoutingLayer
+              desk={renderDesk}
+              items={renderItems}
+              fitReport={fitReport}
+              visible={showCables && !draggingTarget}
+              renderStyle={renderStyle}
+              isLowEnd={isLowEnd}
             />
           )}
 
@@ -917,12 +944,12 @@ export function DeskStage3D({
                 selected={!snapshotMode && item.id === selectedId}
                 lightingMood={lightingMood}
                 renderStyle={renderStyle}
-                explodeMode={explodeMode}
                 assembleRevision={assembleRevision}
                 itemIndex={idx}
                 reducedMotion={reducedMotion}
                 isLowEnd={isLowEnd}
                 hasPcCase={hasPcCase}
+                hasDisplaySource={hasDisplaySource}
                 spanSlice={spanSlice}
                 sharedScreen={spanSlice ? screenSpanPlan.sharedSource : null}
                 onSelect={onSelectItem}
@@ -1141,7 +1168,7 @@ const MOOD_LIGHT_SPEC: Record<
     hemiIntensity: 0.54,
     hemiSky: "#f4f8ff",
     hemiGround: "#3c2b21",
-    keyPos: [-2.4, 1.85, 1.75],
+    keyPos: [-1.2, 2.05, -2.1],
     keyIntensity: 3.35,
     keyColor: "#ffc587",
     fillPos: [2.15, 1.75, -1.85],
@@ -1164,18 +1191,18 @@ const MOOD_LIGHT_SPEC: Record<
     spotIntensity: 0,
   },
   late_night: {
-    ambientIntensity: 0.42,
-    ambientColor: "#a6bce0",
-    hemiIntensity: 0.52,
-    hemiSky: "#e6f0ff",
-    hemiGround: "#1e2636",
-    keyPos: [-1.9, 2.1, 1.5],
-    keyIntensity: 2.15,
-    keyColor: "#ffd4a8",
-    fillPos: [2.2, 1.85, -1.75],
-    fillIntensity: 1.95,
+    ambientIntensity: 0.72,
+    ambientColor: "#c4d6f2",
+    hemiIntensity: 0.82,
+    hemiSky: "#f2f7ff",
+    hemiGround: "#2e394d",
+    keyPos: [-1.85, 2.05, 1.55],
+    keyIntensity: 3.1,
+    keyColor: "#ffe0bd",
+    fillPos: [2.1, 1.85, -1.7],
+    fillIntensity: 2.4,
     rimColor: "#7dd3fc",
-    spotIntensity: 2.2,
+    spotIntensity: 2.8,
   },
 };
 
@@ -1291,7 +1318,7 @@ function resolveSunLighting(
   const arc = (clamped / 100) * Math.PI * 0.92;
   const sunX = -2.6 * Math.cos(arc);
   const sunY = 1.25 + Math.sin(arc) * 1.65;
-  const sunZ = 1.75 - Math.cos(arc) * 0.25;
+  const sunZ = -2.1 + Math.sin(arc) * 0.35;
 
   return {
     ambientIntensity: THREE.MathUtils.lerp(k0.spec.ambientIntensity, k1.spec.ambientIntensity, t),
@@ -1617,8 +1644,8 @@ const RoomArchitecture = memo(function RoomArchitecture({
       <gridHelper
         visible={isToon || isBlueprint}
         args={[
-          8,
-          32,
+          4.8,
+          24,
           isBlueprint ? "#38bdf8" : roomTheme.mood === "studio_overcast" ? "#b6c0ce" : "#283244",
           isBlueprint ? "#133b76" : roomTheme.mood === "studio_overcast" ? "#cfd7e2" : "#181e29",
         ]}
@@ -2566,16 +2593,25 @@ const DeskMesh = memo(function DeskMesh({
 
       {!hideItems && (
         <group>
-          {/* Desk cable grommet */}
-          <mesh position={[grommetX, h + 0.001, grommetZ]}>
-            <cylinderGeometry args={[0.028, 0.028, 0.004, 18]} />
-            <meshStandardMaterial color="#181c24" roughness={0.4} metalness={0.6} />
-          </mesh>
+          {/* Recessed desk cable grommet */}
+          <group position={[grommetX, h + 0.001, grommetZ]}>
+            <mesh>
+              <cylinderGeometry args={[0.03, 0.03, 0.0035, 22]} />
+              <meshPhysicalMaterial color="#252b36" roughness={0.32} metalness={0.78} clearcoat={0.2} />
+            </mesh>
+            <mesh position={[0, 0.0012, 0]}>
+              <cylinderGeometry args={[0.022, 0.022, 0.002, 20]} />
+              <meshStandardMaterial color="#0b0d12" roughness={0.92} metalness={0.05} />
+            </mesh>
+            <mesh position={[0, 0.0023, 0.006]}>
+              <boxGeometry args={[0.026, 0.001, 0.004]} />
+              <meshStandardMaterial color="#040507" roughness={0.95} />
+            </mesh>
+          </group>
 
           {/* Under-desk power strip */}
           <group position={[THREE.MathUtils.clamp(0.18, -w / 2 + 0.24, w / 2 - 0.24), h - topThickness - 0.022, -d / 2 + 0.11]}>
-            <mesh castShadow>
-              <boxGeometry args={[0.26, 0.028, 0.056]} />
+            <mesh geometry={getRoundedBoxGeometry(0.26, 0.028, 0.056, 0.004, 2)} castShadow>
               <meshStandardMaterial color="#161920" roughness={0.45} metalness={0.3} />
             </mesh>
             <mesh position={[0.1, -0.015, 0]} userData={{ skipToon: true }}>
@@ -2902,7 +2938,7 @@ function CameraRig({
     controls.enableZoom = true;
     controls.zoomSpeed = 0.68;
     controls.minDistance = 0.6;
-    controls.maxDistance = 20;
+    controls.maxDistance = 7.5;
 
     const onStart = () => {
       presetTransitionRef.current = false;
@@ -2966,12 +3002,12 @@ function CameraRig({
           const chairX = (desk.xCm + chair.xCm) * CM_TO_M;
           const chairZ = (desk.zCm + chair.zCm) * CM_TO_M;
           const rad = (-chair.rotationDeg * Math.PI) / 180;
-          const headrestX = chairX - Math.sin(rad) * 0.04;
-          const headrestZ = chairZ - Math.cos(rad) * 0.04;
+          const headrestX = chairX - Math.sin(rad) * 0.12;
+          const headrestZ = chairZ - Math.cos(rad) * 0.12;
           const rawEyeY =
             chair.chairStyle === "stool"
               ? chair.heightCm * CM_TO_M + 0.54
-              : chair.heightCm * CM_TO_M + 0.02;
+              : chair.heightCm * CM_TO_M + 0.06;
           const headrestY = THREE.MathUtils.clamp(rawEyeY, 0.85, 1.75);
           _targetPos.set(headrestX, headrestY, headrestZ);
           _targetLook.set(lookX, lookY, lookZ);
@@ -3032,15 +3068,16 @@ function CameraRig({
           _targetLook.set(cx + centerX, deskTopY + 0.08, cz + centerZ);
         } else {
           _targetPos.set(
-            cx + deskSpan * 1.18,
-            deskTopY + 0.92,
-            cz + deskSpan * 1.48,
+            cx + deskSpan * 0.9,
+            deskTopY + 0.68,
+            cz + deskSpan * 1.14,
           );
-          _targetLook.set(cx + 0.04, deskTopY + 0.14, cz + 0.06);
+          _targetLook.set(cx + 0.03, deskTopY + 0.11, cz + 0.04);
         }
       }
 
-      const dampSpeed = cameraMode === "sweep" && !reducedMotion ? 3.0 : 2.8;
+      const dampSpeed =
+        cameraMode === "top" ? 4.5 : cameraMode === "sweep" && !reducedMotion ? 3.0 : 2.8;
       if (cameraMode === "top") _targetUp.set(0, 0, -1);
       else _targetUp.set(0, 1, 0);
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetPos.x, dampSpeed, delta);
@@ -3053,6 +3090,8 @@ function CameraRig({
 
       if ((cameraMode !== "sweep" || reducedMotion) && camera.position.distanceTo(_targetPos) < 0.01) {
         presetTransitionRef.current = false;
+      } else {
+        invalidate();
       }
     }
 

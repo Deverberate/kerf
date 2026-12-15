@@ -8,36 +8,69 @@ import { getRoundedBoxGeometry } from "../roundedBoxCache";
 import { CM_TO_M, finishProps, MarkPlane, SurfaceGlowPlane, WirelessDongle } from "./itemHelpers";
 
 export function ConsoleModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
-  const mat = finishProps(item.finishStyle, 0.42, 0.25);
+  const mat = finishProps(item.finishStyle, 0.4, 0.28);
   const bodyColor = item.finishColor ?? "#1e222b";
   const accent = item.accentColor ?? "#34d399";
   const ventStyle = item.ventStyle ?? "slots";
+  const footH = Math.min(0.004, h * 0.06);
+  const bodyH = h - footH;
+  const bodyGeo = useMemo(
+    () => getRoundedBoxGeometry(w, bodyH, d, Math.min(h * 0.18, 0.006), 2),
+    [w, bodyH, d, h],
+  );
+  const faceplateGeo = useMemo(
+    () => getRoundedBoxGeometry(w * 0.94, bodyH * 0.78, 0.004, 0.0015, 2),
+    [w, bodyH],
+  );
 
   return (
     <group>
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, h, d]} />
+      {/* Anti-vibration rubber feet */}
+      {(
+        [
+          [-w * 0.38, -d * 0.36],
+          [w * 0.38, -d * 0.36],
+          [-w * 0.38, d * 0.36],
+          [w * 0.38, d * 0.36],
+        ] as const
+      ).map(([fx, fz], idx) => (
+        <mesh key={idx} position={[fx, footH / 2, fz]} castShadow>
+          <cylinderGeometry args={[0.009, 0.011, footH, 12]} />
+          <meshStandardMaterial color="#0b0d12" roughness={0.85} metalness={0.05} />
+        </mesh>
+      ))}
+      {/* Main rounded chassis */}
+      <mesh position={[0, footH + bodyH / 2, 0]} geometry={bodyGeo} castShadow receiveShadow>
         <meshPhysicalMaterial color={bodyColor} {...mat} />
+      </mesh>
+      {/* Recessed front fascia */}
+      <mesh position={[0, footH + bodyH / 2, d / 2 - 0.0005]} geometry={faceplateGeo}>
+        <meshPhysicalMaterial color="#12161f" roughness={0.5} metalness={0.35} />
+      </mesh>
+      {/* Optical / I/O recessed slot */}
+      <mesh position={[-w * 0.14, footH + bodyH * 0.32, d / 2 + 0.002]}>
+        <boxGeometry args={[w * 0.34, 0.0028, 0.0015]} />
+        <meshStandardMaterial color="#06080c" roughness={0.9} />
       </mesh>
       {ventStyle === "slots" &&
         [-0.28, -0.14, 0, 0.14, 0.28].map((frac, idx) => (
-          <mesh key={idx} position={[w * frac, h + 0.0005, 0]}>
-            <boxGeometry args={[w * 0.06, 0.001, d * 0.72]} />
-            <meshStandardMaterial color="#0b0d12" roughness={0.8} />
+          <mesh key={idx} position={[w * frac, h + 0.0004, 0]}>
+            <boxGeometry args={[w * 0.055, 0.001, d * 0.68]} />
+            <meshStandardMaterial color="#0b0d12" roughness={0.85} />
           </mesh>
         ))}
       {ventStyle === "dots" &&
         [-0.24, 0, 0.24].map((xf) =>
           [-0.2, 0, 0.2].map((zf) => (
-            <mesh key={`${xf}-${zf}`} position={[w * xf, h + 0.0008, d * zf]} rotation={[-Math.PI / 2, 0, 0]}>
-              <circleGeometry args={[Math.min(w, d) * 0.06, 12]} />
+            <mesh key={`${xf}-${zf}`} position={[w * xf, h + 0.0006, d * zf]} rotation={[-Math.PI / 2, 0, 0]}>
+              <circleGeometry args={[Math.min(w, d) * 0.055, 12]} />
               <meshStandardMaterial color="#0b0d12" />
             </mesh>
           )),
         )}
-      <mesh position={[0, h * 0.82, d / 2 + 0.001]}>
-        <boxGeometry args={[w * 0.55, 0.004, 0.003]} />
-        <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={1.4} />
+      <mesh position={[0, footH + bodyH * 0.8, d / 2 + 0.002]}>
+        <boxGeometry args={[w * 0.52, 0.0035, 0.0025]} />
+        <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={1.5} />
       </mesh>
       <MarkPlane
         item={item}

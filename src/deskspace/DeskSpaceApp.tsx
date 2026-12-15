@@ -2,13 +2,12 @@ import { lazy, startTransition, Suspense, useCallback, useDeferredValue, useEffe
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  Cable,
   Check,
   ChevronDown,
   Command,
-  Disc3,
   Eye,
   EyeOff,
-  LayoutGrid,
   LocateFixed,
   MessageSquare,
   MoreHorizontal,
@@ -32,6 +31,12 @@ import { evaluateClearances, type ClearanceZoneResult } from "./core/clearanceMa
 import { evaluateDeskFit, getAdjustmentSuggestions } from "./core/fitMath";
 import { findBestFitSpot, relocateItemToBestFit } from "./core/fitSolver";
 import { LAYOUT_TEMPLATES, type DeskLayoutTemplate } from "./core/layoutTemplates";
+import {
+  createVersionEntry,
+  loadVersionHistory,
+  persistVersionHistory,
+  type DeskVersionEntry,
+} from "./core/versionHistory";
 import type { PlanSheetOrientation } from "./core/planSheetExport";
 import {
   detectLowEndDevice,
@@ -39,7 +44,6 @@ import {
   saveLiteModePreference,
 } from "./core/devicePerf";
 import {
-  DESK_PRESETS,
   getItemClearance,
   ITEM_PURPOSE,
   ITEM_TEMPLATES,
@@ -56,8 +60,6 @@ import type {
 } from "./core/types";
 import { copyTextWithFallback, downloadCanvasPng } from "./core/clipboard";
 import { playBumpSound, playSnapSound, playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
-import { AMBIENT_TRACKS, ambientEngine, type AmbientTrack } from "./core/ambientAudio";
-import type { ShowcaseSetup } from "./core/showcaseStore";
 import { BottomItemDock } from "./components/BottomItemDock";
 import { DesktopInspectorPanel } from "./components/DesktopInspectorPanel";
 import type { FeedbackItem } from "./components/FeedbackModal";
@@ -71,23 +73,14 @@ import {
 } from "./components/SceneMenuDrawer";
 import { StageErrorBoundary } from "./components/StageErrorBoundary";
 
-const AmbientSoundDrawer = lazy(() =>
-  import("./components/AmbientSoundDrawer").then((m) => ({ default: m.AmbientSoundDrawer })),
-);
 const CommandPaletteModal = lazy(() =>
   import("./components/CommandPaletteModal").then((m) => ({ default: m.CommandPaletteModal })),
 );
 const FeedbackModal = lazy(() =>
   import("./components/FeedbackModal").then((m) => ({ default: m.FeedbackModal })),
 );
-const FirstRunChooser = lazy(() =>
-  import("./components/FirstRunChooser").then((m) => ({ default: m.FirstRunChooser })),
-);
 const FitCheckModal = lazy(() =>
   import("./components/FitCheckModal").then((m) => ({ default: m.FitCheckModal })),
-);
-const ShowcaseView = lazy(() =>
-  import("./components/ShowcaseView").then((m) => ({ default: m.ShowcaseView })),
 );
 import {
   STORAGE_KEY,
@@ -309,10 +302,10 @@ export function DeskSpaceApp() {
   const [timeOfDay, setTimeOfDay] = useState<number | null>(() =>
     initial.initialView?.mood ? null : (initial.savedView?.timeOfDay ?? null),
   );
-  const [explodeMode, setExplodeMode] = useState(false);
   const [hideItems, setHideItems] = useState(false);
   const [showClearances, setShowClearances] = useState(false);
   const [showDimensions, setShowDimensions] = useState(false);
+  const [showCables, setShowCables] = useState(true);
   const [snapshotMode, setSnapshotMode] = useState(false);
   const [fitCheckOpen, setFitCheckOpen] = useState(false);
   const [fitQueryLabel, setFitQueryLabel] = useState('27" Monitor');
@@ -324,7 +317,6 @@ export function DeskSpaceApp() {
   const [liteMode, setLiteMode] = useState<boolean>(
     () => loadLiteModePreference() ?? detectLowEndDevice(),
   );
-  const [showEntryChooser, setShowEntryChooser] = useState<boolean>(false);
   const [heroOpen, setHeroOpen] = useState<boolean>(() => {
     try {
       return localStorage.getItem("kerf_hero_seen_v1") !== "1";
@@ -342,6 +334,7 @@ export function DeskSpaceApp() {
     }
   }, []);
   const [layoutSlots, setLayoutSlots] = useState<LayoutSlots>(() => loadLayoutSlots());
+  const [versionHistory, setVersionHistory] = useState<DeskVersionEntry[]>(() => loadVersionHistory());
   const [compareSlotId, setCompareSlotId] = useState<LayoutSlotId | null>(null);
   const [sceneSectionsOpen, setSceneSectionsOpen] = useState<Record<string, boolean>>({});
   const [clearanceEditorOpen, setClearanceEditorOpen] = useState(false);
@@ -352,25 +345,9 @@ export function DeskSpaceApp() {
   const pulseTimerRef = useRef<number | null>(null);
   const [actionPopup, setActionPopup] = useState<{ label: string; color: string; seq: number } | null>(null);
   const [soundMuted, setSoundMuted] = useState(false);
-  const [showcaseOpen, setShowcaseOpen] = useState(false);
-  const [soundDrawerOpen, setSoundDrawerOpen] = useState(false);
-  const [showcaseMounted, setShowcaseMounted] = useState(false);
-  const [soundDrawerMounted, setSoundDrawerMounted] = useState(false);
-  useEffect(() => {
-    if (showcaseOpen) setShowcaseMounted(true);
-  }, [showcaseOpen]);
-  useEffect(() => {
-    if (soundDrawerOpen) setSoundDrawerMounted(true);
-  }, [soundDrawerOpen]);
-  const [ambientPlaying, setAmbientPlaying] = useState(false);
-  const [ambientTrackId, setAmbientTrackId] = useState<AmbientTrack["id"]>("late_night_hum");
-  const [ambientVolume, setAmbientVolume] = useState(0.55);
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const renderNowRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    ambientEngine.setMuted(soundMuted);
-  }, [soundMuted]);
+  const orbitHintShownRef = useRef(false);
 
   // Feedback (local, no login). Name persists for 2 days.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -771,10 +748,6 @@ export function DeskSpaceApp() {
       if (e.key === "Escape") {
         setPaletteOpen(false);
         setShortcutsOpen(false);
-        setShowEntryChooser(false);
-        try {
-          localStorage.setItem("deskspace-entry-seen-v1", "1");
-        } catch {}
         setAdjustmentsOpen(false);
         setSceneMenuOpen(false);
         setRoomPanelOpen(false);
@@ -832,10 +805,69 @@ export function DeskSpaceApp() {
         return;
       }
 
+      if ((e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        const camMap: Record<string, CameraMode> = { "1": "hero", "2": "top", "3": "seated", "4": "sweep" };
+        const nextCam = camMap[e.key]!;
+        setCameraMode(nextCam);
+        setResetRevision((n) => n + 1);
+        triggerActionPopup(nextCam.toUpperCase(), "#38bdf8");
+        return;
+      }
+
+      if ((e.key === "c" || e.key === "C") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        playSnapSound(soundMuted);
+        setShowClearances((v) => {
+          const next = !v;
+          triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
+          return next;
+        });
+        return;
+      }
+
+      if ((e.key === "w" || e.key === "W") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        playSnapSound(soundMuted);
+        setShowCables((v) => {
+          const next = !v;
+          triggerActionPopup(next ? "WIRES ON" : "WIRES OFF", "#5ec79a");
+          return next;
+        });
+        return;
+      }
+
+      if ((e.key === "u" || e.key === "U") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        playSnapSound(soundMuted);
+        setShowDimensions((v) => {
+          const next = !v;
+          triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
+          return next;
+        });
+        return;
+      }
+
+      if ((e.key === "f" || e.key === "F") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        setFitCheckOpen((v) => !v);
+        return;
+      }
+
       const activeId = selectedId;
       if (!activeId) return;
       const curItem = itemsRef.current.find((i) => i.id === activeId);
       if (!curItem) return;
+
+      if (e.key === " " && curItem.kind === "laptop" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        const nextOpen = !(curItem.lidOpen ?? true);
+        setItems((prev) =>
+          prev.map((it) => (it.id === activeId ? { ...it, lidOpen: nextOpen } : it)),
+        );
+        triggerActionPopup(nextOpen ? "LID OPEN" : "LID CLOSED", "#e58f3c");
+        return;
+      }
 
       if (e.key === "r" || e.key === "R") {
         if (curItem.locked) {
@@ -1391,63 +1423,11 @@ export function DeskSpaceApp() {
       accentColor: moodPreset.accentColor,
     });
     setSelectedId(null);
-    setExplodeMode(false);
     setHideItems(false);
     setAssembleRevision((n) => n + 1);
     setSceneMenuOpen(false);
     toast.success(`Loaded "${tpl.name}" (Example layout — editable)`);
     triggerActionPopup(tpl.name.toUpperCase(), "#5ec79a");
-  };
-
-  const handleImportShowcaseSetup = (setup: ShowcaseSetup) => {
-    commitLayout({ ...setup.desk }, setup.items.map((it) => ({ ...it })));
-    const moodPreset = ROOM_MOOD_PRESETS[setup.mood];
-    setTimeOfDay(null);
-    setRoomTheme({
-      mood: moodPreset.mood,
-      wallColor: moodPreset.wallColor,
-      floorColor: moodPreset.floorColor,
-      accentColor: moodPreset.accentColor,
-    });
-    setRenderStyle(setup.renderStyle);
-    setSelectedId(null);
-    setExplodeMode(false);
-    setHideItems(false);
-    setAssembleRevision((n) => n + 1);
-    setShowcaseOpen(false);
-    toast.success(`Imported "${setup.title}" — give it your own twist!`);
-    triggerActionPopup(setup.title.toUpperCase(), "#e58f3c");
-  };
-
-  const handleToggleAmbientPlay = () => {
-    if (ambientPlaying) {
-      ambientEngine.pause();
-      setAmbientPlaying(false);
-    } else {
-      ambientEngine.setVolume(ambientVolume);
-      ambientEngine.setMuted(soundMuted);
-      ambientEngine.play(ambientTrackId);
-      setAmbientPlaying(true);
-    }
-  };
-
-  const handleSelectAmbientTrack = (id: AmbientTrack["id"]) => {
-    setAmbientTrackId(id);
-    ambientEngine.setVolume(ambientVolume);
-    ambientEngine.setMuted(soundMuted);
-    ambientEngine.play(id);
-    setAmbientPlaying(true);
-  };
-
-  const handleStepAmbientTrack = (dir: -1 | 1) => {
-    const idx = AMBIENT_TRACKS.findIndex((t) => t.id === ambientTrackId);
-    const next = AMBIENT_TRACKS[(idx + dir + AMBIENT_TRACKS.length) % AMBIENT_TRACKS.length]!;
-    handleSelectAmbientTrack(next.id);
-  };
-
-  const handleChangeAmbientVolume = (v: number) => {
-    setAmbientVolume(v);
-    ambientEngine.setVolume(v);
   };
 
   const goToTourStep = (stepIndex: number | null, completed = false) => {
@@ -1481,33 +1461,6 @@ export function DeskSpaceApp() {
     setSceneMenuOpen(false);
   };
 
-  const closeEntryChooser = useCallback(() => {
-    try {
-      localStorage.setItem("deskspace-entry-seen-v1", "1");
-    } catch {}
-    setShowEntryChooser(false);
-  }, []);
-
-  const handleEntryTemplate = (tpl: DeskLayoutTemplate) => {
-    closeEntryChooser();
-    handleApplyTemplate(tpl);
-  };
-
-  const handleEntryGuided = (preset: DeskSpec) => {
-    closeEntryChooser();
-    commitLayout({ ...preset, xCm: 0, zCm: 0, rotationDeg: 0 }, []);
-    setSelectedId(null);
-    toast.success(`Guided start — your ${preset.widthCm}×${preset.depthCm} cm desk`);
-    goToTourStep(0);
-  };
-
-  const handleEntryBlank = () => {
-    closeEntryChooser();
-    setItems([]);
-    setSelectedId(null);
-    toast.success("Blank desk — add gear from the dock");
-  };
-
   const handlePinSlot = (slotId: LayoutSlotId) => {
     setLayoutSlots(saveLayoutSlot(slotId, desk, items));
     setCompareSlotId(slotId);
@@ -1526,6 +1479,35 @@ export function DeskSpaceApp() {
     setLayoutSlots(clearLayoutSlot(slotId));
     if (compareSlotId === slotId) setCompareSlotId(null);
     toast(`Cleared layout ${slotId.toUpperCase()}`);
+  };
+
+  const handleSaveVersion = (label?: string) => {
+    const entry = createVersionEntry(desk, items, label);
+    setVersionHistory((prev) => {
+      const next = [entry, ...prev].slice(0, 15);
+      persistVersionHistory(next);
+      return next;
+    });
+    toast.success(`Saved checkpoint "${entry.label}"`);
+    triggerActionPopup("CHECKPOINT SAVED", "#e58f3c");
+  };
+
+  const handleRestoreVersion = (id: string) => {
+    const target = versionHistory.find((v) => v.id === id);
+    if (!target) return;
+    commitLayout({ ...target.desk }, target.items.map((it) => ({ ...it })));
+    setSelectedId(null);
+    setAssembleRevision((n) => n + 1);
+    toast.success(`Restored "${target.label}"`);
+    triggerActionPopup("VERSION RESTORED", "#38bdf8");
+  };
+
+  const handleDeleteVersion = (id: string) => {
+    setVersionHistory((prev) => {
+      const next = prev.filter((v) => v.id !== id);
+      persistVersionHistory(next);
+      return next;
+    });
   };
 
   const compareSlot = compareSlotId ? layoutSlots[compareSlotId] : undefined;
@@ -1616,9 +1598,9 @@ export function DeskSpaceApp() {
               clearanceReport={clearanceReport}
               showClearances={showClearances}
               showDimensions={showDimensions}
+              showCables={showCables}
               snapshotMode={snapshotMode}
               liteMode={liteMode}
-              paused={showcaseOpen}
               unit={unit}
               previewGhost={
                 fitSolverResult
@@ -1634,7 +1616,6 @@ export function DeskSpaceApp() {
               timeOfDay={timeOfDay}
               resetRevision={resetRevision}
               renderStyle={renderStyle}
-              explodeMode={explodeMode}
               hideItems={hideItems}
               hasSelection={Boolean(selectedId)}
               touchInteractionMode={touchInteractionMode}
@@ -1656,7 +1637,16 @@ export function DeskSpaceApp() {
               onRenderNowReady={(fn) => {
                 renderNowRef.current = fn;
               }}
-              onSelectItem={setSelectedId}
+              onSelectItem={(id) => {
+                setSelectedId(id);
+                if (id && typeof window !== "undefined" && window.innerWidth < 900) {
+                  setDockOpen(false);
+                  if (touchInteractionMode === "orbit" && !orbitHintShownRef.current) {
+                    orbitHintShownRef.current = true;
+                    toast.info("Orbit mode active — tap Move below to drag items", { duration: 2800 });
+                  }
+                }
+              }}
               onMoveItem={handleMoveItem}
               onMoveItems={handleMoveItems}
               onMoveDesk={handleMoveDesk}
@@ -1715,7 +1705,7 @@ export function DeskSpaceApp() {
             role="status"
             className={cx(
               panelSurface,
-              "pointer-events-auto absolute left-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+6.25rem)] z-30 flex max-w-[calc(100vw-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/85 min-[960px]:top-[calc(max(0.625rem,env(safe-area-inset-top))+8.2rem)]",
+              "pointer-events-auto absolute left-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+3.35rem)] z-30 flex max-w-[calc(100vw-1.25rem)] items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/85 min-[960px]:top-[calc(max(0.625rem,env(safe-area-inset-top))+8.2rem)]",
             )}
           >
             <span className="font-semibold uppercase">Layout {compareSlotId} pinned</span>
@@ -1829,15 +1819,25 @@ export function DeskSpaceApp() {
               </span>
             </div>
 
+            {!heroOpen && (
+              <h1 className="sr-only">Kerf — 3D Desk Setup &amp; Fit Planner</h1>
+            )}
+
             {/* Interactive Fit Telemetry Pill + Animated Adjustments Dropdown */}
             <div className="relative min-w-0">
               <button
                 type="button"
                 aria-expanded={adjustmentsOpen}
                 aria-label={
-                  clearanceReport.conflictCount > 0
-                    ? `${fitReport.summary} · ${clearanceReport.conflictCount} clearance issue${clearanceReport.conflictCount === 1 ? "" : "s"}`
-                    : fitReport.summary
+                  fitReport.allFit && clearanceReport.conflictCount === 0
+                    ? `${items.length} fit · ${100 - fitReport.freeAreaPct}% used — ${fitReport.summary}`
+                    : `${adjustments.length + clearanceReport.conflictCount} issue${
+                        adjustments.length + clearanceReport.conflictCount === 1 ? "" : "s"
+                      } (${adjustments.length + clearanceReport.conflictCount} fix) — ${fitReport.summary}${
+                        clearanceReport.conflictCount > 0
+                          ? ` · ${clearanceReport.conflictCount} clearance issue${clearanceReport.conflictCount === 1 ? "" : "s"}`
+                          : ""
+                      }`
                 }
                 onClick={() => {
                   setAdjustmentsOpen((o) => !o);
@@ -2056,6 +2056,7 @@ export function DeskSpaceApp() {
               type="button"
               aria-pressed={showDimensions}
               onClick={() => {
+                playSnapSound(soundMuted);
                 setShowDimensions((v) => {
                   const next = !v;
                   triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
@@ -2064,13 +2065,19 @@ export function DeskSpaceApp() {
               }}
               title="Toggle desk rulers"
               className={cx(
-                "spring-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
                 showDimensions
-                  ? "bg-[#e58f3c]/20 text-[#e58f3c]"
+                  ? "bg-[#e58f3c]/20 text-[#e58f3c] shadow-[0_0_16px_-4px_rgba(229,143,60,0.55)]"
                   : "text-white/65 hover:bg-white/10 hover:text-white",
               )}
             >
-              <Ruler className="size-3.5" aria-hidden="true" />
+              <Ruler
+                className={cx(
+                  "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-12 group-hover:scale-110",
+                  showDimensions && "-rotate-12 scale-105",
+                )}
+                aria-hidden="true"
+              />
               <span className="hidden min-[1560px]:inline">Rulers</span>
             </button>
 
@@ -2078,6 +2085,7 @@ export function DeskSpaceApp() {
               type="button"
               aria-pressed={showClearances}
               onClick={() => {
+                playSnapSound(soundMuted);
                 setShowClearances((v) => {
                   const next = !v;
                   triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
@@ -2086,14 +2094,49 @@ export function DeskSpaceApp() {
               }}
               title="Toggle clearance envelopes"
               className={cx(
-                "spring-pill inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
                 showClearances
-                  ? "bg-[#38bdf8]/20 text-[#7dd3fc]"
+                  ? "bg-[#38bdf8]/20 text-[#7dd3fc] shadow-[0_0_16px_-4px_rgba(56,189,248,0.55)]"
                   : "text-white/65 hover:bg-white/10 hover:text-white",
               )}
             >
-              <ShieldAlert className="size-3.5" aria-hidden="true" />
+              <ShieldAlert
+                className={cx(
+                  "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-115",
+                  showClearances && "scale-105",
+                )}
+                aria-hidden="true"
+              />
               <span className="hidden min-[1560px]:inline">Clearance</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={showCables}
+              onClick={() => {
+                playSnapSound(soundMuted);
+                setShowCables((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "WIRES ON" : "WIRES OFF", "#5ec79a");
+                  return next;
+                });
+              }}
+              title="Show or hide desk wires"
+              className={cx(
+                "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
+                showCables
+                  ? "bg-[#5ec79a]/20 text-[#8be0b8] shadow-[0_0_16px_-4px_rgba(94,199,154,0.55)]"
+                  : "text-white/65 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              <Cable
+                className={cx(
+                  "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-12 group-hover:scale-110",
+                  showCables && "scale-105",
+                )}
+                aria-hidden="true"
+              />
+              <span className="hidden min-[1560px]:inline">Wires</span>
             </button>
 
             <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
@@ -2216,13 +2259,13 @@ export function DeskSpaceApp() {
               </button>
             </div>
 
-            {/* Compact ••• Menu (Showcase, Sound, Feedback, Zen View) */}
+            {/* Compact ••• Menu (Feedback & Zen View) */}
             <div className="relative">
               <button
                 type="button"
                 aria-expanded={moreMenuOpen}
                 aria-label="More studio tools"
-                title="Showcase, Sound, Feedback & Zen Mode"
+                title="Feedback & Zen Mode"
                 onClick={() => {
                   setMoreMenuOpen((o) => !o);
                   setSceneMenuOpen(false);
@@ -2237,76 +2280,42 @@ export function DeskSpaceApp() {
                 <MoreHorizontal className="size-4" aria-hidden="true" />
               </button>
 
-              {moreMenuOpen && (
-                <div
-                  className={cx(
-                    panelSurface,
-                    "absolute right-0 top-full z-40 mt-2 flex w-48 flex-col gap-1 rounded-2xl p-1.5 shadow-2xl",
-                  )}
+              <div
+                aria-hidden={!moreMenuOpen}
+                className={cx(
+                  panelSurface,
+                  "absolute right-0 top-full z-40 mt-2 flex w-48 origin-top-right flex-col gap-1 rounded-2xl p-1.5 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                  moreMenuOpen
+                    ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
+                    : "pointer-events-none -translate-y-1.5 scale-95 opacity-0",
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setFeedbackOpen(true);
+                  }}
+                  className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 transition-colors hover:bg-white/10 hover:text-white"
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setShowcaseOpen(true);
-                      setFitCheckOpen(false);
-                    }}
-                    className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 hover:bg-white/10 hover:text-white"
-                  >
-                    <LayoutGrid className="size-3.5 text-[#e58f3c]" aria-hidden="true" />
-                    <span>Showcase Setups</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      unlockAudioFromGesture();
-                      setMoreMenuOpen(false);
-                      setSoundDrawerOpen((o) => !o);
-                    }}
-                    className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 hover:bg-white/10 hover:text-white"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Disc3
-                        className={cx(
-                          "size-3.5",
-                          ambientPlaying && !soundMuted ? "animate-spin text-[#e58f3c]" : "text-[#38bdf8]",
-                        )}
-                        style={{ animationDuration: "4s" }}
-                        aria-hidden="true"
-                      />
-                      <span>Ambient Sound</span>
-                    </span>
-                    {ambientPlaying && !soundMuted && (
-                      <span className="size-1.5 rounded-full bg-[#5ec79a]" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setFeedbackOpen(true);
-                    }}
-                    className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 hover:bg-white/10 hover:text-white"
-                  >
-                    <MessageSquare className="size-3.5 text-[#38bdf8]" aria-hidden="true" />
-                    <span>Feedback</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false);
-                      setZenMode(true);
-                    }}
-                    className="hidden items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 hover:bg-white/10 hover:text-white min-[960px]:flex"
-                  >
-                    <span className="flex items-center gap-2">
-                      <EyeOff className="size-3.5 text-white/70" aria-hidden="true" />
-                      <span>Zen View</span>
-                    </span>
-                    <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-white/55">H</kbd>
-                  </button>
-                </div>
-              )}
+                  <MessageSquare className="size-3.5 text-[#38bdf8]" aria-hidden="true" />
+                  <span>Feedback</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    setZenMode(true);
+                  }}
+                  className="hidden items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 transition-colors hover:bg-white/10 hover:text-white min-[960px]:flex"
+                >
+                  <span className="flex items-center gap-2">
+                    <EyeOff className="size-3.5 text-white/70" aria-hidden="true" />
+                    <span>Zen View</span>
+                  </span>
+                  <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-white/55">H</kbd>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -2326,11 +2335,12 @@ export function DeskSpaceApp() {
         </header>
         )}
 
-        {/* Mobile Quick-Bar (< 960px): Touch Mode Toggle + 1-Tap Viewport Controls */}
+        {/* Mobile Thumb-Zone Quick-Bar (< 960px): Touch Mode Toggle + 1-Tap Viewport Controls */}
+        {!zenMode && !heroOpen && !mobileSheetExpanded && !dockOpen && (
         <div
           role="toolbar"
           aria-label="Mobile viewport quick controls"
-          className="pointer-events-none absolute inset-x-0 top-[calc(max(0.625rem,env(safe-area-inset-top))+2.85rem)] z-30 flex justify-center px-2.5 min-[960px]:hidden"
+          className="pointer-events-none absolute inset-x-0 bottom-[calc(max(0.625rem,env(safe-area-inset-bottom))+4.35rem)] z-20 flex justify-center px-2.5 min-[960px]:hidden"
         >
           <div
             className={cx(
@@ -2445,12 +2455,34 @@ export function DeskSpaceApp() {
 
             <button
               type="button"
+              aria-pressed={showCables}
+              onClick={() => {
+                setShowCables((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "WIRES ON" : "WIRES OFF", "#5ec79a");
+                  return next;
+                });
+              }}
+              aria-label="Toggle desk wires"
+              className={cx(
+                "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                showCables
+                  ? "bg-[#5ec79a]/20 text-[#8be0b8]"
+                  : "text-white/75 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              <Cable className="size-3" aria-hidden="true" />
+              <span>Wires</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 setCameraMode("hero");
                 setResetRevision((n) => n + 1);
                 triggerActionPopup("CAMERA RESET", "#38bdf8");
               }}
-              aria-label="Center view"
+              aria-label="Reset camera view"
               className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/75 transition-colors hover:bg-white/10 hover:text-white"
             >
               <RotateCcw className="size-3" aria-hidden="true" />
@@ -2458,6 +2490,7 @@ export function DeskSpaceApp() {
             </button>
           </div>
         </div>
+        )}
 
         {/* Contextual Trigger Chip when Desktop Right Inspector is Closed */}
         {!zenMode && !heroOpen && !desktopRailOpen && !fitCheckOpen && (
@@ -2546,12 +2579,18 @@ export function DeskSpaceApp() {
             timeOfDay={timeOfDay}
             cameraMode={cameraMode}
             unit={unit}
-            explodeMode={explodeMode}
             hideItems={hideItems}
             showClearances={showClearances}
             showDimensions={showDimensions}
+            showCables={showCables}
             canUndo={pastRef.current.length > 0}
             sceneSectionsOpen={sceneSectionsOpen}
+            versionHistory={versionHistory}
+            currentDesk={desk}
+            currentItems={items}
+            onSaveVersion={handleSaveVersion}
+            onRestoreVersion={handleRestoreVersion}
+            onDeleteVersion={handleDeleteVersion}
             onPanelDragStart={onPanelDragStart("inspect")}
             onPanelDragMove={onPanelDragMove}
             onPanelDragEnd={onPanelDragEnd}
@@ -2603,15 +2642,7 @@ export function DeskSpaceApp() {
               setResetRevision((n) => n + 1);
             }}
             onChangeUnit={setUnit}
-            onToggleExplode={() => {
-              setExplodeMode((v) => {
-                const next = !v;
-                triggerActionPopup(next ? "EXPLODE VIEW" : "COLLAPSED", "#e58f3c");
-                return next;
-              });
-            }}
             onAssemble={() => {
-              setExplodeMode(false);
               setAssembleRevision((n) => n + 1);
               triggerActionPopup("ASSEMBLED", "#38bdf8");
             }}
@@ -2635,6 +2666,13 @@ export function DeskSpaceApp() {
               setShowDimensions((v) => {
                 const next = !v;
                 triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
+                return next;
+              });
+            }}
+            onToggleCables={() => {
+              setShowCables((v) => {
+                const next = !v;
+                triggerActionPopup(next ? "CABLES ON" : "CABLES OFF", "#5ec79a");
                 return next;
               });
             }}
@@ -2677,7 +2715,11 @@ export function DeskSpaceApp() {
             markable={selectedItem ? MARKABLE_KINDS.has(selectedItem.kind) : false}
             expanded={mobileSheetExpanded}
             dockOpen={dockOpen}
-            onOpenDock={() => setDockOpen(true)}
+            onOpenDock={() => {
+              setSelectedId(null);
+              setMobileSheetExpanded(false);
+              setDockOpen(true);
+            }}
             onToggleExpanded={() => setMobileSheetExpanded((v) => !v)}
             onSetExpanded={setMobileSheetExpanded}
             onUpdateDesk={(updater) => setDesk(updater)}
@@ -2773,7 +2815,7 @@ export function DeskSpaceApp() {
         )}
 
         <HeroLandingOverlay
-          open={heroOpen && !showcaseOpen}
+          open={heroOpen}
           activeTemplateId={heroTemplateId}
           renderStyle={renderStyle}
           templates={LAYOUT_TEMPLATES}
@@ -2794,20 +2836,6 @@ export function DeskSpaceApp() {
         />
 
         {/* Interactive 5-Step Guided Tour Floating Bar */}
-        {showEntryChooser && (
-          <Suspense fallback={null}>
-            <FirstRunChooser
-              panelSurface={panelSurface}
-              templates={LAYOUT_TEMPLATES}
-              deskPresets={DESK_PRESETS}
-              onPickTemplate={handleEntryTemplate}
-              onPickGuided={handleEntryGuided}
-              onPickBlank={handleEntryBlank}
-              onSkip={closeEntryChooser}
-            />
-          </Suspense>
-        )}
-
         {tourStep !== null && GUIDED_TOUR_STEPS[tourStep] && (
           <GuidedTourBar
             panelSurface={panelSurface}
@@ -2911,13 +2939,17 @@ export function DeskSpaceApp() {
                   Esc
                 </button>
               </div>
-              <div className="space-y-2 text-xs">
+              <div className="max-h-[70dvh] space-y-2 overflow-y-auto pr-1 text-xs">
                 {[
                   ["⌘K / Ctrl+K", "Open Command Palette"],
+                  ["1 / 2 / 3 / 4", "Camera: Hero / Top / Seated / Sweep"],
+                  ["C / W / U", "Toggle Clearance / Wires / Rulers"],
+                  ["F", "Open Will it fit? solver"],
                   ["H", "Toggle Zen Mode (hide HUD)"],
                   ["T", "Cycle render style (Toon / Studio / Blueprint)"],
                   ["L", "Toggle Lite mode (performance)"],
                   ["M", "Mute / unmute sound"],
+                  ["Space", "Open / close selected laptop lid"],
                   ["R", "Rotate selected item 90°"],
                   ["Arrows", "Nudge selected item 1 cm"],
                   ["Shift + Arrows", "Nudge selected item 10 cm"],
@@ -2956,43 +2988,6 @@ export function DeskSpaceApp() {
               handleDragMotion();
             }}
           />
-        )}
-
-        {/* Setup Showcase Page (smooth transition, browse/publish/import & twist) */}
-        {(showcaseOpen || showcaseMounted) && (
-          <Suspense fallback={null}>
-            <ShowcaseView
-              open={showcaseOpen}
-              panelSurface={panelSurface}
-              currentDesk={desk}
-              currentItems={items}
-              currentMood={roomTheme.mood}
-              currentRenderStyle={renderStyle}
-              onImportSetup={handleImportShowcaseSetup}
-              onOpenFeedback={() => setFeedbackOpen(true)}
-              onClose={() => setShowcaseOpen(false)}
-            />
-          </Suspense>
-        )}
-
-        {/* Mac4-inspired Ambient Soundstage Drawer */}
-        {(soundDrawerOpen || soundDrawerMounted) && (
-          <Suspense fallback={null}>
-            <AmbientSoundDrawer
-              open={soundDrawerOpen}
-              panelSurface={panelSurface}
-              isPlaying={ambientPlaying}
-              trackId={ambientTrackId}
-              volume={ambientVolume}
-              muted={soundMuted}
-              onTogglePlay={handleToggleAmbientPlay}
-              onSelectTrack={handleSelectAmbientTrack}
-              onStepTrack={handleStepAmbientTrack}
-              onChangeVolume={handleChangeAmbientVolume}
-              onToggleMuted={() => setSoundMuted((m) => !m)}
-              onClose={() => setSoundDrawerOpen(false)}
-            />
-          </Suspense>
         )}
       </div>
     </div>

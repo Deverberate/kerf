@@ -36,6 +36,7 @@ export function MonitorModel({
   h,
   lightingMood,
   hasPcCase = true,
+  hasDisplaySource = true,
   spanSlice,
   sharedScreen,
   deskWidthCm = 160,
@@ -48,6 +49,7 @@ export function MonitorModel({
   h: number;
   lightingMood: LightingMood;
   hasPcCase?: boolean;
+  hasDisplaySource?: boolean;
   spanSlice?: SpanSlice;
   sharedScreen?: SharedScreenSource | null;
   deskWidthCm?: number;
@@ -58,7 +60,9 @@ export function MonitorModel({
   const standH = h * 0.28;
   const activeSrc = sharedScreen && spanSlice ? sharedScreen : null;
   const screenMode = activeSrc ? activeSrc.screenMode : (item.screenMode ?? "animated");
-  const isOff = !hasPcCase || screenMode === "off" || item.screenPattern === "off";
+  const explicitOff = screenMode === "off" || item.screenPattern === "off";
+  const noSignal = !explicitOff && !hasDisplaySource && !hasPcCase;
+  const isOff = explicitOff || noSignal;
   const screenGlowColor =
     (activeSrc ? (activeSrc.screenColor ?? item.accentColor) : (item.screenColor ?? item.accentColor)) ??
     "#38bdf8";
@@ -126,6 +130,7 @@ export function MonitorModel({
         height={panelH - 0.016}
         position={[0, standH + panelH * 0.45, -d * 0.08 + 0.01]}
         isOff={isOff}
+        noSignal={noSignal}
         screenMode={screenMode}
         screenPattern={activeSrc ? activeSrc.screenPattern : item.screenPattern}
         animatedWallpaper={activeSrc ? activeSrc.animatedWallpaper : item.animatedWallpaper}
@@ -136,6 +141,14 @@ export function MonitorModel({
         curveAmount={curveAmt}
         spanSlice={spanSlice}
       />
+
+      {/* Bottom-right Bezel Power / Standby LED */}
+      {!explicitOff && (
+        <mesh position={[w * 0.43, standH + 0.008, -d * 0.08 + 0.0105]} userData={{ skipToon: true }}>
+          <boxGeometry args={[0.008, 0.0025, 0.002]} />
+          <meshBasicMaterial color={noSignal ? "#e58f3c" : "#5ec79a"} />
+        </mesh>
+      )}
 
       {/* Optional Original Mark on Rear of Display */}
       <MarkPlane
@@ -241,10 +254,12 @@ export function LaptopModel({
   const rgbScratch = useRef(new THREE.Color());
   const rgbAccumRef = useRef(0);
 
+  const customOpenRad = -(((item.lidAngleDeg ?? 108) - 90) * Math.PI) / 180;
   const clampedOpenAngle =
     selected && mechanismRatio < 0.99
       ? 0.42 - 0.74 * mechanismRatio
-      : -0.32;
+      : customOpenRad;
+  const closedRad = Math.PI / 2 - 0.02;
   const targetHingeRotX = isOpen ? clampedOpenAngle : Math.PI / 2 - 0.015;
   const hingeRotX = targetHingeRotX;
 
@@ -280,12 +295,12 @@ export function LaptopModel({
         rgbGlowMatRef.current.color.copy(rgbScratch.current);
       }
     }
-    if (!hingeRef.current || !isOpen) return;
+    if (!hingeRef.current) return;
     const sweepOffset =
-      selected && !reducedMotion && mechanismRatio < 0.99
+      isOpen && selected && !reducedMotion && mechanismRatio < 0.99
         ? Math.sin(clock.elapsedTime * 2.4) * 0.06
         : 0;
-    const goal = targetHingeRotX + Math.max(0, sweepOffset);
+    const goal = isOpen ? targetHingeRotX + Math.max(0, sweepOffset) : closedRad;
     hingeRef.current.rotation.x = reducedMotion
       ? goal
       : THREE.MathUtils.damp(hingeRef.current.rotation.x, goal, 9, Math.min(delta, 0.05));
@@ -445,32 +460,44 @@ export function LaptopStandModel({ item, w, d, h }: { item: DeskItem; w: number;
   const angleDeg = Math.max(0, Math.min(45, item.standAngleDeg ?? 18));
   const angle = (angleDeg * Math.PI) / 180;
   const hingeY = h * 0.55;
+  const baseGeo = useMemo(() => getRoundedBoxGeometry(w * 0.92, 0.011, d * 0.9, 0.003, 2), [w, d]);
+  const armGeo = useMemo(() => getRoundedBoxGeometry(0.022, hingeY, 0.028, 0.003, 2), [hingeY]);
+  const plateGeo = useMemo(() => getRoundedBoxGeometry(w * 0.94, 0.01, d * 0.92, 0.003, 2), [w, d]);
+  const lipGeo = useMemo(() => getRoundedBoxGeometry(w * 0.72, 0.014, 0.02, 0.003, 2), [w]);
+
   return (
     <group>
-      {/* Base Foot */}
-      <mesh position={[0, 0.006, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w * 0.92, 0.012, d * 0.9]} />
-        <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.26} />
+      {/* Beveled Base Foot */}
+      <mesh position={[0, 0.0055, 0]} geometry={baseGeo} castShadow receiveShadow>
+        <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.26} clearcoat={0.18} />
       </mesh>
-      {/* Support Arms */}
-      <mesh position={[-w * 0.32, hingeY * 0.5, -d * 0.05]} rotation={[-0.12, 0, 0]} castShadow>
-        <boxGeometry args={[0.022, hingeY, 0.028]} />
+      {/* Beveled Support Arms */}
+      <mesh position={[-w * 0.32, hingeY * 0.5, -d * 0.05]} rotation={[-0.12, 0, 0]} geometry={armGeo} castShadow>
         <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} />
       </mesh>
-      <mesh position={[w * 0.32, hingeY * 0.5, -d * 0.05]} rotation={[-0.12, 0, 0]} castShadow>
-        <boxGeometry args={[0.022, hingeY, 0.028]} />
+      <mesh position={[w * 0.32, hingeY * 0.5, -d * 0.05]} rotation={[-0.12, 0, 0]} geometry={armGeo} castShadow>
         <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} />
+      </mesh>
+      {/* Machined Hinge Barrel */}
+      <mesh position={[0, hingeY, -d * 0.12]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.011, 0.011, w * 0.74, 14]} />
+        <meshPhysicalMaterial color="#181d26" metalness={0.9} roughness={0.2} />
       </mesh>
       {/* Tilt platform (editable angle) */}
       <group position={[0, hingeY, -d * 0.12]} rotation={[angle, 0, 0]}>
-        <mesh position={[0, 0, d * 0.18]} castShadow receiveShadow>
-          <boxGeometry args={[w * 0.94, 0.01, d * 0.92]} />
-          <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} clearcoat={0.2} />
+        <mesh position={[0, 0, d * 0.18]} geometry={plateGeo} castShadow receiveShadow>
+          <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} clearcoat={0.22} />
         </mesh>
+        {/* Anti-slip silicone strips */}
+        {[-w * 0.34, w * 0.34].map((sx, idx) => (
+          <mesh key={idx} position={[sx, 0.0055, d * 0.18]}>
+            <boxGeometry args={[0.014, 0.0015, d * 0.68]} />
+            <meshStandardMaterial color="#11161d" roughness={0.92} metalness={0.04} />
+          </mesh>
+        ))}
         {/* Front lip */}
-        <mesh position={[0, 0.012, d * 0.6]} castShadow>
-          <boxGeometry args={[w * 0.72, 0.014, 0.02]} />
-          <meshPhysicalMaterial color="#11161d" metalness={0.4} roughness={0.35} />
+        <mesh position={[0, 0.011, d * 0.6]} geometry={lipGeo} castShadow>
+          <meshPhysicalMaterial color="#11161d" metalness={0.35} roughness={0.45} />
         </mesh>
       </group>
     </group>

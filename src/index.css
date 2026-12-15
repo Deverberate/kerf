@@ -170,6 +170,7 @@
   [role="tab"],
   a {
     touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   ::selection {
@@ -540,14 +541,19 @@
 
 .spring-pill {
   transition:
-    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
     background-color 180ms ease,
     border-color 180ms ease,
-    color 180ms ease;
+    color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.spring-pill:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.02);
 }
 
 .spring-pill:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(0.92);
 }
 
 .liquid-glass {

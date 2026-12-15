@@ -168,7 +168,7 @@ export function MobileInspectorSheet({
                     onSetExpanded(false);
                     onOpenDock();
                   }}
-                  aria-label="Expand item dock"
+                  aria-label="Add item — expand dock"
                   className="inline-flex min-h-10 items-center gap-1 rounded-full border border-[#e58f3c]/60 bg-[#e58f3c]/20 px-3 font-mono text-[10.5px] font-semibold text-white active:bg-[#e58f3c]/35"
                 >
                   <Plus className="size-3.5 text-[#e58f3c]" />
@@ -722,6 +722,25 @@ export function MobileInspectorSheet({
                         </button>
                       ))}
                     </div>
+                    {(selectedItem.lidOpen ?? true) && (
+                      <label className="flex items-center justify-between gap-2 pt-1">
+                        <span className="font-mono text-[9px] uppercase text-white/50">Lid Angle</span>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min={75}
+                            max={140}
+                            step={1}
+                            value={selectedItem.lidAngleDeg ?? 108}
+                            onChange={(e) => onUpdateSelected({ lidAngleDeg: Number(e.target.value) })}
+                            className="h-1.5 w-28 cursor-pointer accent-[#e58f3c]"
+                          />
+                          <span className="w-8 text-right font-mono text-[10px] text-white/75">
+                            {Math.round(selectedItem.lidAngleDeg ?? 108)}°
+                          </span>
+                        </div>
+                      </label>
+                    )}
                     {items.some((it) => it.kind === "laptop_stand") && !selectedFit?.onStandId && (
                       <button
                         type="button"

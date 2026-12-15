@@ -164,11 +164,58 @@ function buildCurvedScreenGeometry(
   return geo;
 }
 
+let cachedNoSignalTexture: THREE.CanvasTexture | null = null;
+function getNoSignalTexture(): THREE.CanvasTexture {
+  if (cachedNoSignalTexture) return cachedNoSignalTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 288;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#080b11";
+    ctx.fillRect(0, 0, 512, 288);
+
+    // Centered floating OSD standby card
+    const x = 136;
+    const y = 94;
+    const w = 240;
+    const h = 100;
+    ctx.fillStyle = "rgba(18, 24, 34, 0.94)";
+    ctx.strokeStyle = "rgba(229, 143, 60, 0.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Amber status dot
+    ctx.fillStyle = "#e58f3c";
+    ctx.beginPath();
+    ctx.arc(x + 24, y + 32, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#f4f6fa";
+    ctx.font = "600 18px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textBaseline = "middle";
+    ctx.fillText("NO SIGNAL", x + 38, y + 32);
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.62)";
+    ctx.font = "500 12px ui-sans-serif, system-ui, sans-serif";
+    ctx.fillText("Add PC, Laptop, or Console", x + 22, y + 66);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedNoSignalTexture = tex;
+  return tex;
+}
+
 export function ScreenSurface({
   width,
   height,
   position,
   isOff,
+  noSignal = false,
   screenMode = "animated",
   screenPattern = "gradient",
   animatedWallpaper = "aurora",
@@ -183,6 +230,7 @@ export function ScreenSurface({
   height: number;
   position: [number, number, number];
   isOff: boolean;
+  noSignal?: boolean;
   screenMode?: ScreenModeKind;
   screenPattern?: ScreenPatternKind;
   animatedWallpaper?: AnimatedWallpaperKind;
@@ -207,6 +255,25 @@ export function ScreenSurface({
     [width, height, curveAmount, u0, u1, v0, v1],
   );
   useEffect(() => () => geometry.dispose(), [geometry]);
+
+  if (noSignal) {
+    const osdTex = getNoSignalTexture();
+    return (
+      <mesh position={position} geometry={geometry} userData={{ skipToon: true }}>
+        <meshPhysicalMaterial
+          color="#0b0e14"
+          map={osdTex}
+          emissiveMap={osdTex}
+          emissive="#ffffff"
+          emissiveIntensity={0.85}
+          roughness={0.07}
+          metalness={0.12}
+          clearcoat={1}
+          envMapIntensity={0.5}
+        />
+      </mesh>
+    );
+  }
 
   if (effectiveMode === "off") {
     return (
@@ -461,6 +528,7 @@ function LocalMediaScreen({
       vTex.magFilter = THREE.LinearFilter;
       vTex.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
       setTexture(vTex);
+      invalidate();
       return () => {
         disposed = true;
         video.removeEventListener("error", onError);
@@ -484,6 +552,7 @@ function LocalMediaScreen({
         loaded.magFilter = THREE.LinearFilter;
         loaded.needsUpdate = true;
         setTexture(loaded);
+        invalidate();
       },
       undefined,
       () => {
@@ -511,6 +580,7 @@ function LocalMediaScreen({
   return (
     <mesh position={position} geometry={geometry} userData={{ skipToon: true }}>
       <meshPhysicalMaterial
+        key={texture ? "media-loaded" : "media-loading"}
         color={texture ? "#10141c" : "#0b111a"}
         map={texture}
         emissiveMap={texture}

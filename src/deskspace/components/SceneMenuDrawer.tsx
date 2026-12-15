@@ -6,7 +6,6 @@ import {
   Eye,
   EyeOff,
   GripVertical,
-  Layers,
   Palette,
   RotateCcw,
   Sparkles,
@@ -24,7 +23,8 @@ import { LAYOUT_TEMPLATES, type DeskLayoutTemplate } from "../core/layoutTemplat
 import type { LayoutSlotId, LayoutSlots } from "../core/persistence";
 import type { PlanSheetOrientation } from "../core/planSheetExport";
 import { ROOM_MOOD_PRESETS } from "../core/presets";
-import type { CameraMode, LightingMood, RenderStyle, RoomThemeSpec } from "../core/types";
+import { computeLayoutDiff, type DeskVersionEntry } from "../core/versionHistory";
+import type { CameraMode, DeskItem, DeskSpec, LightingMood, RenderStyle, RoomThemeSpec } from "../core/types";
 import type { LengthUnit } from "../core/units";
 
 export function formatSunClock(val: number): string {
@@ -57,12 +57,18 @@ interface SceneMenuDrawerProps {
   timeOfDay: number | null;
   cameraMode: CameraMode;
   unit: LengthUnit;
-  explodeMode: boolean;
   hideItems: boolean;
   showClearances: boolean;
   showDimensions: boolean;
+  showCables: boolean;
   canUndo: boolean;
   sceneSectionsOpen: Record<string, boolean>;
+  versionHistory: readonly DeskVersionEntry[];
+  currentDesk: DeskSpec;
+  currentItems: readonly DeskItem[];
+  onSaveVersion: (label?: string) => void;
+  onRestoreVersion: (id: string) => void;
+  onDeleteVersion: (id: string) => void;
   onPanelDragStart: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onPanelDragMove: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onPanelDragEnd: () => void;
@@ -80,13 +86,13 @@ interface SceneMenuDrawerProps {
   onChangeRoomTheme: (updater: (prev: RoomThemeSpec) => RoomThemeSpec) => void;
   onSelectCameraMode: (mode: CameraMode) => void;
   onChangeUnit: (u: LengthUnit) => void;
-  onToggleExplode: () => void;
   onAssemble: () => void;
   onToggleHideItems: () => void;
   onExportPoster: () => void;
   onExportPlanSheet: (orientation: PlanSheetOrientation) => void;
   onToggleClearances: () => void;
   onToggleDimensions: () => void;
+  onToggleCables: () => void;
   onApplyTemplate: (tpl: DeskLayoutTemplate) => void;
   onStartTour: () => void;
   onUndo: () => void;
@@ -114,12 +120,18 @@ export function SceneMenuDrawer({
   timeOfDay,
   cameraMode,
   unit,
-  explodeMode,
   hideItems,
   showClearances,
   showDimensions,
+  showCables,
   canUndo,
   sceneSectionsOpen,
+  versionHistory,
+  currentDesk,
+  currentItems,
+  onSaveVersion,
+  onRestoreVersion,
+  onDeleteVersion,
   onPanelDragStart,
   onPanelDragMove,
   onPanelDragEnd,
@@ -137,13 +149,13 @@ export function SceneMenuDrawer({
   onChangeRoomTheme,
   onSelectCameraMode,
   onChangeUnit,
-  onToggleExplode,
   onAssemble,
   onToggleHideItems,
   onExportPoster,
   onExportPlanSheet,
   onToggleClearances,
   onToggleDimensions,
+  onToggleCables,
   onApplyTemplate,
   onStartTour,
   onUndo,
@@ -531,20 +543,6 @@ export function SceneMenuDrawer({
           <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2.5">
             <button
               type="button"
-              aria-pressed={explodeMode}
-              onClick={onToggleExplode}
-              className={cx(
-                "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
-                explodeMode
-                  ? "border-[#e58f3c]/60 bg-[#e58f3c]/20 text-[#fbbf77]"
-                  : "border-white/15 bg-black/25 text-white/80 hover:text-white",
-              )}
-            >
-              <Layers className="size-3" />
-              <span>Explode</span>
-            </button>
-            <button
-              type="button"
               onClick={onAssemble}
               className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-black/25 py-1.5 font-mono text-[10px] text-white/80 hover:text-white"
             >
@@ -584,7 +582,7 @@ export function SceneMenuDrawer({
               aria-pressed={showClearances}
               onClick={onToggleClearances}
               className={cx(
-                "col-span-2 inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
                 showClearances
                   ? "border-[#38bdf8]/60 bg-[#38bdf8]/20 text-[#7dd3fc]"
                   : "border-white/15 bg-black/25 text-white/80 hover:text-white",
@@ -592,6 +590,20 @@ export function SceneMenuDrawer({
             >
               <Box className="size-3" />
               <span>Clearances</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={showCables}
+              onClick={onToggleCables}
+              className={cx(
+                "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                showCables
+                  ? "border-[#5ec79a]/60 bg-[#5ec79a]/20 text-[#8be0b8]"
+                  : "border-white/15 bg-black/25 text-white/80 hover:text-white",
+              )}
+            >
+              <Sparkles className="size-3" />
+              <span>Cables</span>
             </button>
           </div>
 
@@ -627,6 +639,104 @@ export function SceneMenuDrawer({
               </span>
             </div>
           )}
+
+          <div>
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                aria-expanded={isSectionOpen("history", false)}
+                onClick={() => onToggleSceneSection("history", false)}
+                className="flex min-h-8 flex-1 items-center gap-1 text-left font-mono text-[9px] uppercase tracking-[0.14em] text-white/50 hover:text-white"
+              >
+                <span>Version History ({versionHistory.length})</span>
+                <ChevronDown
+                  className={cx(
+                    "size-3.5 transition-transform duration-200",
+                    isSectionOpen("history", false) && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                onClick={() => onSaveVersion()}
+                className="spring-pill rounded-full border border-[#e58f3c]/45 bg-[#e58f3c]/15 px-2 py-0.5 font-mono text-[9px] text-[#fbbf77] hover:bg-[#e58f3c]/25"
+              >
+                + Checkpoint
+              </button>
+            </div>
+            {isSectionOpen("history", false) && (
+              <div className="mt-1.5 flex max-h-48 flex-col gap-1.5 overflow-y-auto pr-0.5">
+                {versionHistory.length === 0 ? (
+                  <p className="rounded-xl border border-white/10 bg-black/25 px-2.5 py-2 font-mono text-[9.5px] text-white/50">
+                    No checkpoints yet. Save one to track layout diffs &amp; restore anytime.
+                  </p>
+                ) : (
+                  versionHistory.map((ver) => {
+                    const diff = computeLayoutDiff(
+                      { desk: ver.desk, items: ver.items },
+                      { desk: currentDesk, items: currentItems },
+                    );
+                    return (
+                      <div
+                        key={ver.id}
+                        className="rounded-xl border border-white/10 bg-black/30 p-2 font-mono text-[10px]"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="truncate font-medium text-white/90">{ver.label}</span>
+                          <span
+                            className={cx(
+                              "shrink-0 rounded-full px-1.5 py-0.5 text-[8.5px]",
+                              diff.totalChanges === 0
+                                ? "bg-[#5ec79a]/15 text-[#5ec79a]"
+                                : "bg-[#e58f3c]/15 text-[#fbbf77]",
+                            )}
+                          >
+                            {diff.totalChanges === 0 ? "Current" : `${diff.totalChanges} Δ`}
+                          </span>
+                        </div>
+                        {diff.totalChanges > 0 && (
+                          <div className="mt-1 space-y-0.5 text-[9px] text-white/60">
+                            {diff.deskChanges.map((d) => (
+                              <p key={d} className="truncate text-[#7dd3fc]">~ {d}</p>
+                            ))}
+                            {diff.added.slice(0, 2).map((a) => (
+                              <p key={a.id} className="truncate text-[#5ec79a]">+ {a.label}</p>
+                            ))}
+                            {diff.modified.slice(0, 2).map((m) => (
+                              <p key={m.id} className="truncate text-[#fbbf77]">
+                                ~ {m.label}: {m.detail}
+                              </p>
+                            ))}
+                            {diff.removed.slice(0, 2).map((r) => (
+                              <p key={r.id} className="truncate text-[#eb7366]">- {r.label}</p>
+                            ))}
+                          </div>
+                        )}
+                        <div className="mt-1.5 flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onRestoreVersion(ver.id)}
+                            className="spring-pill rounded-lg border border-white/15 bg-white/5 px-2 py-0.5 text-[9px] text-white/80 hover:border-[#38bdf8]/50 hover:text-white"
+                          >
+                            Restore
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${ver.label}`}
+                            onClick={() => onDeleteVersion(ver.id)}
+                            className="rounded-lg px-1.5 py-0.5 text-[9px] text-white/40 hover:bg-white/10 hover:text-[#eb7366]"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
 
           <div>
             <div className="flex items-center justify-between">

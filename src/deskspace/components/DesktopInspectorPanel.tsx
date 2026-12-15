@@ -40,6 +40,7 @@ import type {
 import { cmToDisplay, displayToCm, formatLen, type LengthUnit } from "../core/units";
 import { ReplaceItemPicker } from "./ReplaceItemPicker";
 import { StepperNumberInput } from "./StepperNumberInput";
+import { StudioSelect } from "./StudioSelect";
 
 interface DesktopInspectorPanelProps {
   panelSurface: string;
@@ -617,6 +618,25 @@ export function DesktopInspectorPanel({
                       ))}
                     </div>
                   </div>
+                  {(selectedItem.lidOpen ?? true) && (
+                    <label className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[9px] uppercase text-white/50">Lid Angle</span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={75}
+                          max={140}
+                          step={1}
+                          value={selectedItem.lidAngleDeg ?? 108}
+                          onChange={(e) => onUpdateSelected({ lidAngleDeg: Number(e.target.value) })}
+                          className="h-1.5 w-24 cursor-pointer accent-[#e58f3c]"
+                        />
+                        <span className="w-8 text-right font-mono text-[10px] text-white/75">
+                          {Math.round(selectedItem.lidAngleDeg ?? 108)}°
+                        </span>
+                      </div>
+                    </label>
+                  )}
                   <button
                     type="button"
                     aria-pressed={Boolean(selectedItem.rgbEnabled)}
@@ -1261,6 +1281,25 @@ export function DesktopInspectorPanel({
                       ))}
                     </div>
                   </div>
+                  {(selectedItem.lidOpen ?? true) && (
+                    <label className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[9px] uppercase text-white/50">Lid Angle</span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={75}
+                          max={140}
+                          step={1}
+                          value={selectedItem.lidAngleDeg ?? 108}
+                          onChange={(e) => onUpdateSelected({ lidAngleDeg: Number(e.target.value) })}
+                          className="h-1.5 w-24 cursor-pointer accent-[#e58f3c]"
+                        />
+                        <span className="w-8 text-right font-mono text-[10px] text-white/75">
+                          {Math.round(selectedItem.lidAngleDeg ?? 108)}°
+                        </span>
+                      </div>
+                    </label>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[9px] uppercase text-white/50">Cameras</span>
                     <div className="flex gap-1">
@@ -1533,6 +1572,25 @@ export function DesktopInspectorPanel({
                       ))}
                     </div>
                   </div>
+                  {(selectedItem.lidOpen ?? true) && (
+                    <label className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[9px] uppercase text-white/50">Lid Angle</span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={75}
+                          max={140}
+                          step={1}
+                          value={selectedItem.lidAngleDeg ?? 108}
+                          onChange={(e) => onUpdateSelected({ lidAngleDeg: Number(e.target.value) })}
+                          className="h-1.5 w-24 cursor-pointer accent-[#e58f3c]"
+                        />
+                        <span className="w-8 text-right font-mono text-[10px] text-white/75">
+                          {Math.round(selectedItem.lidAngleDeg ?? 108)}°
+                        </span>
+                      </div>
+                    </label>
+                  )}
                   <button
                     type="button"
                     aria-pressed={Boolean(selectedItem.rgbEnabled)}
@@ -1806,37 +1864,34 @@ export function DesktopInspectorPanel({
               </button>
             </div>
           )}
-          <label className="flex flex-col gap-1">
-            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/45">
-              Desk Preset
-            </span>
-            <select
-              aria-label="Desk preset"
-              value={DESK_PRESETS.some((p) => p.id === desk.id) ? desk.id : "custom"}
-              onChange={(e) => {
-                const preset = DESK_PRESETS.find((p) => p.id === e.target.value);
-                if (!preset) return;
-                onUpdateDesk((d) => ({
-                  ...preset,
-                  xCm: d.xCm,
-                  zCm: d.zCm,
-                  rotationDeg: d.rotationDeg,
-                }));
-              }}
-              className="w-full cursor-pointer rounded-xl border border-white/15 bg-black/35 px-2.5 py-2 font-mono text-[11px] text-white focus:border-[#e58f3c] focus:outline-none"
-            >
-              {desk.id === "custom" && (
-                <option value="custom" className="bg-[#0e131c]">
-                  Custom · {desk.widthCm}×{desk.depthCm} cm
-                </option>
-              )}
-              {DESK_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id} className="bg-[#0e131c]">
-                  {preset.label} cm
-                </option>
-              ))}
-            </select>
-          </label>
+          <StudioSelect
+            label="Desk Preset"
+            ariaLabel="Desk preset"
+            value={DESK_PRESETS.some((p) => p.id === desk.id) ? desk.id : "custom"}
+            options={[
+              ...(desk.id === "custom"
+                ? [{ value: "custom", label: "Custom", meta: `${desk.widthCm}×${desk.depthCm} cm` }]
+                : []),
+              ...DESK_PRESETS.map((preset) => {
+                const [name, dims] = preset.label.split(" · ");
+                return {
+                  value: preset.id,
+                  label: name ?? preset.label,
+                  meta: dims ? `${dims} cm` : `${preset.widthCm}×${preset.depthCm} cm`,
+                };
+              }),
+            ]}
+            onChange={(val) => {
+              const preset = DESK_PRESETS.find((p) => p.id === val);
+              if (!preset) return;
+              onUpdateDesk((d) => ({
+                ...preset,
+                xCm: d.xCm,
+                zCm: d.zCm,
+                rotationDeg: d.rotationDeg,
+              }));
+            }}
+          />
           <div className="grid grid-cols-2 gap-1.5 pt-1">
             <StepperNumberInput
               label={`W · ${unit}`}

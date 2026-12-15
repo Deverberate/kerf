@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { DeskItem, LightingMood } from "../../core/types";
+import { getRoundedBoxGeometry } from "../roundedBoxCache";
 import { finishProps, MarkPlane } from "./itemHelpers";
 
 function SpeakerUnit({
@@ -19,11 +20,21 @@ function SpeakerUnit({
   xOffset: number;
 }) {
   const mat = finishProps(item.finishStyle, 0.55, 0.2);
+  const footH = 0.004;
+  const cabH = Math.max(0.04, h - footH);
   return (
     <group position={[xOffset, 0, 0]}>
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, h, d]} />
+      <mesh
+        position={[0, footH + cabH / 2, 0]}
+        geometry={getRoundedBoxGeometry(w, cabH, d, Math.min(w * 0.08, 0.006), 2)}
+        castShadow
+        receiveShadow
+      >
         <meshPhysicalMaterial color={item.finishColor ?? "#181b20"} {...mat} />
+      </mesh>
+      <mesh position={[0, footH / 2, 0]}>
+        <cylinderGeometry args={[Math.min(w, d) * 0.38, Math.min(w, d) * 0.4, footH, 16]} />
+        <meshStandardMaterial color="#0b0d12" roughness={0.9} />
       </mesh>
       <mesh position={[0, h * 0.36, d / 2 + 0.001]}>
         <circleGeometry args={[Math.min(w, h) * 0.32, 24]} />
@@ -108,8 +119,12 @@ export function MicArmModel({ item, w, d, h }: { item: DeskItem; w: number; d: n
 export function AudioInterfaceModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
   return (
     <group>
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, h, d]} />
+      <mesh
+        position={[0, h / 2, 0]}
+        geometry={getRoundedBoxGeometry(w, h, d, Math.min(h * 0.16, 0.005), 2)}
+        castShadow
+        receiveShadow
+      >
         <meshPhysicalMaterial color={item.finishColor ?? "#2d3440"} metalness={0.78} roughness={0.28} clearcoat={0.25} />
       </mesh>
       <mesh position={[0, h / 2, d / 2 + 0.001]}>

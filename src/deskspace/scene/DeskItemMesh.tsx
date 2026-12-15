@@ -41,32 +41,6 @@ import { LampModel, MugModel } from "./items/DeskDecorModels";
 
 const NOOP_RAYCAST = () => {};
 
-const EXPLODE_ELEVATION_M: Partial<Record<DeskItem["kind"], number>> = {
-  monitor: 0.36,
-  laptop: 0.3,
-  desk_shelf: 0.16,
-  laptop_stand: 0.14,
-  pc_case: 0.22,
-  lamp: 0.22,
-  speaker: 0.2,
-  microphone: 0.2,
-  mic_arm: 0.22,
-  headphone_stand: 0.2,
-  keyboard: 0.1,
-  mouse: 0.1,
-  mousepad: 0.05,
-  notebook: 0.1,
-  audio_interface: 0.12,
-  console: 0.16,
-  phone: 0.12,
-  mug: 0.14,
-  pen: 0.1,
-  printer: 0.14,
-  printer_3d: 0.08,
-  scanner: 0.16,
-  piano_keyboard: 0.12,
-};
-
 interface DeskItemMeshProps {
   item: DeskItem;
   deskHeightCm: number;
@@ -83,11 +57,11 @@ interface DeskItemMeshProps {
   selected: boolean;
   lightingMood: LightingMood;
   renderStyle?: RenderStyle;
-  explodeMode?: boolean;
   assembleRevision?: number;
   itemIndex?: number;
   reducedMotion?: boolean;
   hasPcCase?: boolean;
+  hasDisplaySource?: boolean;
   spanSlice?: SpanSlice;
   sharedScreen?: SharedScreenSource | null;
   onSelect: (id: string) => void;
@@ -174,11 +148,11 @@ function deskItemMeshPropsEqual(prev: DeskItemMeshProps, next: DeskItemMeshProps
     prev.selected === next.selected &&
     prev.lightingMood === next.lightingMood &&
     prev.renderStyle === next.renderStyle &&
-    prev.explodeMode === next.explodeMode &&
     prev.assembleRevision === next.assembleRevision &&
     prev.itemIndex === next.itemIndex &&
     prev.reducedMotion === next.reducedMotion &&
     prev.hasPcCase === next.hasPcCase &&
+    prev.hasDisplaySource === next.hasDisplaySource &&
     shallowRecordEqual(prev.spanSlice, next.spanSlice) &&
     shallowRecordEqual(prev.sharedScreen, next.sharedScreen) &&
     prev.onSelect === next.onSelect &&
@@ -205,11 +179,11 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   selected,
   lightingMood,
   renderStyle = "toon",
-  explodeMode = false,
   assembleRevision = 0,
   itemIndex = 0,
   reducedMotion = false,
   hasPcCase = true,
+  hasDisplaySource = true,
   spanSlice,
   sharedScreen = null,
   onSelect,
@@ -315,8 +289,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
         : onLaptopStand
           ? deskTopY + standElevationCm * CM_TO_M * 0.55
           : deskTopY + standElevationCm * CM_TO_M;
-  const explodeOffsetM = explodeMode ? (EXPLODE_ELEVATION_M[item.kind] ?? 0) : 0;
-  const targetY = baseY + explodeOffsetM;
+  const targetY = baseY;
   const rotY = (-item.rotationDeg * Math.PI) / 180;
 
   const animStateRef = useRef({
@@ -532,6 +505,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
               h={h}
               lightingMood={lightingMood}
               hasPcCase={hasPcCase}
+              hasDisplaySource={hasDisplaySource}
               spanSlice={spanSlice}
               sharedScreen={sharedScreen}
               deskWidthCm={deskWidthCm}
