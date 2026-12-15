@@ -197,10 +197,7 @@ export const CableRoutingLayer = memo(function CableRoutingLayer({
   if (!visible || cables.length === 0) return null;
 
   return (
-    <group
-      position={[desk.xCm * CM_TO_M, 0, desk.zCm * CM_TO_M]}
-      rotation={[0, (-desk.rotationDeg * Math.PI) / 180, 0]}
-    >
+    <group>
       {cables.map((c) => (
         <group key={c.id}>
           <mesh geometry={c.geometry} raycast={NOOP_RAYCAST}>
