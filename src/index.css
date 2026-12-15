@@ -695,3 +695,141 @@
     inset 0 1px 0 rgb(255 255 255 / 0.14),
     0 8px 20px -10px rgb(229 143 60 / 0.35);
 }
+
+/* Tactile button & hover microinteractions (GPU-only) */
+.cta-sheen {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    box-shadow 220ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.cta-sheen::after {
+  content: "";
+  position: absolute;
+  inset: -40% auto -40% -70%;
+  width: 55%;
+  background: linear-gradient(
+    105deg,
+    transparent 10%,
+    rgb(255 255 255 / 0.28) 50%,
+    transparent 90%
+  );
+  transform: translateX(-120%) skewX(-18deg);
+  pointer-events: none;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cta-sheen:hover::after {
+  transform: translateX(460%) skewX(-18deg);
+}
+
+.cta-sheen:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.cta-sheen:active:not(:disabled) {
+  transform: translateY(0) scale(0.96);
+}
+
+@keyframes kerf-ring-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--pulse-color, rgb(229 143 60 / 0.55));
+  }
+  100% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+.toggle-pulse {
+  animation: kerf-ring-pulse 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes kerf-trash-wiggle {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  25% {
+    transform: rotate(-10deg);
+  }
+  60% {
+    transform: rotate(9deg);
+  }
+  85% {
+    transform: rotate(-4deg);
+  }
+}
+
+.group:hover .icon-trash-hover {
+  animation: kerf-trash-wiggle 320ms ease-in-out;
+}
+
+.icon-rotate-hover {
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .icon-rotate-hover {
+  transform: rotate(45deg);
+}
+
+.icon-reset-hover {
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .icon-reset-hover {
+  transform: rotate(-45deg);
+}
+
+.icon-arrow-hover {
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .icon-arrow-hover {
+  transform: translateX(3px);
+}
+
+.icon-sparkle-hover {
+  transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.group:hover .icon-sparkle-hover {
+  transform: rotate(14deg) scale(1.12);
+}
+
+.preset-card {
+  transition:
+    transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.preset-card:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    0 8px 18px -10px rgb(0 0 0 / 0.65);
+}
+
+.preset-card:active {
+  transform: translateY(0) scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta-sheen::after,
+  .toggle-pulse,
+  .group:hover .icon-trash-hover {
+    animation: none !important;
+    transition: none !important;
+  }
+  .cta-sheen:hover:not(:disabled),
+  .cta-sheen:active:not(:disabled),
+  .preset-card:hover,
+  .preset-card:active,
+  .group:hover .icon-rotate-hover,
+  .group:hover .icon-reset-hover,
+  .group:hover .icon-arrow-hover,
+  .group:hover .icon-sparkle-hover {
+    transform: none !important;
+  }
+}

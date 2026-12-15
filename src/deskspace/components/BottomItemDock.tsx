@@ -341,10 +341,10 @@ export function BottomItemDock({
           aria-label="Add Gear — expand item dock"
           className={cx(
             panelSurface,
-            "pointer-events-auto spring-pill inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-[10.5px] font-medium text-white/85 hover:border-[#e58f3c]/50 hover:text-white",
+            "group cta-sheen pointer-events-auto inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 font-mono text-[10.5px] font-medium text-white/85 hover:border-[#e58f3c]/55 hover:text-white",
           )}
         >
-          <ChevronUp className="size-3.5 text-[#e58f3c]" />
+          <ChevronUp className="size-3.5 text-[#e58f3c] transition-transform duration-200 group-hover:-translate-y-0.5" />
           <span>Add Gear</span>
         </button>
       )}

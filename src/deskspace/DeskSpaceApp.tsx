@@ -2064,10 +2064,11 @@ export function DeskSpaceApp() {
                 });
               }}
               title="Toggle desk rulers"
+              style={{ "--pulse-color": "rgba(229, 143, 60, 0.55)" } as React.CSSProperties}
               className={cx(
                 "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
                 showDimensions
-                  ? "bg-[#e58f3c]/20 text-[#e58f3c] shadow-[0_0_16px_-4px_rgba(229,143,60,0.55)]"
+                  ? "toggle-pulse bg-[#e58f3c]/20 text-[#e58f3c] shadow-[0_0_16px_-4px_rgba(229,143,60,0.55)]"
                   : "text-white/65 hover:bg-white/10 hover:text-white",
               )}
             >
@@ -2093,10 +2094,11 @@ export function DeskSpaceApp() {
                 });
               }}
               title="Toggle clearance envelopes"
+              style={{ "--pulse-color": "rgba(56, 189, 248, 0.55)" } as React.CSSProperties}
               className={cx(
                 "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
                 showClearances
-                  ? "bg-[#38bdf8]/20 text-[#7dd3fc] shadow-[0_0_16px_-4px_rgba(56,189,248,0.55)]"
+                  ? "toggle-pulse bg-[#38bdf8]/20 text-[#7dd3fc] shadow-[0_0_16px_-4px_rgba(56,189,248,0.55)]"
                   : "text-white/65 hover:bg-white/10 hover:text-white",
               )}
             >
@@ -2122,10 +2124,11 @@ export function DeskSpaceApp() {
                 });
               }}
               title="Show or hide desk wires"
+              style={{ "--pulse-color": "rgba(94, 199, 154, 0.55)" } as React.CSSProperties}
               className={cx(
                 "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
                 showCables
-                  ? "bg-[#5ec79a]/20 text-[#8be0b8] shadow-[0_0_16px_-4px_rgba(94,199,154,0.55)]"
+                  ? "toggle-pulse bg-[#5ec79a]/20 text-[#8be0b8] shadow-[0_0_16px_-4px_rgba(94,199,154,0.55)]"
                   : "text-white/65 hover:bg-white/10 hover:text-white",
               )}
             >
@@ -2213,11 +2216,11 @@ export function DeskSpaceApp() {
               }}
               className={cx(
                 renderStyle === "toon" ? panelSurface : "cta-fit-pill",
-                "spring-pill inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 font-mono text-[10px] font-semibold transition-all hover:-translate-y-0.5 sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[11px]",
+                "group cta-sheen inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 font-mono text-[10px] font-semibold sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-[11px]",
                 fitCheckOpen ? "ring-2 ring-[#5ec79a]/60 text-[#5ec79a]" : "",
               )}
             >
-              <Sparkles className="size-3 text-[#5ec79a] sm:size-3.5" aria-hidden="true" />
+              <Sparkles className="icon-sparkle-hover size-3 text-[#5ec79a] sm:size-3.5" aria-hidden="true" />
               <span className="hidden min-[420px]:inline">Will it fit?</span>
               <span className="min-[420px]:hidden">Fit?</span>
             </button>
@@ -2483,9 +2486,9 @@ export function DeskSpaceApp() {
                 triggerActionPopup("CAMERA RESET", "#38bdf8");
               }}
               aria-label="Reset camera view"
-              className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+              className="group inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] text-white/75 transition-colors hover:bg-white/10 hover:text-white active:scale-95"
             >
-              <RotateCcw className="size-3" aria-hidden="true" />
+              <RotateCcw className="icon-reset-hover size-3" aria-hidden="true" />
               <span>Reset</span>
             </button>
           </div>

@@ -118,18 +118,18 @@ export function HeroLandingOverlay({
               <button
                 type="button"
                 onClick={onEnterStudio}
-                className="spring-pill inline-flex items-center gap-2 rounded-full bg-[#e58f3c] px-6 py-3 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#090b0e] shadow-[0_14px_38px_-8px_rgba(229,143,60,0.72)] transition-all hover:-translate-y-0.5 hover:bg-[#ee9c4d]"
+                className="group cta-sheen inline-flex items-center gap-2 rounded-full bg-[#e58f3c] px-6 py-3 font-mono text-xs font-semibold uppercase tracking-[0.12em] text-[#090b0e] shadow-[0_14px_38px_-8px_rgba(229,143,60,0.72)] hover:bg-[#ee9c4d]"
               >
                 <span>Enter Studio</span>
-                <ArrowRight className="size-4" aria-hidden="true" />
+                <ArrowRight className="icon-arrow-hover size-4" aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 onClick={onOpenFitCheck}
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-mono text-xs text-white/75 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white hover:decoration-[#5ec79a]"
+                className="group inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-mono text-xs text-white/75 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white hover:decoration-[#5ec79a]"
               >
-                <Sparkles className="size-3.5 text-[#5ec79a]" aria-hidden="true" />
+                <Sparkles className="icon-sparkle-hover size-3.5 text-[#5ec79a]" aria-hidden="true" />
                 <span>Test My Desk Size</span>
               </button>
             </div>

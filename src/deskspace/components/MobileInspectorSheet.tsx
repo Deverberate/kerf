@@ -393,18 +393,18 @@ export function MobileInspectorSheet({
             <button
               type="button"
               onClick={onRotateSelected}
-              className="flex min-h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white"
+              className="group spring-pill flex min-h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white hover:border-[#e58f3c]/45"
               aria-label="Rotate 90 degrees"
             >
-              <RotateCw className="size-4" />
+              <RotateCw className="icon-rotate-hover size-4" />
             </button>
             <button
               type="button"
               onClick={onDeleteSelected}
-              className="flex min-h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#eb7366]"
+              className="group spring-pill flex min-h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#eb7366] hover:bg-[#eb7366]/15"
               aria-label="Remove item"
             >
-              <Trash2 className="size-4" />
+              <Trash2 className="icon-trash-hover size-4" />
             </button>
             <button
               type="button"
@@ -809,7 +809,33 @@ export function MobileInspectorSheet({
               )}
 
               {selectedItem.kind === "monitor" && (
-                <div className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[9px] uppercase text-white/50">Orientation</span>
+                    <div className="flex gap-1">
+                      {(
+                        [
+                          { id: "landscape", label: "Landscape" },
+                          { id: "portrait", label: "Portrait 90°" },
+                        ] as const
+                      ).map((ori) => (
+                        <button
+                          key={ori.id}
+                          type="button"
+                          onClick={() => onUpdateSelected({ monitorOrientation: ori.id })}
+                          className={cx(
+                            "rounded-full border px-3 py-1 font-mono text-[10px]",
+                            (selectedItem.monitorOrientation ?? "landscape") === ori.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/65",
+                          )}
+                        >
+                          {ori.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-1.5 rounded-xl border border-white/10 bg-black/25 p-2.5">
                   <div className="flex items-center justify-between font-mono text-[9px] text-white/65">
                     <span className="uppercase text-white/50">Screen Curve</span>
                     <span className="tabular-nums text-white">{Math.round(selectedItem.monitorCurve ?? 0)}%</span>
@@ -847,6 +873,7 @@ export function MobileInspectorSheet({
                       </button>
                     ))}
                   </div>
+                </div>
                 </div>
               )}
 
@@ -967,15 +994,25 @@ export function MobileInspectorSheet({
                 <div className="flex gap-1.5">
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      const goingUnder = selectedItem.placement !== "under_desk";
                       onUpdateSelected({
-                        placement:
-                          selectedItem.placement === "under_desk" ? "on_desk" : "under_desk",
-                      })
-                    }
-                    className="flex-1 rounded-full border border-white/15 py-1.5 font-mono text-[10px] text-white/85"
+                        placement: goingUnder ? "under_desk" : "on_desk",
+                        caseShelfEnabled: goingUnder,
+                        xCm:
+                          goingUnder && Math.abs(selectedItem.xCm) < 25
+                            ? Math.round(Math.max(30, desk.widthCm / 2 - 22))
+                            : selectedItem.xCm,
+                      });
+                    }}
+                    className={cx(
+                      "flex-1 rounded-full border py-1.5 font-mono text-[10px]",
+                      selectedItem.placement === "under_desk"
+                        ? "border-[#38bdf8]/70 bg-[#38bdf8]/20 text-[#7dd3fc]"
+                        : "border-white/15 text-white/85",
+                    )}
                   >
-                    {selectedItem.placement === "under_desk" ? "Move On Desk" : "Move Under Desk"}
+                    {selectedItem.placement === "under_desk" ? "Under-Desk Mount" : "Move Under Desk"}
                   </button>
                   <button
                     type="button"

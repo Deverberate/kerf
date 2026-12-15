@@ -278,12 +278,15 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   const deskTopY = deskHeightCm * CM_TO_M;
   const onLaptopStand = item.kind === "laptop" && standKind === "laptop_stand" && standElevationCm > 0;
   const isUnderTray = item.kind === "drawer_unit" && item.drawerStyle === "under_tray";
+  const isSuspendedPc = item.kind === "pc_case" && item.placement === "under_desk" && Boolean(item.caseShelfEnabled);
   const onSideExtension = standKind === "side_extension" && standElevationCm > 0;
   const baseY =
     item.placement === "under_desk"
       ? isUnderTray
         ? Math.max(0.05, deskTopY - 0.032 - h)
-        : 0.002
+        : isSuspendedPc
+          ? Math.max(0.08, deskTopY - 0.032 - h - 0.022)
+          : 0.002
       : onSideExtension
         ? standElevationCm * CM_TO_M
         : onLaptopStand
@@ -301,7 +304,31 @@ export const DeskItemMesh = memo(function DeskItemMesh({
         ? Math.max(0.05, baseY - 0.14)
         : baseY + (item.placement === "under_desk" ? 0.18 : 0.48),
     currentScale: reducedMotion ? 1 : 0.86,
+    currentRotY: rotY,
+    targetRotY: rotY,
   });
+
+  useLayoutEffect(() => {
+    if (groupRef.current) {
+      groupRef.current.rotation.y = animStateRef.current.currentRotY;
+    }
+  }, []);
+
+  useEffect(() => {
+    const st = animStateRef.current;
+    if (reducedMotion) {
+      st.currentRotY = rotY;
+      st.targetRotY = rotY;
+      if (groupRef.current) groupRef.current.rotation.y = rotY;
+      return;
+    }
+    let diff = ((rotY - st.currentRotY + Math.PI) % (Math.PI * 2)) - Math.PI;
+    if (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) > 0.0005) {
+      st.targetRotY = st.currentRotY + diff;
+      st.settled = false;
+    }
+  }, [rotY, reducedMotion]);
 
   useEffect(() => {
     const st = animStateRef.current;
@@ -309,9 +336,12 @@ export const DeskItemMesh = memo(function DeskItemMesh({
       st.settled = true;
       st.currentY = targetY;
       st.currentScale = 1;
+      st.currentRotY = rotY;
+      st.targetRotY = rotY;
       if (groupRef.current) {
         groupRef.current.position.y = targetY;
         groupRef.current.scale.setScalar(1);
+        groupRef.current.rotation.y = rotY;
       }
       return;
     }
@@ -356,19 +386,24 @@ export const DeskItemMesh = memo(function DeskItemMesh({
     const popElapsed = Math.max(0, st.elapsed - delay);
     const targetPopScale = popElapsed < 0.22 ? 1.045 : 1;
     st.currentScale = THREE.MathUtils.damp(st.currentScale, targetPopScale, 12, dt);
+    st.currentRotY = THREE.MathUtils.damp(st.currentRotY, st.targetRotY, 13, dt);
     grp.position.y = st.currentY;
     grp.scale.setScalar(st.currentScale);
+    grp.rotation.y = st.currentRotY;
 
     if (
       popElapsed >= 0.22 &&
       Math.abs(st.currentY - targetY) < 0.0006 &&
-      Math.abs(st.currentScale - 1) < 0.001
+      Math.abs(st.currentScale - 1) < 0.001 &&
+      Math.abs(st.currentRotY - st.targetRotY) < 0.0008
     ) {
       st.currentY = targetY;
       st.currentScale = 1;
+      st.currentRotY = st.targetRotY;
       st.settled = true;
       grp.position.y = targetY;
       grp.scale.setScalar(1);
+      grp.rotation.y = st.targetRotY;
     }
   });
 
@@ -445,7 +480,6 @@ export const DeskItemMesh = memo(function DeskItemMesh({
       ref={groupCbRef}
       position-x={x}
       position-z={z}
-      rotation={[0, rotY, 0]}
       onPointerDown={(e) => {
         e.stopPropagation();
         onSelect(item.id);
@@ -629,7 +663,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
         </group>
       </group>
 
-      {!isUnderTray && standElevationCm === 0 && <ContactShadowPlane w={w} d={d} />}
+      {!isUnderTray && !isSuspendedPc && standElevationCm === 0 && <ContactShadowPlane w={w} d={d} />}
 
       <LaserFootprintOverlay
         w={w}

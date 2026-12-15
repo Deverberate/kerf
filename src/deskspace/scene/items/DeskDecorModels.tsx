@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
@@ -22,6 +22,14 @@ export function LampModel({
   const isOn = item.lampOn ?? true;
   const finish = item.finishColor ?? "#1b1f26";
   const bulbMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const spotRef = useRef<THREE.SpotLight>(null);
+  const targetRef = useRef<THREE.Object3D>(null);
+
+  useLayoutEffect(() => {
+    if (spotRef.current && targetRef.current) {
+      spotRef.current.target = targetRef.current;
+    }
+  }, [isOn]);
 
   useFrame(({ clock }) => {
     if (!isOn || reducedMotion || !bulbMatRef.current) return;
@@ -40,7 +48,7 @@ export function LampModel({
         <cylinderGeometry args={[0.007, 0.009, h * 0.86, 12]} />
         <meshPhysicalMaterial color="#3c4556" metalness={0.95} roughness={0.18} clearcoat={0.25} />
       </mesh>
-      <mesh position={[0, h * 0.86, baseR * 0.12]} rotation={[0.3, 0, 0]} castShadow>
+      <mesh position={[0, h * 0.86, baseR * 0.12]} rotation={[-0.3, 0, 0]} castShadow>
         <cylinderGeometry args={[0.032, 0.068, 0.075, 24]} />
         <meshPhysicalMaterial color={finish} metalness={0.88} roughness={0.22} clearcoat={0.35} />
       </mesh>
@@ -53,14 +61,27 @@ export function LampModel({
           emissiveIntensity={isOn ? 2.35 : 0}
         />
       </mesh>
+      <object3D ref={targetRef} position={[0, 0.01, baseR * 0.16 + h * 0.44]} />
       {isOn && (
-        <pointLight
-          position={[0, h * 0.78, baseR * 0.2]}
-          color="#ffb15e"
-          intensity={2.1}
-          distance={1.9}
-          decay={1.8}
-        />
+        <>
+          <spotLight
+            ref={spotRef}
+            position={[0, h * 0.8, baseR * 0.16]}
+            color="#ffb362"
+            intensity={3.4}
+            distance={2.4}
+            angle={0.82}
+            penumbra={0.68}
+            decay={1.5}
+          />
+          <pointLight
+            position={[0, h * 0.76, baseR * 0.15]}
+            color="#ffb15e"
+            intensity={0.55}
+            distance={0.8}
+            decay={2}
+          />
+        </>
       )}
     </group>
   );

@@ -59,7 +59,7 @@ export function StepperNumberInput({
   return (
     <div className={cx("flex min-w-0 flex-col gap-1", className)}>
       <span className="whitespace-nowrap font-mono text-[9px] uppercase text-white/50">{label}</span>
-      <div className="flex h-[34px] items-center overflow-hidden rounded-lg border border-white/15 bg-black/30 min-[900px]:h-[30px]">
+      <div className="flex h-[34px] items-center overflow-hidden rounded-lg border border-white/15 bg-black/30 transition-[border-color,box-shadow,background-color] duration-150 hover:border-white/25 focus-within:border-[#e58f3c]/75 focus-within:bg-black/45 focus-within:shadow-[0_0_0_2px_rgba(229,143,60,0.18)] min-[900px]:h-[30px]">
         <input
           type="number"
           inputMode="decimal"
@@ -86,7 +86,7 @@ export function StepperNumberInput({
             type="button"
             aria-label={`Increase ${label}`}
             onClick={() => stepBy(step)}
-            className="flex flex-1 items-center justify-center px-2 text-white/60 transition-colors hover:bg-white/10 hover:text-white min-[900px]:px-1.5"
+            className="flex flex-1 items-center justify-center px-2 text-white/60 transition-[background-color,color,transform] duration-120 hover:bg-white/12 hover:text-[#e58f3c] active:scale-90 active:bg-white/20 min-[900px]:px-1.5"
           >
             <ChevronUp className="size-2.5" />
           </button>
@@ -94,7 +94,7 @@ export function StepperNumberInput({
             type="button"
             aria-label={`Decrease ${label}`}
             onClick={() => stepBy(-step)}
-            className="flex flex-1 items-center justify-center border-t border-white/10 px-2 text-white/60 transition-colors hover:bg-white/10 hover:text-white min-[900px]:px-1.5"
+            className="flex flex-1 items-center justify-center border-t border-white/10 px-2 text-white/60 transition-[background-color,color,transform] duration-120 hover:bg-white/12 hover:text-[#e58f3c] active:scale-90 active:bg-white/20 min-[900px]:px-1.5"
           >
             <ChevronDown className="size-2.5" />
           </button>

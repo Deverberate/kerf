@@ -256,9 +256,9 @@ export function DesktopInspectorPanel({
                 type="button"
                 onClick={onDeleteSelected}
                 aria-label="Remove item"
-                className="rounded-full p-1.5 text-white/50 transition-colors hover:bg-[#eb7366]/15 hover:text-[#eb7366]"
+                className="group rounded-full p-1.5 text-white/50 transition-colors hover:bg-[#eb7366]/15 hover:text-[#eb7366] active:scale-90"
               >
-                <Trash2 className="size-3.5" />
+                <Trash2 className="icon-trash-hover size-3.5" />
               </button>
             </div>
           </div>
@@ -451,9 +451,9 @@ export function DesktopInspectorPanel({
                 <button
                   type="button"
                   onClick={onRotateSelected}
-                  className="spring-pill inline-flex h-[30px] items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 text-[11px] font-medium text-white hover:bg-white/10"
+                  className="group spring-pill inline-flex h-[30px] items-center justify-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 text-[11px] font-medium text-white hover:border-[#e58f3c]/45 hover:bg-white/10"
                 >
-                  <RotateCw className="size-3" />
+                  <RotateCw className="icon-rotate-hover size-3" />
                   <span>+90°</span>
                 </button>
               </div>
@@ -462,9 +462,9 @@ export function DesktopInspectorPanel({
                 type="button"
                 onClick={onPlacePerfectly}
                 disabled={selectedItem.locked}
-                className="spring-pill mt-1 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#5ec79a]/50 bg-[#5ec79a]/12 text-[11px] font-medium text-[#5ec79a] transition-colors hover:bg-[#5ec79a]/20 disabled:cursor-not-allowed disabled:opacity-40"
+                className="group cta-sheen mt-1 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-[#5ec79a]/50 bg-[#5ec79a]/12 text-[11px] font-medium text-[#5ec79a] hover:bg-[#5ec79a]/20 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                <Sparkles className="size-3.5" aria-hidden="true" />
+                <Sparkles className="icon-sparkle-hover size-3.5" aria-hidden="true" />
                 <span>Place perfectly — best 1 cm spot</span>
               </button>
 
@@ -674,6 +674,31 @@ export function DesktopInspectorPanel({
 
               {selectedItem.kind === "monitor" && (
                 <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[9px] uppercase text-white/50">Orientation</span>
+                    <div className="flex gap-1">
+                      {(
+                        [
+                          { id: "landscape", label: "Landscape" },
+                          { id: "portrait", label: "Portrait 90°" },
+                        ] as const
+                      ).map((ori) => (
+                        <button
+                          key={ori.id}
+                          type="button"
+                          onClick={() => onUpdateSelected({ monitorOrientation: ori.id })}
+                          className={cx(
+                            "spring-pill rounded-full border px-2.5 py-0.5 font-mono text-[10px]",
+                            (selectedItem.monitorOrientation ?? "landscape") === ori.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/60 hover:text-white",
+                          )}
+                        >
+                          {ori.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div>
                     <span className="font-mono text-[9px] uppercase text-white/50">Stand Type</span>
                     <div className="mt-1 grid grid-cols-3 gap-1">
@@ -988,15 +1013,25 @@ export function DesktopInspectorPanel({
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const goingUnder = selectedItem.placement !== "under_desk";
                             onUpdateSelected({
-                              placement:
-                                selectedItem.placement === "under_desk" ? "on_desk" : "under_desk",
-                            })
-                          }
-                          className="rounded-full border border-white/15 px-2 py-0.5 font-mono text-[9px] text-white/80 hover:border-white/35"
+                              placement: goingUnder ? "under_desk" : "on_desk",
+                              caseShelfEnabled: goingUnder,
+                              xCm:
+                                goingUnder && Math.abs(selectedItem.xCm) < 25
+                                  ? Math.round(Math.max(30, desk.widthCm / 2 - 22))
+                                  : selectedItem.xCm,
+                            });
+                          }}
+                          className={cx(
+                            "spring-pill rounded-full border px-2.5 py-0.5 font-mono text-[9px] transition-colors",
+                            selectedItem.placement === "under_desk"
+                              ? "border-[#38bdf8]/70 bg-[#38bdf8]/20 text-[#7dd3fc]"
+                              : "border-white/15 text-white/80 hover:border-white/35",
+                          )}
                         >
-                          {selectedItem.placement === "under_desk" ? "Under" : "On Desk"}
+                          {selectedItem.placement === "under_desk" ? "Under-Desk Mount" : "On Desk"}
                         </button>
                         <button
                           type="button"
@@ -1981,6 +2016,70 @@ export function DesktopInspectorPanel({
                 <span>{mat.label}</span>
               </button>
             ))}
+          </div>
+
+          <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
+            <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-white/45">
+              Desk Mods
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                aria-pressed={Boolean(desk.underDeskLed)}
+                onClick={() =>
+                  onUpdateDesk((d) => ({ ...d, underDeskLed: !d.underDeskLed }))
+                }
+                className={cx(
+                  "spring-pill inline-flex items-center justify-center gap-1.5 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                  desk.underDeskLed
+                    ? "border-[#38bdf8]/65 bg-[#38bdf8]/18 text-[#7dd3fc]"
+                    : "border-white/15 bg-black/25 text-white/70 hover:text-white",
+                )}
+              >
+                <span
+                  className="size-2 rounded-full"
+                  style={{ backgroundColor: desk.ledColor ?? "#38bdf8" }}
+                />
+                <span>LED Strip</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={Boolean(desk.cableTray)}
+                onClick={() =>
+                  onUpdateDesk((d) => ({ ...d, cableTray: !d.cableTray }))
+                }
+                className={cx(
+                  "spring-pill inline-flex items-center justify-center gap-1.5 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                  desk.cableTray
+                    ? "border-[#5ec79a]/65 bg-[#5ec79a]/18 text-[#8be0b8]"
+                    : "border-white/15 bg-black/25 text-white/70 hover:text-white",
+                )}
+              >
+                <span>Cable Tray</span>
+              </button>
+            </div>
+            {desk.underDeskLed && (
+              <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                <span className="font-mono text-[9px] text-white/50">LED Color</span>
+                <div className="flex items-center gap-1.5">
+                  {["#38bdf8", "#e58f3c", "#a78bfa", "#5ec79a", "#f43f5e"].map((col) => (
+                    <button
+                      key={col}
+                      type="button"
+                      aria-label={`Set under-desk LED color ${col}`}
+                      onClick={() => onUpdateDesk((d) => ({ ...d, ledColor: col }))}
+                      className={cx(
+                        "size-4 rounded-full border transition-transform hover:scale-110",
+                        (desk.ledColor ?? "#38bdf8") === col
+                          ? "scale-110 border-white ring-1 ring-white/50"
+                          : "border-white/25",
+                      )}
+                      style={{ backgroundColor: col }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </>
       )}
