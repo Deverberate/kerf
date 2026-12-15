@@ -54,15 +54,11 @@ const FRAG_SHADER = /* glsl */ `
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
   }
 
-  float fbm3(vec2 p) {
-    float v = 0.0;
-    float a = 0.5;
+  float fbm2(vec2 p) {
     mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-    for (int i = 0; i < 3; i++) {
-      v += a * noise2d(p);
-      p = rot * p * 2.04 + vec2(17.1, 31.7);
-      a *= 0.5;
-    }
+    float v = 0.66 * noise2d(p);
+    p = rot * p * 2.05 + vec2(17.1, 31.7);
+    v += 0.34 * noise2d(p);
     return v;
   }
 
@@ -74,13 +70,16 @@ const FRAG_SHADER = /* glsl */ `
     vec3 col = base;
 
     if (uStyle == 0) {
-      // Pure OLED Aurora: smooth flowing FBM ribbons without any overlay card
-      float flow = fbm3(vec2(p.x * 1.25 + uTime * 0.05, p.y * 1.6 - uTime * 0.035));
+      // Pure OLED Aurora: fast 2-octave FBM ribbons with squared-distance falloff
+      float flow = fbm2(vec2(p.x * 1.25 + uTime * 0.05, p.y * 1.6 - uTime * 0.035));
       float w1 = sin(uv.x * 3.0 + uTime * 0.34 + flow * 2.0) * 0.14 + (flow - 0.5) * 0.16;
       float w2 = cos(uv.x * 4.1 - uTime * 0.26 + flow * 1.6) * 0.11 - (flow - 0.5) * 0.13;
-      float band1 = exp(-pow((uv.y - (0.56 + w1)) * 3.2, 2.0));
-      float band2 = exp(-pow((uv.y - (0.37 + w2)) * 3.8, 2.0));
-      float sheen = exp(-pow((uv.y - (0.51 + w1 * 0.7)) * 9.5, 2.0)) * 0.28;
+      float d1 = (uv.y - (0.56 + w1)) * 3.2;
+      float d2 = (uv.y - (0.37 + w2)) * 3.8;
+      float ds = (uv.y - (0.51 + w1 * 0.7)) * 9.5;
+      float band1 = exp(-(d1 * d1));
+      float band2 = exp(-(d2 * d2));
+      float sheen = exp(-(ds * ds)) * 0.28;
 
       vec3 warmMix = mix(uColor, vec3(0.98, 0.55, 0.24), 0.36);
       vec3 coolMix = mix(uColor, vec3(0.24, 0.78, 0.98), 0.48);
@@ -88,9 +87,9 @@ const FRAG_SHADER = /* glsl */ `
       col += coolMix * band1 * 0.80 + warmMix * band2 * 0.54 + highlight * sheen;
       col += uColor * 0.16 * smoothstep(0.0, 1.0, 1.0 - abs(uv.y - 0.5) * 1.5);
     } else if (uStyle == 1) {
-      // Silk Topographic Drift: lightweight warped noise + sub-pixel contour lines
-      float n1 = fbm3(p * 1.6 + vec2(uTime * 0.045, -uTime * 0.03));
-      float fieldVal = fbm3(p * 1.55 + vec2(n1 * 1.35, -n1 * 1.1 + uTime * 0.035));
+      // Silk Topographic Drift: 2-octave warped noise + sub-pixel contour lines
+      float n1 = fbm2(p * 1.55 + vec2(uTime * 0.045, -uTime * 0.03));
+      float fieldVal = fbm2(p * 1.50 + vec2(n1 * 1.35, -n1 * 1.1 + uTime * 0.035));
       float levels = fieldVal * 10.0;
       float fw = max(fwidth(levels), 0.015);
       float iso = 1.0 - smoothstep(0.0, fw * 1.35, abs(fract(levels) - 0.5));
@@ -131,14 +130,14 @@ const FRAG_SHADER = /* glsl */ `
       float pulse = mix(0.45, 1.15, wave * wave);
 
       vec2 nodeFrac = abs(fract(coord + 0.5) - 0.5);
-      float nodeDot = 1.0 - smoothstep(0.04, 0.08, length(nodeFrac));
+      float nodeDot = 1.0 - smoothstep(0.0016, 0.0064, dot(nodeFrac, nodeFrac));
       col += uColor * (minorLine * 0.14 + majorLine * 0.42 * pulse + nodeDot * 0.35 * pulse);
       col += uColor * 0.09 * exp(-rDist * 1.8);
     } else {
       // Deep-Space Nebula + 2-Layer Parallax Starfield
-      float neb = fbm3(p * 2.2 + vec2(uTime * 0.015, -uTime * 0.01));
+      float neb = fbm2(p * 2.2 + vec2(uTime * 0.015, -uTime * 0.01));
       vec3 nebCol = mix(uColor, vec3(0.68, 0.38, 0.92), neb * 0.45);
-      col += nebCol * pow(neb, 1.65) * 0.52;
+      col += nebCol * (neb * neb) * 0.54;
 
       for (int layer = 0; layer < 2; layer++) {
         float fl = float(layer);
@@ -150,12 +149,11 @@ const FRAG_SHADER = /* glsl */ `
         if (r > 0.72) {
           vec2 jitter = vec2(hash12(id + 1.3) - 0.5, hash12(id + 9.7) - 0.5) * 0.55;
           vec2 dVec = f - jitter;
-          float d = length(dVec);
+          float d2 = dot(dVec, dVec);
           float twinkle = 0.65 + 0.35 * sin(uTime * (1.2 + fl * 0.5) + r * 31.4);
-          float core = smoothstep(0.14, 0.015, d);
-          float flare = exp(-abs(dVec.x) * 26.0) * exp(-abs(dVec.y) * 6.0)
-                      + exp(-abs(dVec.y) * 26.0) * exp(-abs(dVec.x) * 6.0);
-          float starIntensity = (core + flare * (r > 0.91 ? 0.45 : 0.0)) * twinkle * (1.0 - fl * 0.22);
+          float core = smoothstep(0.02, 0.0004, d2);
+          float flare = (r > 0.91) ? exp(-abs(dVec.x) * 26.0 - abs(dVec.y) * 6.0) + exp(-abs(dVec.y) * 26.0 - abs(dVec.x) * 6.0) : 0.0;
+          float starIntensity = (core + flare * 0.45) * twinkle * (1.0 - fl * 0.22);
           vec3 starCol = mix(uColor, vec3(1.0), 0.65 + 0.35 * fract(r * 13.7));
           col += starCol * starIntensity * 0.85;
         }
@@ -197,12 +195,10 @@ const LOCAL_MEDIA_FRAG_SHADER = /* glsl */ `
     vec2 uv = computeCoverUv(vUv, uScreenAspect, uMediaAspect);
     vec3 center = texture2D(uMap, uv).rgb;
 
-    // Subtle adaptive 5-tap unsharp mask for crisp 4K clarity on lower-res uploads
-    vec3 n = texture2D(uMap, uv + vec2(0.0, uTexelSize.y)).rgb;
-    vec3 s = texture2D(uMap, uv - vec2(0.0, uTexelSize.y)).rgb;
-    vec3 e = texture2D(uMap, uv + vec2(uTexelSize.x, 0.0)).rgb;
-    vec3 w = texture2D(uMap, uv - vec2(uTexelSize.x, 0.0)).rgb;
-    vec3 blur = (n + s + e + w) * 0.25;
+    // Fast 3-tap diagonal unsharp mask for crisp 4K clarity with 40% fewer texture fetches
+    vec3 d1 = texture2D(uMap, uv + uTexelSize).rgb;
+    vec3 d2 = texture2D(uMap, uv - uTexelSize).rgb;
+    vec3 blur = (d1 + d2) * 0.5;
     vec3 detail = center - blur;
     vec3 col = clamp(center + detail * 0.34, 0.0, 1.0);
 
@@ -536,7 +532,7 @@ function AnimatedShaderScreen({
     matRef.current.uniforms.uTime!.value = 2.4 + clock.getElapsedTime();
     const now = performance.now();
     const elapsed = now - lastFrameAtRef.current;
-    if (elapsed >= 32) {
+    if (elapsed >= 42) {
       lastFrameAtRef.current = now;
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
@@ -548,7 +544,7 @@ function AnimatedShaderScreen({
         timerRef.current = null;
         lastFrameAtRef.current = performance.now();
         invalidate();
-      }, Math.max(1, 32 - elapsed));
+      }, Math.max(1, 42 - elapsed));
     }
   });
 
@@ -631,7 +627,7 @@ function LocalMediaScreen({
     if (kind === "video" && !reducedMotion && !failed) {
       const now = performance.now();
       const elapsed = now - lastFrameAtRef.current;
-      if (elapsed >= 32) {
+      if (elapsed >= 42) {
         lastFrameAtRef.current = now;
         if (timerRef.current !== null) {
           window.clearTimeout(timerRef.current);
@@ -643,7 +639,7 @@ function LocalMediaScreen({
           timerRef.current = null;
           lastFrameAtRef.current = performance.now();
           invalidate();
-        }, Math.max(1, 32 - elapsed));
+        }, Math.max(1, 42 - elapsed));
       }
     }
   });
