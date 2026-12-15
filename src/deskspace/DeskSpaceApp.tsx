@@ -172,6 +172,7 @@ function getCategoryItemDefaults(kind: DeskItemKind): Partial<DeskItem> {
     penStyle: kind === "pen" ? "pen" : undefined,
     mouseStyle: kind === "mouse" ? "ergo" : undefined,
     keyboardStyle: kind === "keyboard" ? "tkl" : undefined,
+    laptopStyle: kind === "laptop" ? "pro_studio" : undefined,
   };
 }
 

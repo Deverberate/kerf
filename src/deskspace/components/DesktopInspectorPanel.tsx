@@ -390,7 +390,14 @@ export function DesktopInspectorPanel({
                                           p.id === "compact_60" ||
                                           p.id === "ergo_split")
                                       ? { keyboardStyle: p.id }
-                                      : {}),
+                                      : selectedItem.kind === "laptop" &&
+                                          (p.id === "pro_studio" ||
+                                            p.id === "ultrabook" ||
+                                            p.id === "gaming" ||
+                                            p.id === "convertible" ||
+                                            p.id === "rugged")
+                                        ? { laptopStyle: p.id }
+                                        : {}),
                         })
                       }
                       className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-white/80 hover:border-[#e58f3c] hover:text-white"
@@ -602,6 +609,49 @@ export function DesktopInspectorPanel({
 
               {selectedItem.kind === "laptop" && (
                 <>
+                  <div className="flex flex-col gap-1">
+                    <span className="font-mono text-[9px] uppercase text-white/50">
+                      Laptop Type
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: "pro_studio", label: "Pro Studio" },
+                          { id: "ultrabook", label: "Ultrabook" },
+                          { id: "gaming", label: "Gaming" },
+                          { id: "convertible", label: "2-in-1" },
+                          { id: "rugged", label: "Workstation" },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            const preset = CATEGORY_SIZE_PRESETS.laptop.find((p) => p.id === st.id);
+                            onUpdateSelected({
+                              laptopStyle: st.id,
+                              ...(preset
+                                ? {
+                                    label: preset.label,
+                                    widthCm: preset.widthCm,
+                                    depthCm: preset.depthCm,
+                                    heightCm: preset.heightCm,
+                                  }
+                                : {}),
+                            });
+                          }}
+                          className={cx(
+                            "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                            (selectedItem.laptopStyle ?? "pro_studio") === st.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/60 hover:text-white",
+                          )}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[9px] uppercase text-white/50">Lid State</span>
                     <div className="flex gap-1">

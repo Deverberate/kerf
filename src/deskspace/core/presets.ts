@@ -152,9 +152,11 @@ export const CATEGORY_SIZE_PRESETS: Record<DeskItemKind, readonly SizePresetOpti
     { id: "34", label: '34" UW', widthCm: 81, depthCm: 23, heightCm: 45 },
   ],
   laptop: [
-    { id: "13", label: '13" Compact', widthCm: 30.5, depthCm: 21.5, heightCm: 1.5 },
-    { id: "14", label: '14" Standard', widthCm: 32, depthCm: 22.5, heightCm: 1.6 },
-    { id: "16", label: '16" Large', widthCm: 35.5, depthCm: 24.5, heightCm: 1.8 },
+    { id: "ultrabook", label: '13" Ultrabook', widthCm: 30.4, depthCm: 21.5, heightCm: 1.2 },
+    { id: "pro_studio", label: '14" Pro Studio', widthCm: 31.3, depthCm: 22.1, heightCm: 1.55 },
+    { id: "gaming", label: '16" Gaming', widthCm: 35.5, depthCm: 25.2, heightCm: 2.2 },
+    { id: "convertible", label: '14" 2-in-1', widthCm: 31.6, depthCm: 22.0, heightCm: 1.4 },
+    { id: "rugged", label: '15" Workstation', widthCm: 35.6, depthCm: 24.5, heightCm: 2.5 },
   ],
   laptop_stand: [
     { id: "compact", label: "Compact Riser", widthCm: 24, depthCm: 22, heightCm: 12 },

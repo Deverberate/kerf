@@ -70,6 +70,8 @@ export type SurfaceFinishStyle = "matte" | "gloss" | "soft_touch";
 
 export type KeyboardStyleKind = "custom_mech" | "tkl" | "full" | "compact_60" | "ergo_split";
 
+export type LaptopStyleKind = "pro_studio" | "ultrabook" | "gaming" | "convertible" | "rugged";
+
 export interface ClearanceSpec {
   rearCm?: number;
   frontCm?: number;
@@ -199,6 +201,9 @@ export interface DeskItem {
 
   /** Keyboard style options */
   keyboardStyle?: KeyboardStyleKind;
+
+  /** Laptop style options */
+  laptopStyle?: LaptopStyleKind;
 
   /** Per-item directional clearance & swing envelope (cm) */
   clearance?: ClearanceSpec;

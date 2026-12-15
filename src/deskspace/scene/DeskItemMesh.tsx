@@ -429,6 +429,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
     item.chairHeadrest,
     item.chairArmrests,
     item.chairBase,
+    item.laptopStyle,
     item.orientation,
     item.mugStyle,
     w,
