@@ -383,7 +383,14 @@ export function DesktopInspectorPanel({
                                       chairStyle: p.id,
                                       chairBase: p.id === "wooden" ? "wooden_legs" : "casters",
                                     }
-                                  : {}),
+                                  : selectedItem.kind === "mouse" &&
+                                      (p.id === "ergo" ||
+                                        p.id === "gaming" ||
+                                        p.id === "minimal" ||
+                                        p.id === "vertical" ||
+                                        p.id === "trackball")
+                                    ? { mouseStyle: p.id }
+                                    : {}),
                         })
                       }
                       className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-white/80 hover:border-[#e58f3c] hover:text-white"
@@ -1587,20 +1594,63 @@ export function DesktopInspectorPanel({
               )}
 
               {selectedItem.kind === "mouse" && (
-                <button
-                  type="button"
-                  aria-pressed={Boolean(selectedItem.rgbEnabled)}
-                  onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
-                  className={cx(
-                    "spring-pill inline-flex w-full items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
-                    selectedItem.rgbEnabled
-                      ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
-                      : "border-white/15 bg-white/5 text-white/60",
-                  )}
-                >
-                  <span>RGB Mouse Lighting</span>
-                  <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
-                </button>
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-1">
+                    <span className="font-mono text-[9px] uppercase text-white/50">Mouse Type</span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: "ergo", label: "Ergo" },
+                          { id: "gaming", label: "Gaming" },
+                          { id: "minimal", label: "Minimal" },
+                          { id: "vertical", label: "Vertical" },
+                          { id: "trackball", label: "Trackball" },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            const preset = CATEGORY_SIZE_PRESETS.mouse.find((p) => p.id === st.id);
+                            onUpdateSelected({
+                              mouseStyle: st.id,
+                              ...(preset
+                                ? {
+                                    label: `${preset.label} Mouse`,
+                                    widthCm: preset.widthCm,
+                                    depthCm: preset.depthCm,
+                                    heightCm: preset.heightCm,
+                                  }
+                                : {}),
+                            });
+                          }}
+                          className={cx(
+                            "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                            (selectedItem.mouseStyle ?? "ergo") === st.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/60 hover:text-white",
+                          )}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                    onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                    className={cx(
+                      "spring-pill inline-flex w-full items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
+                      selectedItem.rgbEnabled
+                        ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                        : "border-white/15 bg-white/5 text-white/60",
+                    )}
+                  >
+                    <span>RGB Mouse Lighting</span>
+                    <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
+                  </button>
+                </div>
               )}
 
               {selectedItem.kind === "headphone_stand" && (

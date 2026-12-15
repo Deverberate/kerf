@@ -238,7 +238,9 @@ export function MouseModel({
   reducedMotion?: boolean;
   isLowEnd?: boolean;
 }) {
+  const style = item.mouseStyle ?? "ergo";
   const color = item.finishColor ?? "#1f242d";
+  const accent = item.accentColor ?? "#38bdf8";
   const rgbOn = Boolean(item.rgbEnabled);
   const isDark = lightingMood === "late_night";
   const rgbGroupRef = useRef<THREE.Group>(null);
@@ -280,74 +282,457 @@ export function MouseModel({
     });
   });
 
+  const rgbIntensity = rgbOn ? (isDark ? 2.4 : 1.5) : 0;
+
+  if (style === "gaming") {
+    return (
+      <group>
+        {/* Base chassis + PTFE glide skates */}
+        <mesh position={[0, 0.0035, 0]} scale={[w * 0.47, 0.007, d * 0.48]} receiveShadow>
+          <cylinderGeometry args={[1, 1, 1, 24]} />
+          <meshPhysicalMaterial color="#101318" roughness={0.55} metalness={0.22} />
+        </mesh>
+        {([-1, 1] as const).map((sz) => (
+          <mesh key={sz} position={[0, 0.0012, sz * d * 0.36]}>
+            <boxGeometry args={[w * 0.48, 0.002, d * 0.08]} />
+            <meshPhysicalMaterial color="#e2e8f0" roughness={0.2} metalness={0.05} />
+          </mesh>
+        ))}
+
+        {/* Symmetrical low-hump shell */}
+        <mesh position={[0, h * 0.4, d * 0.04]} scale={[w * 0.47, h * 0.54, d * 0.46]} castShadow receiveShadow>
+          <sphereGeometry args={[1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
+          <meshPhysicalMaterial color={color} roughness={0.34} metalness={0.14} clearcoat={0.22} />
+        </mesh>
+
+        {/* Separated left & right trigger paddles */}
+        {([-1, 1] as const).map((side) => (
+          <mesh
+            key={side}
+            position={[side * w * 0.21, h * 0.58, -d * 0.25]}
+            rotation={[0.24, 0, side * -0.05]}
+            geometry={getRoundedBoxGeometry(w * 0.36, h * 0.18, d * 0.38, 0.004)}
+            castShadow
+          >
+            <meshPhysicalMaterial color={color} roughness={0.28} metalness={0.18} clearcoat={0.35} />
+          </mesh>
+        ))}
+
+        {/* Center split groove */}
+        <mesh position={[0, h * 0.72, -d * 0.24]} rotation={[0.24, 0, 0]}>
+          <boxGeometry args={[0.0025, 0.005, d * 0.36]} />
+          <meshStandardMaterial color="#090b0f" />
+        </mesh>
+
+        {/* Vented honeycomb-style recessed rear palm inlay */}
+        <mesh position={[0, h * 0.73, d * 0.19]} rotation={[0.36, 0, 0]} scale={[w * 0.3, h * 0.14, d * 0.22]}>
+          <sphereGeometry args={[1, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
+          <meshPhysicalMaterial color="#0e1117" roughness={0.6} metalness={0.25} />
+        </mesh>
+        {([-1, 0, 1] as const).map((i) => (
+          <mesh key={i} position={[0, h * 0.8 + (1 - Math.abs(i)) * 0.002, d * (0.13 + i * 0.05)]} rotation={[0.36, 0, 0]}>
+            <boxGeometry args={[w * 0.34, 0.002, 0.003]} />
+            <meshStandardMaterial color={color} roughness={0.35} metalness={0.2} />
+          </mesh>
+        ))}
+
+        {/* Notched rubberized scroll wheel + DPI switch */}
+        <mesh position={[0, h * 0.78, -d * 0.23]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.0065, 0.0065, 0.0075, 18]} />
+          <meshPhysicalMaterial color="#1e242e" roughness={0.7} metalness={0.2} />
+        </mesh>
+        <mesh position={[0, h * 0.78, -d * 0.23]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.0045, 0.0045, 0.0085, 14]} />
+          <meshPhysicalMaterial color="#94a3b8" metalness={0.9} roughness={0.2} />
+        </mesh>
+        <mesh position={[0, h * 0.86, -d * 0.08]}>
+          <boxGeometry args={[0.004, 0.004, 0.009]} />
+          <meshPhysicalMaterial color="#64748b" metalness={0.7} roughness={0.3} />
+        </mesh>
+
+        {/* Twin left-side thumb buttons */}
+        {([-1, 1] as const).map((idx) => (
+          <mesh
+            key={idx}
+            position={[-w * 0.45, h * 0.46, -d * 0.06 + idx * d * 0.095]}
+            geometry={getRoundedBoxGeometry(0.003, 0.0055, d * 0.12, 0.001)}
+          >
+            <meshPhysicalMaterial color="#334155" metalness={0.5} roughness={0.3} />
+          </mesh>
+        ))}
+
+        <group ref={rgbGroupRef} visible={rgbOn}>
+          <mesh position={[0, h * 0.78, -d * 0.23]} rotation={[0, Math.PI / 2, 0]} userData={{ skipToon: true, skipOutline: true }}>
+            <torusGeometry args={[0.0068, 0.0014, 8, 18]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[0] = m; }}
+              color="#38bdf8"
+              emissive="#38bdf8"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+          <mesh position={[0, h * 0.84, d * 0.16]} rotation={[0.36, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+            <boxGeometry args={[w * 0.26, 0.0025, 0.006]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[1] = m; }}
+              color="#a855f7"
+              emissive="#a855f7"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+          <mesh position={[0, 0.005, 0]} scale={[w * 0.48, 1, d * 0.49]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+            <torusGeometry args={[1, 0.045, 8, 28]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[2] = m; }}
+              color="#f43f5e"
+              emissive="#f43f5e"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+        </group>
+      </group>
+    );
+  }
+
+  if (style === "minimal") {
+    return (
+      <group>
+        {/* Anodized aluminum ultra-slim wedge base */}
+        <mesh position={[0, h * 0.28, 0]} scale={[w * 0.49, h * 0.36, d * 0.49]} castShadow receiveShadow>
+          <cylinderGeometry args={[0.96, 1, 1, 28]} />
+          <meshPhysicalMaterial color="#cbd5e1" metalness={0.86} roughness={0.24} clearcoat={0.2} />
+        </mesh>
+        {/* Seamless curved glass/acrylic multi-touch top shell */}
+        <mesh position={[0, h * 0.42, 0]} scale={[w * 0.485, h * 0.56, d * 0.485]} castShadow receiveShadow>
+          <sphereGeometry args={[1, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.48]} />
+          <meshPhysicalMaterial color={color} roughness={0.08} metalness={0.12} clearcoat={0.95} clearcoatRoughness={0.06} />
+        </mesh>
+        {/* Subtle top micro-groove */}
+        <mesh position={[0, h * 0.94, -d * 0.2]}>
+          <boxGeometry args={[0.0014, 0.0015, d * 0.22]} />
+          <meshStandardMaterial color="#0b0d12" transparent opacity={0.55} />
+        </mesh>
+        {/* Low-profile PTFE runner rails */}
+        {([-1, 1] as const).map((side) => (
+          <mesh key={side} position={[side * w * 0.32, 0.001, 0]}>
+            <boxGeometry args={[0.004, 0.002, d * 0.64]} />
+            <meshStandardMaterial color="#181c24" roughness={0.4} />
+          </mesh>
+        ))}
+
+        <group ref={rgbGroupRef} visible={rgbOn}>
+          <mesh position={[0, h * 0.96, -d * 0.26]} userData={{ skipToon: true, skipOutline: true }}>
+            <boxGeometry args={[w * 0.28, 0.0018, 0.003]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[0] = m; }}
+              color="#38bdf8"
+              emissive="#38bdf8"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+          <mesh position={[0, h * 0.72, d * 0.26]} rotation={[0.25, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+            <boxGeometry args={[w * 0.22, 0.0018, 0.003]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[1] = m; }}
+              color="#a855f7"
+              emissive="#a855f7"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+          <mesh position={[0, h * 0.26, 0]} scale={[w * 0.5, 1, d * 0.5]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+            <torusGeometry args={[1, 0.032, 8, 28]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[2] = m; }}
+              color="#f43f5e"
+              emissive="#f43f5e"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+        </group>
+      </group>
+    );
+  }
+
+  if (style === "vertical") {
+    return (
+      <group>
+        {/* Contoured base plate */}
+        <mesh position={[0, 0.0045, 0]} scale={[w * 0.49, 0.009, d * 0.49]} receiveShadow castShadow>
+          <cylinderGeometry args={[0.96, 1, 1, 24]} />
+          <meshPhysicalMaterial color="#12151b" roughness={0.55} metalness={0.25} />
+        </mesh>
+
+        {/* 57-degree tilted ergonomic handshake body */}
+        <group position={[0, h * 0.46, 0]} rotation={[0, 0, -0.42]}>
+          <mesh scale={[w * 0.34, h * 0.48, d * 0.44]} castShadow receiveShadow>
+            <sphereGeometry args={[1, 24, 18]} />
+            <meshPhysicalMaterial color={color} roughness={0.36} metalness={0.14} clearcoat={0.25} />
+          </mesh>
+
+          {/* Angled right-slope click paddles */}
+          {([-1, 1] as const).map((idx) => (
+            <mesh
+              key={idx}
+              position={[w * 0.26, idx * h * 0.14, -d * 0.18]}
+              rotation={[0.14, 0.12, -0.15]}
+              geometry={getRoundedBoxGeometry(0.008, h * 0.22, d * 0.36, 0.003)}
+              castShadow
+            >
+              <meshPhysicalMaterial color={color} roughness={0.3} metalness={0.18} clearcoat={0.3} />
+            </mesh>
+          ))}
+
+          {/* Side-mounted knurled aluminum scroll wheel */}
+          <mesh position={[w * 0.3, h * 0.01, -d * 0.24]} rotation={[0, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.007, 0.007, 0.0075, 18]} />
+            <meshPhysicalMaterial color="#cbd5e1" metalness={0.92} roughness={0.2} />
+          </mesh>
+
+          {/* Top metallic DPI/pair button */}
+          <mesh position={[0, h * 0.47, -d * 0.05]}>
+            <cylinderGeometry args={[0.0055, 0.0055, 0.005, 14]} />
+            <meshPhysicalMaterial color="#94a3b8" metalness={0.85} roughness={0.22} />
+          </mesh>
+
+          {/* Left thumb groove + twin side buttons */}
+          <mesh position={[-w * 0.28, -h * 0.06, -d * 0.02]} scale={[0.008, h * 0.2, d * 0.24]}>
+            <sphereGeometry args={[1, 12, 10]} />
+            <meshPhysicalMaterial color="#11141a" roughness={0.75} metalness={0.08} />
+          </mesh>
+          {([-1, 1] as const).map((idx) => (
+            <mesh
+              key={idx}
+              position={[-w * 0.31, h * 0.08, -d * 0.04 + idx * d * 0.1]}
+              geometry={getRoundedBoxGeometry(0.0035, 0.007, d * 0.11, 0.001)}
+            >
+              <meshPhysicalMaterial color="#475569" metalness={0.6} roughness={0.3} />
+            </mesh>
+          ))}
+        </group>
+
+        <group ref={rgbGroupRef} visible={rgbOn}>
+          <mesh position={[w * 0.12, h * 0.47, -d * 0.24]} rotation={[0, 0, -0.42]} userData={{ skipToon: true, skipOutline: true }}>
+            <torusGeometry args={[0.0074, 0.0015, 8, 18]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[0] = m; }}
+              color="#38bdf8"
+              emissive="#38bdf8"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+          <mesh position={[-w * 0.14, h * 0.68, d * 0.18]} rotation={[0.3, 0, -0.42]} userData={{ skipToon: true, skipOutline: true }}>
+            <boxGeometry args={[0.004, h * 0.28, 0.004]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[1] = m; }}
+              color="#a855f7"
+              emissive="#a855f7"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+          <mesh position={[0, 0.006, 0]} scale={[w * 0.5, 1, d * 0.5]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+            <torusGeometry args={[1, 0.042, 8, 28]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[2] = m; }}
+              color="#f43f5e"
+              emissive="#f43f5e"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+        </group>
+      </group>
+    );
+  }
+
+  if (style === "trackball") {
+    const ballR = Math.min(w, d) * 0.175;
+    const ballPos: [number, number, number] = [-w * 0.23, h * 0.5, -d * 0.08];
+    return (
+      <group>
+        {/* Contoured tilted palm base + metallic hinge plate */}
+        <mesh position={[0, 0.0045, 0]} scale={[w * 0.49, 0.009, d * 0.48]} receiveShadow>
+          <cylinderGeometry args={[0.98, 1, 1, 26]} />
+          <meshPhysicalMaterial color="#141820" roughness={0.55} metalness={0.35} />
+        </mesh>
+        <mesh position={[w * 0.04, h * 0.4, d * 0.06]} rotation={[0, 0, -0.18]} scale={[w * 0.44, h * 0.48, d * 0.45]} castShadow receiveShadow>
+          <sphereGeometry args={[1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.58]} />
+          <meshPhysicalMaterial color={color} roughness={0.34} metalness={0.15} clearcoat={0.25} />
+        </mesh>
+
+        {/* Left thumb shelf extension */}
+        <mesh position={[-w * 0.22, h * 0.26, -d * 0.02]} scale={[w * 0.28, h * 0.26, d * 0.36]} castShadow receiveShadow>
+          <sphereGeometry args={[1, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+          <meshPhysicalMaterial color="#161a22" roughness={0.65} metalness={0.1} />
+        </mesh>
+
+        {/* Machined metallic socket collar + glossy thumb trackball sphere */}
+        <mesh position={ballPos} rotation={[Math.PI / 2, 0, -0.25]}>
+          <torusGeometry args={[ballR * 1.03, 0.0028, 10, 24]} />
+          <meshPhysicalMaterial color="#94a3b8" metalness={0.9} roughness={0.2} />
+        </mesh>
+        <mesh position={ballPos} castShadow>
+          <sphereGeometry args={[ballR, 24, 18]} />
+          <meshPhysicalMaterial color={accent} roughness={0.06} metalness={0.08} clearcoat={1} clearcoatRoughness={0.04} />
+        </mesh>
+
+        {/* Twin sculpted click paddles on right side */}
+        {([-1, 1] as const).map((side) => (
+          <mesh
+            key={side}
+            position={[w * 0.08 + side * w * 0.13, h * 0.64, -d * 0.25]}
+            rotation={[0.2, 0, -0.18]}
+            geometry={getRoundedBoxGeometry(w * 0.22, h * 0.14, d * 0.34, 0.003)}
+            castShadow
+          >
+            <meshPhysicalMaterial color={color} roughness={0.28} metalness={0.18} clearcoat={0.32} />
+          </mesh>
+        ))}
+
+        {/* Compact center scroll wheel + precision mode button */}
+        <mesh position={[w * 0.08, h * 0.72, -d * 0.24]} rotation={[0, 0, Math.PI / 2 - 0.18]} castShadow>
+          <cylinderGeometry args={[0.006, 0.006, 0.008, 16]} />
+          <meshPhysicalMaterial color="#cbd5e1" metalness={0.92} roughness={0.2} />
+        </mesh>
+        <mesh position={[-w * 0.14, h * 0.48, -d * 0.3]}>
+          <cylinderGeometry args={[0.004, 0.004, 0.004, 12]} />
+          <meshPhysicalMaterial color="#64748b" metalness={0.75} roughness={0.3} />
+        </mesh>
+
+        <group ref={rgbGroupRef} visible={rgbOn}>
+          <mesh position={ballPos} rotation={[Math.PI / 2, 0, -0.25]} userData={{ skipToon: true, skipOutline: true }}>
+            <torusGeometry args={[ballR * 1.12, 0.0018, 8, 24]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[0] = m; }}
+              color="#38bdf8"
+              emissive="#38bdf8"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+          <mesh position={[w * 0.08, h * 0.72, -d * 0.24]} rotation={[0, Math.PI / 2, -0.18]} userData={{ skipToon: true, skipOutline: true }}>
+            <torusGeometry args={[0.0064, 0.0014, 8, 18]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[1] = m; }}
+              color="#a855f7"
+              emissive="#a855f7"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+          <mesh position={[0, 0.006, 0]} scale={[w * 0.5, 1, d * 0.49]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+            <torusGeometry args={[1, 0.042, 8, 28]} />
+            <meshStandardMaterial
+              ref={(m) => { rgbMatsRef.current[2] = m; }}
+              color="#f43f5e"
+              emissive="#f43f5e"
+              emissiveIntensity={rgbIntensity}
+              roughness={0.25}
+            />
+          </mesh>
+        </group>
+      </group>
+    );
+  }
+
+  // Default: "ergo" (MX Master style)
   return (
     <group>
-      <mesh position={[0, h * 0.44, 0]} scale={[w * 0.5, h * 0.52, d * 0.5]} castShadow receiveShadow>
-        <sphereGeometry args={[1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62]} />
-        <meshPhysicalMaterial color={color} roughness={0.32} metalness={0.18} clearcoat={0.3} />
-      </mesh>
+      {/* Contoured base chassis */}
       <mesh position={[0, 0.004, 0]} scale={[w * 0.48, 0.008, d * 0.48]} receiveShadow>
         <cylinderGeometry args={[1, 1, 1, 24]} />
         <meshPhysicalMaterial color="#12151b" roughness={0.6} metalness={0.2} />
       </mesh>
-      <mesh position={[0, h * 0.78, -d * 0.22]}>
-        <boxGeometry args={[0.002, 0.004, d * 0.34]} />
+
+      {/* Flared left thumb rest shelf */}
+      <mesh position={[-w * 0.34, h * 0.16, d * 0.04]} scale={[w * 0.22, h * 0.2, d * 0.34]} castShadow receiveShadow>
+        <sphereGeometry args={[1, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52]} />
+        <meshPhysicalMaterial color="#151922" roughness={0.72} metalness={0.08} />
+      </mesh>
+
+      {/* Sculpted asymmetric palm arch */}
+      <mesh position={[w * 0.05, h * 0.42, d * 0.04]} rotation={[0, 0, -0.14]} scale={[w * 0.42, h * 0.56, d * 0.46]} castShadow receiveShadow>
+        <sphereGeometry args={[1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.6]} />
+        <meshPhysicalMaterial color={color} roughness={0.32} metalness={0.18} clearcoat={0.3} />
+      </mesh>
+
+      {/* Separated sculpted click paddles */}
+      {([-1, 1] as const).map((side) => (
+        <mesh
+          key={side}
+          position={[w * 0.05 + side * w * 0.17, h * 0.65, -d * 0.24]}
+          rotation={[0.22, 0, -0.12]}
+          geometry={getRoundedBoxGeometry(w * 0.28, h * 0.15, d * 0.36, 0.003)}
+          castShadow
+        >
+          <meshPhysicalMaterial color={color} roughness={0.28} metalness={0.2} clearcoat={0.35} />
+        </mesh>
+      ))}
+      <mesh position={[w * 0.05, h * 0.76, -d * 0.23]} rotation={[0.22, 0, -0.12]}>
+        <boxGeometry args={[0.0022, 0.004, d * 0.34]} />
         <meshStandardMaterial color="#0b0d11" />
       </mesh>
-      <mesh position={[0, h * 0.83, -d * 0.22]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.006, 0.006, 0.008, 16]} />
-        <meshPhysicalMaterial color="#98a2b3" metalness={0.9} roughness={0.2} />
+
+      {/* Machined knurled metal scroll wheel + mode-shift button */}
+      <mesh position={[w * 0.05, h * 0.81, -d * 0.22]} rotation={[0, 0, Math.PI / 2 - 0.12]} castShadow>
+        <cylinderGeometry args={[0.0068, 0.0068, 0.0085, 18]} />
+        <meshPhysicalMaterial color="#cbd5e1" metalness={0.94} roughness={0.18} />
       </mesh>
-      <group ref={rgbGroupRef} visible={rgbOn}>
-        {/* Scroll wheel RGB rim */}
+      <mesh position={[w * 0.05, h * 0.88, -d * 0.08]} rotation={[0, 0, -0.12]}>
+        <boxGeometry args={[0.0045, 0.004, 0.009]} />
+        <meshPhysicalMaterial color="#94a3b8" metalness={0.8} roughness={0.25} />
+      </mesh>
+
+      {/* Horizontal anodized thumb wheel + twin side back/forward buttons */}
+      <mesh position={[-w * 0.35, h * 0.44, -d * 0.05]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.0045, 0.0045, 0.015, 14]} />
+        <meshPhysicalMaterial color="#cbd5e1" metalness={0.9} roughness={0.22} />
+      </mesh>
+      {([-1, 1] as const).map((idx) => (
         <mesh
-          position={[0, h * 0.83, -d * 0.22]}
-          rotation={[0, Math.PI / 2, 0]}
-          userData={{ skipToon: true, skipOutline: true }}
+          key={idx}
+          position={[-w * 0.34, h * 0.38, d * 0.07 + idx * d * 0.07]}
+          geometry={getRoundedBoxGeometry(0.003, 0.0045, d * 0.09, 0.001)}
         >
-          <torusGeometry args={[0.0064, 0.0014, 8, 18]} />
+          <meshPhysicalMaterial color="#475569" metalness={0.6} roughness={0.3} />
+        </mesh>
+      ))}
+
+      <group ref={rgbGroupRef} visible={rgbOn}>
+        <mesh position={[w * 0.05, h * 0.81, -d * 0.22]} rotation={[0, Math.PI / 2, -0.12]} userData={{ skipToon: true, skipOutline: true }}>
+          <torusGeometry args={[0.0072, 0.0014, 8, 18]} />
           <meshStandardMaterial
-            ref={(m) => {
-              rgbMatsRef.current[0] = m;
-            }}
+            ref={(m) => { rgbMatsRef.current[0] = m; }}
             color="#38bdf8"
             emissive="#38bdf8"
-            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.5) : 0}
+            emissiveIntensity={rgbIntensity}
             roughness={0.25}
           />
         </mesh>
-        {/* Palm accent RGB strip */}
-        <mesh
-          position={[0, h * 0.69, d * 0.2]}
-          rotation={[0.35, 0, 0]}
-          userData={{ skipToon: true, skipOutline: true }}
-        >
-          <boxGeometry args={[w * 0.24, 0.0025, 0.008]} />
+        <mesh position={[-w * 0.36, h * 0.24, d * 0.04]} rotation={[0, 0.15, 0]} userData={{ skipToon: true, skipOutline: true }}>
+          <boxGeometry args={[0.003, 0.0025, d * 0.36]} />
           <meshStandardMaterial
-            ref={(m) => {
-              rgbMatsRef.current[1] = m;
-            }}
+            ref={(m) => { rgbMatsRef.current[1] = m; }}
             color="#a855f7"
             emissive="#a855f7"
-            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.5) : 0}
+            emissiveIntensity={rgbIntensity}
             roughness={0.25}
           />
         </mesh>
-        {/* Base underglow ring */}
-        <mesh
-          position={[0, 0.0055, 0]}
-          scale={[w * 0.49, 1, d * 0.49]}
-          rotation={[Math.PI / 2, 0, 0]}
-          userData={{ skipToon: true, skipOutline: true }}
-        >
+        <mesh position={[0, 0.0055, 0]} scale={[w * 0.49, 1, d * 0.49]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
           <torusGeometry args={[1, 0.045, 8, 28]} />
           <meshStandardMaterial
-            ref={(m) => {
-              rgbMatsRef.current[2] = m;
-            }}
+            ref={(m) => { rgbMatsRef.current[2] = m; }}
             color="#f43f5e"
             emissive="#f43f5e"
-            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.5) : 0}
+            emissiveIntensity={rgbIntensity}
             roughness={0.25}
           />
         </mesh>

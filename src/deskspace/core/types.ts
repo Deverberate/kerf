@@ -192,6 +192,9 @@ export interface DeskItem {
   /** Pen / Pencil / Stylus options */
   penStyle?: "pen" | "pencil" | "stylus";
 
+  /** Mouse style options */
+  mouseStyle?: "ergo" | "gaming" | "minimal" | "vertical" | "trackball";
+
   /** Per-item directional clearance & swing envelope (cm) */
   clearance?: ClearanceSpec;
 }

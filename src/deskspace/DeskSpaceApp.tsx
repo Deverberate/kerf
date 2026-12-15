@@ -168,6 +168,7 @@ function getCategoryItemDefaults(kind: DeskItemKind): Partial<DeskItem> {
     mugDrink: kind === "mug" ? "coffee" : undefined,
     mugFillPct: kind === "mug" ? 78 : undefined,
     penStyle: kind === "pen" ? "pen" : undefined,
+    mouseStyle: kind === "mouse" ? "ergo" : undefined,
   };
 }
 

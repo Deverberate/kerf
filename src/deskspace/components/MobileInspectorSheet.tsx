@@ -1063,6 +1063,50 @@ export function MobileInspectorSheet({
                 </div>
               )}
 
+              {selectedItem.kind === "mouse" && (
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-mono text-[9px] uppercase text-white/50">Mouse Type</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(
+                      [
+                        { id: "ergo", label: "Ergo" },
+                        { id: "gaming", label: "Gaming" },
+                        { id: "minimal", label: "Minimal" },
+                        { id: "vertical", label: "Vertical" },
+                        { id: "trackball", label: "Trackball" },
+                      ] as const
+                    ).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => {
+                          const preset = CATEGORY_SIZE_PRESETS.mouse.find((p) => p.id === st.id);
+                          onUpdateSelected({
+                            mouseStyle: st.id,
+                            ...(preset
+                              ? {
+                                  label: `${preset.label} Mouse`,
+                                  widthCm: preset.widthCm,
+                                  depthCm: preset.depthCm,
+                                  heightCm: preset.heightCm,
+                                }
+                              : {}),
+                          });
+                        }}
+                        className={cx(
+                          "rounded-full border px-2 py-1 font-mono text-[9.5px]",
+                          (selectedItem.mouseStyle ?? "ergo") === st.id
+                            ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                            : "border-white/15 text-white/65",
+                        )}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {(selectedItem.kind === "mouse" || selectedItem.kind === "headphone_stand") && (
                 <button
                   type="button"

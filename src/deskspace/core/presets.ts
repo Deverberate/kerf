@@ -178,8 +178,11 @@ export const CATEGORY_SIZE_PRESETS: Record<DeskItemKind, readonly SizePresetOpti
     { id: "full", label: "Full-Size", widthCm: 44, depthCm: 14, heightCm: 3.6 },
   ],
   mouse: [
-    { id: "compact", label: "Compact", widthCm: 6, depthCm: 11.5, heightCm: 3.8 },
-    { id: "std", label: "Standard", widthCm: 6.4, depthCm: 12.5, heightCm: 4.1 },
+    { id: "ergo", label: "Ergo", widthCm: 8.4, depthCm: 12.5, heightCm: 5.1 },
+    { id: "gaming", label: "Gaming", widthCm: 6.3, depthCm: 12.5, heightCm: 4.0 },
+    { id: "minimal", label: "Minimal", widthCm: 5.7, depthCm: 11.3, heightCm: 2.2 },
+    { id: "vertical", label: "Vertical", widthCm: 7.8, depthCm: 12.0, heightCm: 7.9 },
+    { id: "trackball", label: "Trackball", widthCm: 10.0, depthCm: 13.4, heightCm: 4.8 },
   ],
   mousepad: [
     { id: "med", label: "Medium", widthCm: 36, depthCm: 30, heightCm: 0.4 },
