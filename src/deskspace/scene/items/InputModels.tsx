@@ -911,7 +911,7 @@ export function MouseModel({
               roughness={0.25}
             />
           </mesh>
-          <mesh position={[0, 0.005, 0]} scale={[w * 0.48, 1, d * 0.49]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+          <mesh position={[0, 0.005, 0]} scale={[w * 0.48, d * 0.49, 0.04]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
             <torusGeometry args={[1, 0.045, 8, 28]} />
             <meshStandardMaterial
               ref={(m) => { rgbMatsRef.current[2] = m; }}
@@ -973,7 +973,7 @@ export function MouseModel({
               roughness={0.25}
             />
           </mesh>
-          <mesh position={[0, h * 0.26, 0]} scale={[w * 0.5, 1, d * 0.5]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+          <mesh position={[0, h * 0.26, 0]} scale={[w * 0.5, d * 0.5, 0.04]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
             <torusGeometry args={[1, 0.032, 8, 28]} />
             <meshStandardMaterial
               ref={(m) => { rgbMatsRef.current[2] = m; }}
@@ -1066,7 +1066,7 @@ export function MouseModel({
               roughness={0.25}
             />
           </mesh>
-          <mesh position={[0, 0.006, 0]} scale={[w * 0.5, 1, d * 0.5]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+          <mesh position={[0, 0.006, 0]} scale={[w * 0.5, d * 0.5, 0.04]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
             <torusGeometry args={[1, 0.042, 8, 28]} />
             <meshStandardMaterial
               ref={(m) => { rgbMatsRef.current[2] = m; }}
@@ -1156,7 +1156,7 @@ export function MouseModel({
               roughness={0.25}
             />
           </mesh>
-          <mesh position={[0, 0.006, 0]} scale={[w * 0.5, 1, d * 0.49]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+          <mesh position={[0, 0.006, 0]} scale={[w * 0.5, d * 0.49, 0.04]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
             <torusGeometry args={[1, 0.042, 8, 28]} />
             <meshStandardMaterial
               ref={(m) => { rgbMatsRef.current[2] = m; }}
@@ -1255,7 +1255,7 @@ export function MouseModel({
             roughness={0.25}
           />
         </mesh>
-        <mesh position={[0, 0.0055, 0]} scale={[w * 0.49, 1, d * 0.49]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+        <mesh position={[0, 0.0055, 0]} scale={[w * 0.49, d * 0.49, 0.04]} rotation={[Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
           <torusGeometry args={[1, 0.045, 8, 28]} />
           <meshStandardMaterial
             ref={(m) => { rgbMatsRef.current[2] = m; }}
