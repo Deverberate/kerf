@@ -140,6 +140,7 @@ const KNOWN_ITEM_EXTRA_KEYS: readonly (keyof DeskItem)[] = [
   "mugFillPct",
   "penStyle",
   "mouseStyle",
+  "keyboardStyle",
   "clearance",
 ];
 

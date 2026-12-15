@@ -172,10 +172,11 @@ export const CATEGORY_SIZE_PRESETS: Record<DeskItemKind, readonly SizePresetOpti
     { id: "tower", label: "Vertical Tower", widthCm: 11, depthCm: 26, heightCm: 36 },
   ],
   keyboard: [
-    { id: "60", label: "60%", widthCm: 29.5, depthCm: 10.5, heightCm: 3.2 },
-    { id: "75", label: "75%", widthCm: 32, depthCm: 13, heightCm: 3.4 },
-    { id: "tkl", label: "TKL", widthCm: 36, depthCm: 13.5, heightCm: 3.5 },
+    { id: "custom_mech", label: "Custom 75%", widthCm: 32, depthCm: 13, heightCm: 3.6 },
+    { id: "tkl", label: "TKL Pro", widthCm: 36, depthCm: 13.5, heightCm: 3.5 },
     { id: "full", label: "Full-Size", widthCm: 44, depthCm: 14, heightCm: 3.6 },
+    { id: "compact_60", label: "60% Mini", widthCm: 29.5, depthCm: 10.5, heightCm: 3.2 },
+    { id: "ergo_split", label: "Ergo Split", widthCm: 38, depthCm: 15, heightCm: 3.4 },
   ],
   mouse: [
     { id: "ergo", label: "Ergo", widthCm: 8.4, depthCm: 12.5, heightCm: 5.1 },

@@ -68,6 +68,8 @@ export type AnimatedWallpaperKind =
 
 export type SurfaceFinishStyle = "matte" | "gloss" | "soft_touch";
 
+export type KeyboardStyleKind = "custom_mech" | "tkl" | "full" | "compact_60" | "ergo_split";
+
 export interface ClearanceSpec {
   rearCm?: number;
   frontCm?: number;
@@ -194,6 +196,9 @@ export interface DeskItem {
 
   /** Mouse style options */
   mouseStyle?: "ergo" | "gaming" | "minimal" | "vertical" | "trackball";
+
+  /** Keyboard style options */
+  keyboardStyle?: KeyboardStyleKind;
 
   /** Per-item directional clearance & swing envelope (cm) */
   clearance?: ClearanceSpec;

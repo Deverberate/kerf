@@ -2,16 +2,300 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
-import type { DeskItem, LightingMood } from "../../core/types";
+import type { DeskItem, KeyboardStyleKind, LightingMood } from "../../core/types";
 import {
   getFabricTexture,
   getKeyboardRgbGlowTexture,
-  getKeyboardTexture,
   getNotebookCoverTexture,
   getRgbGlowTexture,
 } from "../proceduralTextures";
 import { getRoundedBoxGeometry } from "../roundedBoxCache";
 import { SurfaceGlowPlane } from "./itemHelpers";
+
+interface KeyCapSpec {
+  /** Center X in key-unit coordinates relative to block center */
+  uX: number;
+  /** Center Z in key-unit coordinates relative to block center */
+  uZ: number;
+  /** Width in key units */
+  uW: number;
+  /** Depth in key units */
+  uD: number;
+  /** Row index (0 = back/top, higher = front/bottom) */
+  row: number;
+  /** Visual role for multi-tone keycap sets */
+  role: "alpha" | "mod" | "accent";
+  /** Optional half offset sign (-1 left, +1 right) for split ergo halves */
+  halfOffsetX?: number;
+}
+
+function buildRow(
+  rowIdx: number,
+  zUnit: number,
+  startX: number,
+  keys: Array<{ w: number; d?: number; gap?: number; role?: "alpha" | "mod" | "accent"; zOffset?: number }>,
+): KeyCapSpec[] {
+  const out: KeyCapSpec[] = [];
+  let cursor = startX;
+  for (const k of keys) {
+    if (k.gap) {
+      cursor += k.gap;
+      continue;
+    }
+    out.push({
+      uX: cursor + k.w / 2,
+      uZ: zUnit + (k.zOffset ?? 0),
+      uW: k.w,
+      uD: k.d ?? 1,
+      row: rowIdx,
+      role: k.role ?? "alpha",
+    });
+    cursor += k.w;
+  }
+  return out;
+}
+
+function buildKeyboardLayout(style: KeyboardStyleKind): {
+  keys: KeyCapSpec[];
+  totalUnitsX: number;
+  totalUnitsZ: number;
+} {
+  if (style === "compact_60") {
+    const rows = [
+      buildRow(0, -2, -7.5, [
+        { w: 1, role: "accent" },
+        ...Array.from({ length: 12 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 2, role: "mod" },
+      ]),
+      buildRow(1, -1, -7.5, [
+        { w: 1.5, role: "mod" },
+        ...Array.from({ length: 12 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 1.5, role: "mod" },
+      ]),
+      buildRow(2, 0, -7.5, [
+        { w: 1.75, role: "mod" },
+        ...Array.from({ length: 11 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 2.25, role: "accent" },
+      ]),
+      buildRow(3, 1, -7.5, [
+        { w: 2.25, role: "mod" },
+        ...Array.from({ length: 10 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 2.75, role: "mod" },
+      ]),
+      buildRow(4, 2, -7.5, [
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 6.25, role: "accent" },
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+      ]),
+    ];
+    return { keys: rows.flat(), totalUnitsX: 15, totalUnitsZ: 5 };
+  }
+
+  if (style === "custom_mech") {
+    const rows = [
+      buildRow(0, -2.6, -8, [
+        { w: 1, role: "accent" },
+        { w: 0, gap: 0.4 },
+        { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 },
+        { w: 0, gap: 0.3 },
+        { w: 1, role: "mod" }, { w: 1, role: "mod" }, { w: 1, role: "mod" }, { w: 1, role: "mod" },
+        { w: 0, gap: 0.3 },
+        { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 },
+      ]),
+      buildRow(1, -1.45, -8, [
+        { w: 1 },
+        ...Array.from({ length: 12 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 2, role: "mod" },
+        { w: 0, gap: 0.2 },
+        { w: 1, role: "mod" },
+      ]),
+      buildRow(2, -0.45, -8, [
+        { w: 1.5, role: "mod" },
+        ...Array.from({ length: 12 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 1.5, role: "mod" },
+        { w: 0, gap: 0.2 },
+        { w: 1, role: "mod" },
+      ]),
+      buildRow(3, 0.55, -8, [
+        { w: 1.75, role: "mod" },
+        ...Array.from({ length: 11 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 2.25, role: "accent" },
+        { w: 0, gap: 0.2 },
+        { w: 1, role: "mod" },
+      ]),
+      buildRow(4, 1.55, -8, [
+        { w: 2.25, role: "mod" },
+        ...Array.from({ length: 10 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 1.75, role: "mod" },
+        { w: 0, gap: 0.2 },
+        { w: 1, role: "accent" },
+        { w: 0, gap: 0.2 },
+      ]),
+      buildRow(5, 2.55, -8, [
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 6.25, role: "alpha" },
+        { w: 1, role: "mod" },
+        { w: 1, role: "mod" },
+        { w: 0, gap: 1.2 },
+        { w: 1, role: "accent" },
+        { w: 1, role: "accent" },
+        { w: 1, role: "accent" },
+      ]),
+    ];
+    return { keys: rows.flat(), totalUnitsX: 16.4, totalUnitsZ: 6.25 };
+  }
+
+  if (style === "tkl" || style === "full") {
+    const isFull = style === "full";
+    const totalX = isFull ? 22.75 : 18.25;
+    const x0 = -totalX / 2;
+    const rows = [
+      buildRow(0, -2.65, x0, [
+        { w: 1, role: "accent" },
+        { w: 0, gap: 1 },
+        { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 },
+        { w: 0, gap: 0.5 },
+        { w: 1, role: "mod" }, { w: 1, role: "mod" }, { w: 1, role: "mod" }, { w: 1, role: "mod" },
+        { w: 0, gap: 0.5 },
+        { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 },
+        { w: 0, gap: 0.25 },
+        { w: 1, role: "mod" }, { w: 1, role: "mod" }, { w: 1, role: "mod" },
+      ]),
+      buildRow(1, -1.45, x0, [
+        { w: 1 },
+        ...Array.from({ length: 12 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 2, role: "mod" },
+        { w: 0, gap: 0.25 },
+        { w: 1, role: "mod" }, { w: 1, role: "mod" }, { w: 1, role: "mod" },
+        ...(isFull
+          ? [
+              { w: 0, gap: 0.5 },
+              { w: 1, role: "mod" as const },
+              { w: 1, role: "mod" as const },
+              { w: 1, role: "mod" as const },
+              { w: 1, role: "mod" as const },
+            ]
+          : []),
+      ]),
+      buildRow(2, -0.45, x0, [
+        { w: 1.5, role: "mod" },
+        ...Array.from({ length: 12 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 1.5, role: "mod" },
+        { w: 0, gap: 0.25 },
+        { w: 1, role: "mod" }, { w: 1, role: "mod" }, { w: 1, role: "mod" },
+        ...(isFull
+          ? [
+              { w: 0, gap: 0.5 },
+              { w: 1 }, { w: 1 }, { w: 1 },
+              { w: 1, d: 2, zOffset: 0.5, role: "mod" as const },
+            ]
+          : []),
+      ]),
+      buildRow(3, 0.55, x0, [
+        { w: 1.75, role: "mod" },
+        ...Array.from({ length: 11 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 2.25, role: "accent" },
+        ...(isFull
+          ? [
+              { w: 0, gap: 3.75 },
+              { w: 1 }, { w: 1 }, { w: 1 },
+            ]
+          : []),
+      ]),
+      buildRow(4, 1.55, x0, [
+        { w: 2.25, role: "mod" },
+        ...Array.from({ length: 10 }, () => ({ w: 1, role: "alpha" as const })),
+        { w: 2.75, role: "mod" },
+        { w: 0, gap: 1.25 },
+        { w: 1, role: "accent" },
+        ...(isFull
+          ? [
+              { w: 0, gap: 1.5 },
+              { w: 1 }, { w: 1 }, { w: 1 },
+              { w: 1, d: 2, zOffset: 0.5, role: "accent" as const },
+            ]
+          : []),
+      ]),
+      buildRow(5, 2.55, x0, [
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 6.25, role: "alpha" },
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 1.25, role: "mod" },
+        { w: 0, gap: 0.25 },
+        { w: 1, role: "accent" }, { w: 1, role: "accent" }, { w: 1, role: "accent" },
+        ...(isFull
+          ? [
+              { w: 0, gap: 0.5 },
+              { w: 2 },
+              { w: 1 },
+            ]
+          : []),
+      ]),
+    ];
+    return { keys: rows.flat(), totalUnitsX: totalX, totalUnitsZ: 6.3 };
+  }
+
+  // ergo_split: two 7.5u-wide halves
+  const leftKeys = [
+    buildRow(0, -2, -3.75, [
+      { w: 1, role: "accent" }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 },
+    ]),
+    buildRow(1, -1, -3.75, [
+      { w: 1.5, role: "mod" }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 },
+    ]),
+    buildRow(2, 0, -3.75, [
+      { w: 1.75, role: "mod" }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 0.75, role: "mod" },
+    ]),
+    buildRow(3, 1, -3.75, [
+      { w: 2, role: "mod" }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 },
+    ]),
+    buildRow(4, 2, -3.75, [
+      { w: 1.25, role: "mod" }, { w: 1.25, role: "mod" },
+      { w: 0, gap: 1.25 },
+      { w: 1.5, role: "accent" }, { w: 2, role: "accent" },
+    ]),
+  ].flat();
+
+  const rightKeys = [
+    buildRow(0, -2, -3.75, [
+      { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1.5, role: "mod" },
+    ]),
+    buildRow(1, -1, -3.75, [
+      { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1.5, role: "mod" },
+    ]),
+    buildRow(2, 0, -3.75, [
+      { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 2.25, role: "accent" },
+    ]),
+    buildRow(3, 1, -3.75, [
+      { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 2.5, role: "mod" },
+    ]),
+    buildRow(4, 2, -3.75, [
+      { w: 2, role: "accent" }, { w: 1.5, role: "accent" },
+      { w: 0, gap: 1.5 },
+      { w: 1.25, role: "mod" }, { w: 1.25, role: "mod" },
+    ]),
+  ].flat();
+
+  return {
+    keys: [
+      ...leftKeys.map((k) => ({ ...k, halfOffsetX: -1 })),
+      ...rightKeys.map((k) => ({ ...k, halfOffsetX: 1 })),
+    ],
+    totalUnitsX: 7.5,
+    totalUnitsZ: 5.2,
+  };
+}
 
 export function KeyboardModel({
   item,
@@ -34,24 +318,94 @@ export function KeyboardModel({
   deskDepthCm?: number;
   isLowEnd?: boolean;
 }) {
-  const keyMap = useMemo(() => getKeyboardTexture("tkl"), []);
+  const style: KeyboardStyleKind = item.keyboardStyle ?? "tkl";
   const rgbMap = useMemo(() => getKeyboardRgbGlowTexture("tkl"), []);
   const glowTex = useMemo(() => getRgbGlowTexture(), []);
   const hasWrist = Boolean(item.wristRest);
   const bodyD = hasWrist ? Math.max(0.08, d - 0.07) : d;
   const bodyZ = hasWrist ? -0.035 : 0;
   const frameColor = item.finishColor ?? "#222832";
+  const accentColor = item.accentColor ?? "#e58f3c";
   const rgbOn = Boolean(item.rgbEnabled);
   const isDark = lightingMood === "late_night";
 
+  const { alphaKeys, modKeys, accentKeys, totalUnitsX, totalUnitsZ } = useMemo(() => {
+    const layout = buildKeyboardLayout(style);
+    return {
+      alphaKeys: layout.keys.filter((k) => k.role === "alpha"),
+      modKeys: layout.keys.filter((k) => k.role === "mod"),
+      accentKeys: layout.keys.filter((k) => k.role === "accent"),
+      totalUnitsX: layout.totalUnitsX,
+      totalUnitsZ: layout.totalUnitsZ,
+    };
+  }, [style]);
+
+  const alphaRef = useRef<THREE.InstancedMesh>(null);
+  const modRef = useRef<THREE.InstancedMesh>(null);
+  const accentRef = useRef<THREE.InstancedMesh>(null);
   const rgbGlowMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const rgbKeyMeshRef = useRef<THREE.Mesh>(null);
-  const rgbKeyMatRef = useRef<THREE.MeshPhysicalMaterial>(null);
+  const rgbPlateMeshRef = useRef<THREE.Mesh>(null);
+  const rgbPlateMatRef = useRef<THREE.MeshPhysicalMaterial>(null);
   const rgbEffectsGroupRef = useRef<THREE.Group>(null);
   const stripMatsRef = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
   const rgbMixRef = useRef(rgbOn ? 1 : 0);
   const rgbScratch = useRef(new THREE.Color());
   const rgbAccumRef = useRef(0);
+
+  const keycapGeo = useMemo(() => {
+    const geo = new THREE.CylinderGeometry(0.54, 0.7, 1, 4, 1);
+    geo.rotateY(Math.PI / 4);
+    geo.computeVertexNormals();
+    return geo;
+  }, []);
+
+  const isSplit = style === "ergo_split";
+  const halfW = isSplit ? w * 0.44 : w;
+  const halfOffset = isSplit ? w * 0.275 : 0;
+  const keyAreaW = (isSplit ? halfW : w) * 0.92;
+  const keyAreaD = bodyD * 0.85;
+  const uW = keyAreaW / totalUnitsX;
+  const uD = keyAreaD / totalUnitsZ;
+  const keyH = Math.max(0.0065, h * 0.28);
+  const plateY = h * 0.68;
+
+  useLayoutEffect(() => {
+    const dummy = new THREE.Object3D();
+    const q = new THREE.Quaternion();
+    const euler = new THREE.Euler();
+
+    const populate = (mesh: THREE.InstancedMesh | null, list: KeyCapSpec[]) => {
+      if (!mesh) return;
+      list.forEach((k, idx) => {
+        const localX = k.uX * uW;
+        const localZ = k.uZ * uD;
+        const rowLift = Math.max(0, (3 - k.row) * 0.0007);
+        const localY = plateY + keyH * 0.5 + rowLift;
+
+        if (isSplit && k.halfOffsetX) {
+          const sign = k.halfOffsetX < 0 ? -1 : 1;
+          const yaw = sign * -0.14;
+          const tent = sign * -0.05;
+          euler.set(0.06, yaw, tent, "YXZ");
+          q.setFromEuler(euler);
+          const pos = new THREE.Vector3(localX, localY, localZ).applyQuaternion(q);
+          dummy.position.set(sign * halfOffset + pos.x, pos.y, pos.z);
+          dummy.quaternion.copy(q);
+        } else {
+          dummy.position.set(localX, localY, localZ);
+          dummy.rotation.set(0.055, 0, 0);
+        }
+        dummy.scale.set(k.uW * uW * 0.88, keyH, k.uD * uD * 0.86);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(idx, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+
+    populate(alphaRef.current, alphaKeys);
+    populate(modRef.current, modKeys);
+    populate(accentRef.current, accentKeys);
+  }, [alphaKeys, modKeys, accentKeys, uW, uD, keyH, plateY, isSplit, halfOffset]);
 
   useFrame(({ clock }, delta) => {
     const target = rgbOn ? 1 : 0;
@@ -66,16 +420,16 @@ export function KeyboardModel({
     const transitioning = Math.abs(curMix - prevMix) > 0.0001 || (settled && prevMix !== target);
 
     if (transitioning || active) {
-      if (rgbKeyMeshRef.current) rgbKeyMeshRef.current.visible = active;
-      if (rgbKeyMatRef.current) {
-        rgbKeyMatRef.current.opacity = curMix;
-        rgbKeyMatRef.current.emissiveIntensity = (isDark ? 2.4 : 1.6) * curMix;
+      if (rgbPlateMeshRef.current) rgbPlateMeshRef.current.visible = active;
+      if (rgbPlateMatRef.current) {
+        rgbPlateMatRef.current.opacity = curMix;
+        rgbPlateMatRef.current.emissiveIntensity = (isDark ? 2.6 : 1.7) * curMix;
       }
       if (rgbEffectsGroupRef.current) rgbEffectsGroupRef.current.visible = active;
       if (rgbGlowMatRef.current) {
-        rgbGlowMatRef.current.opacity = (isDark ? 0.48 : 0.22) * curMix;
+        rgbGlowMatRef.current.opacity = (isDark ? 0.5 : 0.24) * curMix;
       }
-      const stripInt = (isDark ? 2.4 : 1.4) * curMix;
+      const stripInt = (isDark ? 2.5 : 1.45) * curMix;
       stripMatsRef.current.forEach((mat) => {
         if (mat) mat.emissiveIntensity = stripInt;
       });
@@ -99,58 +453,214 @@ export function KeyboardModel({
     });
   });
 
+  const alphaColor = style === "custom_mech" ? "#e5e0d8" : style === "compact_60" ? "#2a303c" : "#1e232d";
+  const modColor = style === "custom_mech" ? "#3b4252" : style === "compact_60" ? "#161922" : "#141820";
+  const rgbInt = rgbOn ? (isDark ? 2.5 : 1.45) : 0;
+
   return (
     <group>
       <group position={[0, 0, bodyZ]}>
-        <mesh
-          position={[0, h * 0.4, 0]}
-          geometry={getRoundedBoxGeometry(w, h * 0.8, bodyD, 0.003)}
+        {isSplit ? (
+          <>
+            {([-1, 1] as const).map((sign) => (
+              <group
+                key={sign}
+                position={[sign * halfOffset, 0, 0]}
+                rotation={[0.05, sign * -0.14, sign * -0.05]}
+              >
+                <mesh
+                  position={[0, h * 0.34, 0]}
+                  geometry={getRoundedBoxGeometry(halfW, h * 0.64, bodyD, 0.004)}
+                  castShadow
+                  receiveShadow
+                >
+                  <meshPhysicalMaterial color={frameColor} metalness={0.76} roughness={0.32} clearcoat={0.22} />
+                </mesh>
+                <mesh position={[0, plateY - 0.001, 0]}>
+                  <boxGeometry args={[halfW * 0.92, 0.003, bodyD * 0.86]} />
+                  <meshPhysicalMaterial color="#101319" metalness={0.4} roughness={0.45} />
+                </mesh>
+              </group>
+            ))}
+            <mesh position={[0, h * 0.55, -bodyD * 0.28]} rotation={[Math.PI * 0.38, 0, 0]} castShadow>
+              <torusGeometry args={[w * 0.095, 0.0026, 8, 20, Math.PI]} />
+              <meshStandardMaterial color="#181c24" roughness={0.5} metalness={0.2} />
+            </mesh>
+          </>
+        ) : (
+          <>
+            <mesh
+              position={[0, h * 0.34, 0]}
+              rotation={[0.05, 0, 0]}
+              geometry={getRoundedBoxGeometry(w, h * 0.64, bodyD, 0.0035)}
+              castShadow
+              receiveShadow
+            >
+              <meshPhysicalMaterial
+                color={frameColor}
+                metalness={style === "compact_60" ? 0.35 : 0.78}
+                roughness={style === "compact_60" ? 0.4 : 0.28}
+                clearcoat={0.28}
+              />
+            </mesh>
+
+            <mesh position={[0, plateY - 0.001, 0]} rotation={[0.05, 0, 0]}>
+              <boxGeometry args={[w * 0.94, 0.003, bodyD * 0.88]} />
+              <meshPhysicalMaterial
+                color={style === "tkl" ? "#94a3b8" : "#11151c"}
+                metalness={style === "tkl" ? 0.85 : 0.3}
+                roughness={style === "tkl" ? 0.25 : 0.5}
+              />
+            </mesh>
+
+            {style === "compact_60" && (
+              <mesh position={[0, h * 0.14, 0]} rotation={[0.05, 0, 0]}>
+                <boxGeometry args={[w * 1.005, h * 0.16, bodyD * 1.005]} />
+                <meshPhysicalMaterial
+                  color="#cbd5e1"
+                  roughness={0.25}
+                  transmission={0.55}
+                  transparent
+                  opacity={0.75}
+                />
+              </mesh>
+            )}
+
+            {style === "custom_mech" && (
+              <>
+                <mesh
+                  position={[w * 0.425, plateY + keyH * 0.75, -bodyD * 0.34]}
+                  castShadow
+                >
+                  <cylinderGeometry args={[0.009, 0.0095, keyH * 1.4, 20]} />
+                  <meshPhysicalMaterial color="#d4a359" metalness={0.92} roughness={0.2} />
+                </mesh>
+                <mesh
+                  position={[w * 0.33, plateY + 0.002, -bodyD * 0.34]}
+                  rotation={[-Math.PI / 2 + 0.05, 0, 0]}
+                >
+                  <planeGeometry args={[0.02, 0.011]} />
+                  <meshStandardMaterial
+                    color={accentColor}
+                    emissive={accentColor}
+                    emissiveIntensity={isDark ? 1.4 : 0.75}
+                    roughness={0.2}
+                  />
+                </mesh>
+                <mesh position={[0, h * 0.32, -bodyD * 0.502]} rotation={[0.05, 0, 0]}>
+                  <boxGeometry args={[w * 0.52, h * 0.24, 0.003]} />
+                  <meshPhysicalMaterial color="#d4a359" metalness={0.92} roughness={0.22} />
+                </mesh>
+                <group position={[-w * 0.32, h * 0.22, -bodyD * 0.55]}>
+                  <mesh rotation={[Math.PI / 2, 0, 0]}>
+                    <cylinderGeometry args={[0.003, 0.003, 0.016, 10]} />
+                    <meshPhysicalMaterial color="#cbd5e1" metalness={0.9} roughness={0.2} />
+                  </mesh>
+                  <mesh position={[0.032, 0, -0.012]} rotation={[0, 0, Math.PI / 2]}>
+                    <cylinderGeometry args={[0.0055, 0.0055, 0.052, 12]} />
+                    <meshStandardMaterial color={accentColor} roughness={0.55} />
+                  </mesh>
+                  <mesh position={[0.072, 0, -0.012]} rotation={[0, 0, Math.PI / 2]}>
+                    <cylinderGeometry args={[0.0042, 0.0042, 0.02, 12]} />
+                    <meshPhysicalMaterial color="#94a3b8" metalness={0.92} roughness={0.18} />
+                  </mesh>
+                </group>
+              </>
+            )}
+
+            {style === "full" && (
+              <>
+                <mesh
+                  position={[w * 0.44, plateY + 0.004, -bodyD * 0.37]}
+                  rotation={[0, 0, Math.PI / 2]}
+                >
+                  <cylinderGeometry args={[0.0045, 0.0045, 0.022, 14]} />
+                  <meshPhysicalMaterial color="#cbd5e1" metalness={0.9} roughness={0.22} />
+                </mesh>
+                {([-1, 0, 1] as const).map((i) => (
+                  <mesh key={i} position={[w * 0.35 + i * 0.008, plateY + 0.0025, -bodyD * 0.37]}>
+                    <boxGeometry args={[0.0025, 0.002, 0.004]} />
+                    <meshStandardMaterial
+                      color={i === 0 ? "#5ec79a" : "#334155"}
+                      emissive={i === 0 ? "#5ec79a" : "#000000"}
+                      emissiveIntensity={i === 0 ? 1.2 : 0}
+                    />
+                  </mesh>
+                ))}
+              </>
+            )}
+
+            {style === "tkl" && (
+              <>
+                {([-1, 0, 1] as const).map((i) => (
+                  <mesh key={i} position={[w * 0.37 + i * 0.007, plateY + 0.0025, -bodyD * 0.36]}>
+                    <boxGeometry args={[0.0022, 0.002, 0.0035]} />
+                    <meshStandardMaterial
+                      color={i === -1 ? accentColor : "#334155"}
+                      emissive={i === -1 ? accentColor : "#000000"}
+                      emissiveIntensity={i === -1 ? 1.1 : 0}
+                    />
+                  </mesh>
+                ))}
+              </>
+            )}
+
+            <mesh
+              ref={rgbPlateMeshRef}
+              visible={rgbOn}
+              position={[0, plateY + 0.001, 0]}
+              rotation={[-Math.PI / 2 + 0.05, 0, 0]}
+              userData={{ skipToon: true, skipOutline: true }}
+            >
+              <planeGeometry args={[w * 0.92, bodyD * 0.84]} />
+              <meshPhysicalMaterial
+                ref={rgbPlateMatRef}
+                map={rgbMap}
+                emissiveMap={rgbMap}
+                emissive="#ffffff"
+                emissiveIntensity={rgbOn ? (isDark ? 2.6 : 1.7) : 0}
+                transparent
+                opacity={rgbOn ? 1 : 0}
+                depthWrite={false}
+                polygonOffset
+                polygonOffsetFactor={-1}
+                roughness={0.35}
+              />
+            </mesh>
+          </>
+        )}
+
+        <instancedMesh
+          ref={alphaRef}
+          args={[keycapGeo, undefined, alphaKeys.length]}
           castShadow
           receiveShadow
+          userData={{ skipOutline: true }}
         >
-          <meshPhysicalMaterial color={frameColor} metalness={0.78} roughness={0.3} clearcoat={0.25} />
-        </mesh>
-        <mesh position={[0, h * 0.82, 0]} castShadow>
-          <boxGeometry args={[w * 0.94, h * 0.2, bodyD * 0.86]} />
-          <meshPhysicalMaterial color="#12161d" roughness={0.55} metalness={0.08} />
-        </mesh>
-        <mesh position={[0, h * 0.925, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[w * 0.93, bodyD * 0.84]} />
-          <meshPhysicalMaterial
-            map={keyMap}
-            emissiveMap={keyMap}
-            emissive="#ffffff"
-            emissiveIntensity={isDark ? 0.16 : 0.09}
-            roughness={0.44}
-            metalness={0.06}
-          />
-        </mesh>
-        <mesh
-          ref={rgbKeyMeshRef}
-          visible={rgbOn}
-          position={[0, h * 0.9255, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          userData={{ skipToon: true, skipOutline: true }}
+          <meshPhysicalMaterial color={alphaColor} roughness={0.44} metalness={0.05} clearcoat={0.12} />
+        </instancedMesh>
+        <instancedMesh
+          ref={modRef}
+          args={[keycapGeo, undefined, modKeys.length]}
+          castShadow
+          receiveShadow
+          userData={{ skipOutline: true }}
         >
-          <planeGeometry args={[w * 0.93, bodyD * 0.84]} />
-          <meshPhysicalMaterial
-            ref={rgbKeyMatRef}
-            map={rgbMap}
-            emissiveMap={rgbMap}
-            emissive="#ffffff"
-            emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.6) : 0}
-            transparent
-            opacity={rgbOn ? 1 : 0}
-            depthWrite={false}
-            polygonOffset
-            polygonOffsetFactor={-1}
-            roughness={0.44}
-            metalness={0.06}
-          />
-        </mesh>
+          <meshPhysicalMaterial color={modColor} roughness={0.46} metalness={0.08} clearcoat={0.12} />
+        </instancedMesh>
+        <instancedMesh
+          ref={accentRef}
+          args={[keycapGeo, undefined, accentKeys.length]}
+          castShadow
+          receiveShadow
+          userData={{ skipOutline: true }}
+        >
+          <meshPhysicalMaterial color={accentColor} roughness={0.38} metalness={0.1} clearcoat={0.2} />
+        </instancedMesh>
+
         <group ref={rgbEffectsGroupRef} visible={rgbOn}>
           <mesh
-            position={[0, h * 0.22, bodyD / 2 + 0.0008]}
+            position={[0, h * 0.16, bodyD / 2 + 0.001]}
             userData={{ skipToon: true, skipOutline: true }}
           >
             <boxGeometry args={[w * 0.92, 0.0032, 0.0018]} />
@@ -160,12 +670,12 @@ export function KeyboardModel({
               }}
               color="#38bdf8"
               emissive="#38bdf8"
-              emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.4) : 0}
+              emissiveIntensity={rgbInt}
               roughness={0.25}
             />
           </mesh>
           <mesh
-            position={[-w / 2 - 0.0008, h * 0.22, 0]}
+            position={[-w / 2 - 0.001, h * 0.16, 0]}
             userData={{ skipToon: true, skipOutline: true }}
           >
             <boxGeometry args={[0.0018, 0.0032, bodyD * 0.88]} />
@@ -175,12 +685,12 @@ export function KeyboardModel({
               }}
               color="#a855f7"
               emissive="#a855f7"
-              emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.4) : 0}
+              emissiveIntensity={rgbInt}
               roughness={0.25}
             />
           </mesh>
           <mesh
-            position={[w / 2 + 0.0008, h * 0.22, 0]}
+            position={[w / 2 + 0.001, h * 0.16, 0]}
             userData={{ skipToon: true, skipOutline: true }}
           >
             <boxGeometry args={[0.0018, 0.0032, bodyD * 0.88]} />
@@ -190,14 +700,14 @@ export function KeyboardModel({
               }}
               color="#f43f5e"
               emissive="#f43f5e"
-              emissiveIntensity={rgbOn ? (isDark ? 2.4 : 1.4) : 0}
+              emissiveIntensity={rgbInt}
               roughness={0.25}
             />
           </mesh>
           <SurfaceGlowPlane
             glowTex={glowTex}
             color="#38bdf8"
-            opacity={rgbOn ? (isDark ? 0.48 : 0.22) : 0}
+            opacity={rgbOn ? (isDark ? 0.5 : 0.24) : 0}
             size={[w * 1.38, bodyD * 1.55]}
             localOffset={[0, bodyZ]}
             localY={0.0018}
@@ -211,12 +721,31 @@ export function KeyboardModel({
           />
         </group>
       </group>
-      {hasWrist && (
-        <mesh position={[0, h * 0.35, bodyD / 2 + 0.004]} castShadow receiveShadow>
-          <boxGeometry args={[w, h * 0.68, 0.066]} />
-          <meshPhysicalMaterial color="#1a1d24" roughness={0.85} metalness={0.04} />
-        </mesh>
-      )}
+
+      {hasWrist &&
+        (isSplit ? (
+          ([-1, 1] as const).map((sign) => (
+            <mesh
+              key={sign}
+              position={[sign * halfOffset, h * 0.28, bodyD / 2 + 0.006]}
+              rotation={[0.04, sign * -0.14, 0]}
+              geometry={getRoundedBoxGeometry(halfW, h * 0.52, 0.064, 0.004)}
+              castShadow
+              receiveShadow
+            >
+              <meshPhysicalMaterial color="#1a1d24" roughness={0.82} metalness={0.04} sheen={0.3} />
+            </mesh>
+          ))
+        ) : (
+          <mesh
+            position={[0, h * 0.28, bodyD / 2 + 0.006]}
+            geometry={getRoundedBoxGeometry(w, h * 0.52, 0.064, 0.004)}
+            castShadow
+            receiveShadow
+          >
+            <meshPhysicalMaterial color="#1a1d24" roughness={0.82} metalness={0.04} sheen={0.3} />
+          </mesh>
+        ))}
     </group>
   );
 }

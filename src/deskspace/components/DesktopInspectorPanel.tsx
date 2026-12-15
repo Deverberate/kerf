@@ -383,7 +383,14 @@ export function DesktopInspectorPanel({
                                         p.id === "vertical" ||
                                         p.id === "trackball")
                                     ? { mouseStyle: p.id }
-                                    : {}),
+                                    : selectedItem.kind === "keyboard" &&
+                                        (p.id === "custom_mech" ||
+                                          p.id === "tkl" ||
+                                          p.id === "full" ||
+                                          p.id === "compact_60" ||
+                                          p.id === "ergo_split")
+                                      ? { keyboardStyle: p.id }
+                                      : {}),
                         })
                       }
                       className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-white/80 hover:border-[#e58f3c] hover:text-white"
@@ -1529,7 +1536,52 @@ export function DesktopInspectorPanel({
               )}
 
               {selectedItem.kind === "keyboard" && (
-                <div className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-1">
+                    <span className="font-mono text-[9px] uppercase text-white/50">
+                      Keyboard Type
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: "custom_mech", label: "75% Mech" },
+                          { id: "tkl", label: "TKL Pro" },
+                          { id: "full", label: "Full-Size" },
+                          { id: "compact_60", label: "60% Mini" },
+                          { id: "ergo_split", label: "Ergo Split" },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            const preset = CATEGORY_SIZE_PRESETS.keyboard.find(
+                              (p) => p.id === st.id,
+                            );
+                            onUpdateSelected({
+                              keyboardStyle: st.id,
+                              ...(preset
+                                ? {
+                                    label: preset.label,
+                                    widthCm: preset.widthCm,
+                                    depthCm: preset.depthCm,
+                                    heightCm: preset.heightCm,
+                                  }
+                                : {}),
+                            });
+                          }}
+                          className={cx(
+                            "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                            (selectedItem.keyboardStyle ?? "tkl") === st.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/60 hover:text-white",
+                          )}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => onUpdateSelected({ wristRest: !selectedItem.wristRest })}
