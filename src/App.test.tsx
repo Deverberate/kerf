@@ -12,7 +12,7 @@ describe("Kerf App", () => {
     const sceneBtn = screen.getByRole("button", { name: /Scene/i });
     expect(sceneBtn).toBeTruthy();
     fireEvent.click(sceneBtn);
-    const exportTab = screen.getByRole("button", { name: /^Export$/i });
+    const exportTab = screen.getByRole("tab", { name: /^Export$/i });
     fireEvent.click(exportTab);
     expect(screen.getByRole("button", { name: /Reset/i })).toBeTruthy();
   });

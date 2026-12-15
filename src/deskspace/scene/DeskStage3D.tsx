@@ -74,6 +74,15 @@ export interface SnapBurstSpec {
   seq: number;
 }
 
+export interface StageProjectionHandle {
+  projectClientToDeskCm: (
+    clientX: number,
+    clientY: number,
+    placement?: "on_desk" | "under_desk",
+  ) => { xCm: number; zCm: number } | null;
+  getLastHoverDeskCm: () => { xCm: number; zCm: number } | null;
+}
+
 interface DeskStage3DProps {
   desk: DeskSpec;
   items: readonly DeskItem[];
@@ -99,10 +108,12 @@ interface DeskStage3DProps {
   liteMode?: boolean;
   unit?: LengthUnit;
   previewGhost?: { item: DeskItem; fits: boolean } | null;
+  externalDragActive?: boolean;
   adjustments?: readonly AdjustmentSuggestion[];
   pulseItemId?: string | null;
   focusItemSignal?: { itemId: string; seq: number } | null;
   onCanvasReady?: (canvas: HTMLCanvasElement) => void;
+  onProjectionReady?: (handle: StageProjectionHandle) => void;
   onSelectItem: (id: string | null) => void;
   onMoveItem: (id: string, xCm: number, zCm: number) => void;
   onMoveItems?: (moves: ReadonlyArray<{ id: string; xCm: number; zCm: number }>) => void;
@@ -174,10 +185,12 @@ export function DeskStage3D({
   liteMode = false,
   unit = "cm",
   previewGhost = null,
+  externalDragActive = false,
   adjustments = [],
   pulseItemId = null,
   focusItemSignal = null,
   onCanvasReady,
+  onProjectionReady,
   onSelectItem,
   onMoveItem,
   onMoveItems,
@@ -775,10 +788,16 @@ export function DeskStage3D({
           items={renderItems}
           cameraMode={cameraMode}
           resetRevision={resetRevision}
-          controlsEnabled={!draggingTarget}
+          controlsEnabled={!draggingTarget && !externalDragActive}
           reducedMotion={reducedMotion}
           hasSelection={hasSelection && !hideItems && !snapshotMode}
           focusItemSignal={focusItemSignal}
+        />
+        <StagePointerBridge
+          itemPlane={itemPlane}
+          floorPlane={floorPlane}
+          toDeskLocalCm={toDeskLocalCm}
+          onProjectionReady={onProjectionReady}
         />
 
         {!isLowEnd ? (
@@ -3166,6 +3185,95 @@ function CameraRig({
       invalidate();
     }
   });
+
+  return null;
+}
+
+const _bridgeRaycaster = new THREE.Raycaster();
+const _bridgeNdc = new THREE.Vector2();
+const _bridgeHit = new THREE.Vector3();
+
+function StagePointerBridge({
+  itemPlane,
+  floorPlane,
+  toDeskLocalCm,
+  onProjectionReady,
+}: {
+  itemPlane: THREE.Plane;
+  floorPlane: THREE.Plane;
+  toDeskLocalCm: (worldX: number, worldZ: number) => { x: number; z: number };
+  onProjectionReady?: (handle: StageProjectionHandle) => void;
+}) {
+  const { camera, gl } = useThree();
+  const lastHoverCmRef = useRef<{ xCm: number; zCm: number } | null>(null);
+  const itemPlaneRef = useRef(itemPlane);
+  itemPlaneRef.current = itemPlane;
+  const floorPlaneRef = useRef(floorPlane);
+  floorPlaneRef.current = floorPlane;
+  const toDeskLocalRef = useRef(toDeskLocalCm);
+  toDeskLocalRef.current = toDeskLocalCm;
+
+  const projectClient = useCallback(
+    (
+      clientX: number,
+      clientY: number,
+      placement: "on_desk" | "under_desk" = "on_desk",
+    ): { xCm: number; zCm: number } | null => {
+      const el = gl?.domElement;
+      if (!el || !camera) return null;
+      const rect = el.getBoundingClientRect();
+      if (
+        rect.width <= 0 ||
+        rect.height <= 0 ||
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
+        return null;
+      }
+      _bridgeNdc.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      _bridgeRaycaster.setFromCamera(_bridgeNdc, camera);
+      const plane = placement === "under_desk" ? floorPlaneRef.current : itemPlaneRef.current;
+      if (!_bridgeRaycaster.ray.intersectPlane(plane, _bridgeHit)) {
+        return null;
+      }
+      const local = toDeskLocalRef.current(_bridgeHit.x, _bridgeHit.z);
+      if (!Number.isFinite(local.x) || !Number.isFinite(local.z)) return null;
+      return {
+        xCm: Math.round(local.x * 10) / 10,
+        zCm: Math.round(local.z * 10) / 10,
+      };
+    },
+    [camera, gl],
+  );
+
+  useEffect(() => {
+    const el = gl?.domElement;
+    if (!el) return;
+    const onMove = (e: PointerEvent) => {
+      lastHoverCmRef.current = projectClient(e.clientX, e.clientY, "on_desk");
+    };
+    const onLeave = () => {
+      lastHoverCmRef.current = null;
+    };
+    el.addEventListener("pointermove", onMove, { passive: true });
+    el.addEventListener("pointerleave", onLeave, { passive: true });
+    return () => {
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
+    };
+  }, [gl, projectClient]);
+
+  useEffect(() => {
+    onProjectionReady?.({
+      projectClientToDeskCm: projectClient,
+      getLastHoverDeskCm: () => lastHoverCmRef.current,
+    });
+  }, [onProjectionReady, projectClient]);
 
   return null;
 }

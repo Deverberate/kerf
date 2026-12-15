@@ -2,6 +2,7 @@ import { lazy, startTransition, Suspense, useCallback, useDeferredValue, useEffe
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  Box,
   Cable,
   Check,
   ChevronDown,
@@ -60,7 +61,8 @@ import type {
 } from "./core/types";
 import { copyTextWithFallback, downloadCanvasPng } from "./core/clipboard";
 import { playBumpSound, playSnapSound, playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
-import { BottomItemDock } from "./components/BottomItemDock";
+import { SlidingSegmentedControl } from "@/components/ui/SlidingSegmentedControl";
+import { BottomItemDock, DOCK_KIND_ICONS } from "./components/BottomItemDock";
 import { DesktopInspectorPanel } from "./components/DesktopInspectorPanel";
 import type { FeedbackItem } from "./components/FeedbackModal";
 import { GUIDED_TOUR_STEPS, GuidedTourBar } from "./components/GuidedTourBar";
@@ -96,7 +98,7 @@ import {
   type LayoutSlots,
 } from "./core/persistence";
 import type { LengthUnit } from "./core/units";
-import type { SnapBurstSpec } from "./scene/DeskStage3D";
+import type { SnapBurstSpec, StageProjectionHandle } from "./scene/DeskStage3D";
 
 const DeskStage3D = lazy(() =>
   import("./scene/DeskStage3D").then((m) => ({ default: m.DeskStage3D })),
@@ -349,6 +351,15 @@ export function DeskSpaceApp() {
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const renderNowRef = useRef<(() => void) | null>(null);
   const orbitHintShownRef = useRef(false);
+  const stageProjectorRef = useRef<StageProjectionHandle | null>(null);
+  const copiedItemRef = useRef<{ item: DeskItem; pasteCount: number } | null>(null);
+  const [dockDrag, setDockDrag] = useState<{
+    kind: DeskItemKind;
+    clientX: number;
+    clientY: number;
+    overStage: boolean;
+    deskCm: { xCm: number; zCm: number } | null;
+  } | null>(null);
 
   // Feedback (local, no login). Name persists for 2 days.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -681,6 +692,65 @@ export function DeskSpaceApp() {
     saveLiteModePreference(liteMode);
   }, [liteMode]);
 
+  const spawnClonedItem = useCallback(
+    (source: DeskItem, targetXCm: number, targetZCm: number) => {
+      const cur = itemsRef.current;
+      let id = `item-${source.kind}-${Date.now().toString(36)}`;
+      while (cur.some((it) => it.id === id)) {
+        id = `item-${source.kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`;
+      }
+      const cloned: DeskItem = {
+        ...source,
+        id,
+        xCm: Math.round(targetXCm * 10) / 10,
+        zCm: Math.round(targetZCm * 10) / 10,
+        locked: false,
+      };
+      setItems((prev) => [...prev, cloned]);
+      setSelectedId(id);
+      playSnapSound(soundMuted);
+      triggerSnapBurst(
+        cloned.xCm,
+        cloned.zCm,
+        cloned.placement === "under_desk" ? 6 : deskRef.current.heightCm + 4,
+        "#e58f3c",
+      );
+      triggerActionPopup(`PASTED ${cloned.label.toUpperCase()}`, "#e58f3c");
+      toast.success(`Pasted ${cloned.label}`);
+    },
+    [setItems, soundMuted, triggerActionPopup, triggerSnapBurst],
+  );
+
+  const handleCopySelected = useCallback(() => {
+    const cur = selectedId ? itemsRef.current.find((it) => it.id === selectedId) : null;
+    if (!cur) return;
+    copiedItemRef.current = { item: { ...cur }, pasteCount: 0 };
+    playSnapSound(soundMuted);
+    triggerActionPopup(`COPIED ${cur.label.toUpperCase()}`, "#38bdf8");
+    toast.success(`Copied ${cur.label}`);
+  }, [selectedId, soundMuted, triggerActionPopup]);
+
+  const handlePasteItem = useCallback(() => {
+    const entry = copiedItemRef.current;
+    if (!entry) return;
+    const hoverCm = stageProjectorRef.current?.getLastHoverDeskCm();
+    if (hoverCm) {
+      spawnClonedItem(entry.item, hoverCm.xCm, hoverCm.zCm);
+      return;
+    }
+    const nextCount = entry.pasteCount + 1;
+    entry.pasteCount = nextCount;
+    const offset = nextCount * 4;
+    spawnClonedItem(entry.item, entry.item.xCm + offset, entry.item.zCm + offset);
+  }, [spawnClonedItem]);
+
+  const handleDuplicateSelected = useCallback(() => {
+    const cur = selectedId ? itemsRef.current.find((it) => it.id === selectedId) : null;
+    if (!cur) return;
+    copiedItemRef.current = { item: { ...cur }, pasteCount: 1 };
+    spawnClonedItem(cur, cur.xCm + 4, cur.zCm + 4);
+  }, [selectedId, spawnClonedItem]);
+
   const nudgeStartSnapshotRef = useRef<{ desk: DeskSpec; items: DeskItem[] } | null>(null);
   const nudgePendingRef = useRef<{ id: string; dx: number; dz: number } | null>(null);
   const nudgeRafRef = useRef<number | null>(null);
@@ -737,6 +807,27 @@ export function DeskSpaceApp() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
         e.preventDefault();
         handleRedo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c") {
+        if (selectedId) {
+          e.preventDefault();
+          handleCopySelected();
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
+        if (copiedItemRef.current) {
+          e.preventDefault();
+          handlePasteItem();
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
+        if (selectedId) {
+          e.preventDefault();
+          handleDuplicateSelected();
+        }
         return;
       }
 
@@ -943,7 +1034,7 @@ export function DeskSpaceApp() {
       window.removeEventListener("blur", commitNudgeHistory);
       commitNudgeHistory();
     };
-  }, [selectedId, handleUndo, handleRedo, setItems, runViewTransitionFromOrigin, triggerActionPopup]);
+  }, [selectedId, handleUndo, handleRedo, handleCopySelected, handlePasteItem, handleDuplicateSelected, setItems, runViewTransitionFromOrigin, triggerActionPopup]);
 
   const fitItemsRef = useRef(fitReport.items);
   fitItemsRef.current = fitReport.items;
@@ -1273,6 +1364,99 @@ export function DeskSpaceApp() {
     setSelectedId(null);
     toast(`Removed ${label}`);
   };
+
+
+  const handleDockItemDragStart = useCallback(
+    (kind: DeskItemKind, clientX: number, clientY: number) => {
+      setDockDrag({ kind, clientX, clientY, overStage: false, deskCm: null });
+    },
+    [],
+  );
+
+  const handleDockItemDragMove = useCallback(
+    (kind: DeskItemKind, clientX: number, clientY: number, insideDock: boolean) => {
+      const tpl = ITEM_TEMPLATES.find((t) => t.kind === kind);
+      const placement = tpl?.defaultPlacement ?? "on_desk";
+      const projected = !insideDock
+        ? (stageProjectorRef.current?.projectClientToDeskCm(clientX, clientY, placement) ?? null)
+        : null;
+      setDockDrag({ kind, clientX, clientY, overStage: Boolean(projected), deskCm: projected });
+    },
+    [],
+  );
+
+  const handleDockItemDragEnd = useCallback(
+    (kind: DeskItemKind, clientX: number, clientY: number, insideDock: boolean) => {
+      setDockDrag(null);
+      if (insideDock) return;
+      const tpl = ITEM_TEMPLATES.find((t) => t.kind === kind);
+      if (!tpl) return;
+      const projected = stageProjectorRef.current?.projectClientToDeskCm(
+        clientX,
+        clientY,
+        tpl.defaultPlacement,
+      );
+      if (!projected) return;
+      const cur = itemsRef.current;
+      let id = `item-${kind}-${Date.now().toString(36)}`;
+      while (cur.some((it) => it.id === id)) {
+        id = `item-${kind}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`;
+      }
+      const newItem: DeskItem = {
+        id,
+        kind: tpl.kind,
+        label: tpl.label,
+        widthCm: tpl.widthCm,
+        depthCm: tpl.depthCm,
+        heightCm: tpl.heightCm,
+        xCm: projected.xCm,
+        zCm: projected.zCm,
+        rotationDeg: kind === "chair" ? 180 : 0,
+        placement: tpl.defaultPlacement,
+        ...getCategoryItemDefaults(kind),
+      };
+      setItems((prev) => [...prev, newItem]);
+      setSelectedId(id);
+      playSnapSound(soundMuted);
+      triggerSnapBurst(
+        newItem.xCm,
+        newItem.zCm,
+        newItem.placement === "under_desk" ? 6 : deskRef.current.heightCm + 4,
+        "#5ec79a",
+      );
+      triggerActionPopup(`PLACED ${tpl.label.toUpperCase()}`, "#5ec79a");
+      toast.success(`Placed ${tpl.label}`);
+    },
+    [setItems, soundMuted, triggerActionPopup, triggerSnapBurst],
+  );
+
+  const handleDockItemDragCancel = useCallback(() => {
+    setDockDrag(null);
+  }, []);
+
+  const dockPreviewGhost = useMemo(() => {
+    if (!dockDrag?.overStage || !dockDrag.deskCm) return null;
+    const tpl = ITEM_TEMPLATES.find((t) => t.kind === dockDrag.kind);
+    if (!tpl) return null;
+    const candidate: DeskItem = {
+      id: "__dock_preview__",
+      kind: tpl.kind,
+      label: tpl.label,
+      widthCm: tpl.widthCm,
+      depthCm: tpl.depthCm,
+      heightCm: tpl.heightCm,
+      xCm: dockDrag.deskCm.xCm,
+      zCm: dockDrag.deskCm.zCm,
+      rotationDeg: dockDrag.kind === "chair" ? 180 : 0,
+      placement: tpl.defaultPlacement,
+      ...getCategoryItemDefaults(dockDrag.kind),
+    };
+    const report = evaluateDeskFit(desk, [...items, candidate]);
+    return {
+      item: candidate,
+      fits: report.items[candidate.id]?.fits ?? true,
+    };
+  }, [dockDrag, desk, items]);
 
   const handleCopyShareLink = async (): Promise<boolean> => {
     try {
@@ -1604,10 +1788,12 @@ export function DeskSpaceApp() {
               liteMode={liteMode}
               unit={unit}
               previewGhost={
-                fitSolverResult
+                dockPreviewGhost ??
+                (fitSolverResult
                   ? { item: fitSolverResult.previewItem, fits: fitSolverResult.fits }
-                  : null
+                  : null)
               }
+              externalDragActive={Boolean(dockDrag)}
               adjustments={adjustments}
               pulseItemId={pulseItemId}
               focusItemSignal={focusItemSignal}
@@ -1637,6 +1823,9 @@ export function DeskSpaceApp() {
               }}
               onRenderNowReady={(fn) => {
                 renderNowRef.current = fn;
+              }}
+              onProjectionReady={(handle) => {
+                stageProjectorRef.current = handle;
               }}
               onSelectItem={(id) => {
                 setSelectedId(id);
@@ -1759,46 +1948,25 @@ export function DeskSpaceApp() {
 
         {/* Bottom-Left Compact 3-Way Render Style Switcher (Desktop >= 960px) */}
         {!zenMode && !heroOpen && (
-          <div
-            role="group"
-            aria-label="Render mode"
+          <SlidingSegmentedControl
+            ariaLabel="Render mode"
+            value={renderStyle}
+            onChange={(mode, e) =>
+              triggerStyleTransition(mode, { x: e.clientX, y: e.clientY })
+            }
+            options={[
+              { id: "studio", label: "Studio", activeBg: "#ffffff", activeText: "#090b0e" },
+              { id: "toon", label: "Toon", activeBg: "#e58f3c", activeText: "#090b0e" },
+              { id: "blueprint", label: "CAD", activeBg: "#38bdf8", activeText: "#071c3e" },
+            ]}
             className={cx(
               panelSurface,
               "pointer-events-auto absolute bottom-4 left-5 z-20 hidden items-center gap-0.5 rounded-full p-1 min-[960px]:flex",
             )}
-          >
-            {(
-              [
-                { id: "studio", label: "Studio" },
-                { id: "toon", label: "Toon" },
-                { id: "blueprint", label: "CAD" },
-              ] as const
-            ).map((mode) => {
-              const active = renderStyle === mode.id;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={(e) =>
-                    triggerStyleTransition(mode.id, { x: e.clientX, y: e.clientY })
-                  }
-                  className={cx(
-                    "rounded-full px-2.5 py-1 font-mono text-[9.5px] font-medium transition-all",
-                    active
-                      ? mode.id === "toon"
-                        ? "bg-[#e58f3c] font-semibold text-[#090b0e] shadow-sm"
-                        : mode.id === "blueprint"
-                          ? "bg-[#38bdf8] font-semibold text-[#071c3e] shadow-sm"
-                          : "bg-white font-semibold text-[#090b0e] shadow-sm"
-                      : "text-white/60 hover:text-white",
-                  )}
-                >
-                  {mode.label}
-                </button>
-              );
-            })}
-          </div>
+            pillClassName="rounded-full"
+            buttonClassName="rounded-full px-2.5 py-1 font-mono text-[9.5px] font-medium"
+            inactiveClassName="text-white/60 hover:text-white"
+          />
         )}
 
         {/* Top HUD Bar — Clean 3-Zone Studio Rail */}
@@ -2024,32 +2192,26 @@ export function DeskSpaceApp() {
               "pointer-events-auto hidden items-center gap-1 rounded-full px-1.5 py-1 min-[960px]:flex",
             )}
           >
-            {(
-              [
+            <SlidingSegmentedControl
+              ariaLabel="Camera angle"
+              value={cameraMode}
+              onChange={(cam) => {
+                setCameraMode(cam);
+                setResetRevision((n) => n + 1);
+              }}
+              options={[
                 { id: "hero", label: "Hero" },
                 { id: "top", label: "Top" },
                 { id: "seated", label: "Seated" },
                 { id: "sweep", label: "Sweep" },
-              ] as const
-            ).map((cam) => (
-              <button
-                key={cam.id}
-                type="button"
-                aria-pressed={cameraMode === cam.id}
-                onClick={() => {
-                  setCameraMode(cam.id);
-                  setResetRevision((n) => n + 1);
-                }}
-                className={cx(
-                  "spring-pill rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
-                  cameraMode === cam.id
-                    ? "bg-white font-semibold text-[#090b0e]"
-                    : "text-white/65 hover:bg-white/10 hover:text-white",
-                )}
-              >
-                {cam.label}
-              </button>
-            ))}
+              ]}
+              className="flex items-center gap-0.5"
+              pillClassName="rounded-full"
+              buttonClassName="rounded-full px-2.5 py-1 font-mono text-[10px]"
+              defaultActiveBg="#ffffff"
+              defaultActiveText="#090b0e"
+              inactiveClassName="text-white/65 hover:text-white"
+            />
 
             <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
 
@@ -2557,6 +2719,7 @@ export function DeskSpaceApp() {
             onRotateSelected={handleRotateSelected}
             onPlacePerfectly={handlePlacePerfectly}
             onSetTiltDeg={handleSetTiltDeg}
+            onCopySelected={handleCopySelected}
             onDeleteSelected={handleDeleteSelected}
             onLocalMediaSelected={handleLocalMediaSelected}
             onDragMotion={handleDragMotion}
@@ -2957,6 +3120,8 @@ export function DeskSpaceApp() {
                   ["R", "Rotate selected item 90°"],
                   ["Arrows", "Nudge selected item 1 cm"],
                   ["Shift + Arrows", "Nudge selected item 10 cm"],
+                  ["⌘C / ⌘V", "Copy / paste selected item"],
+                  ["⌘D", "Duplicate selected item"],
                   ["⌘Z / ⌘⇧Z", "Undo / Redo"],
                   ["Del / Backspace", "Remove selected item"],
                   ["?", "Toggle this cheat-sheet"],
@@ -2991,8 +3156,43 @@ export function DeskSpaceApp() {
               handleAddItem(kind);
               handleDragMotion();
             }}
+            onDockItemDragStart={handleDockItemDragStart}
+            onDockItemDragMove={handleDockItemDragMove}
+            onDockItemDragEnd={handleDockItemDragEnd}
+            onDockItemDragCancel={handleDockItemDragCancel}
           />
         )}
+
+        {dockDrag && !dockDrag.overStage && (() => {
+          const tpl = ITEM_TEMPLATES.find((t) => t.kind === dockDrag.kind);
+          const Icon = DOCK_KIND_ICONS[dockDrag.kind] ?? Box;
+          return (
+            <div
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${dockDrag.clientX}px, ${dockDrag.clientY}px, 0) translate(-50%, -50%) scale(1.04)`,
+              }}
+              className={cx(
+                panelSurface,
+                "pointer-events-none fixed left-0 top-0 z-50 flex items-center gap-2 rounded-xl px-2.5 py-1.5 shadow-2xl ring-1 ring-[#e58f3c]/60",
+              )}
+            >
+              <span className="flex size-6 items-center justify-center rounded-lg bg-[#e58f3c]/20 text-[#e58f3c]">
+                <Icon className="size-3.5" />
+              </span>
+              <span className="flex flex-col leading-tight">
+                <span className="whitespace-nowrap text-[11px] font-semibold text-white">
+                  {tpl?.label ?? dockDrag.kind}
+                </span>
+                {tpl && (
+                  <span className="font-mono text-[9px] text-white/55">
+                    {tpl.widthCm}×{tpl.depthCm} cm
+                  </span>
+                )}
+              </span>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

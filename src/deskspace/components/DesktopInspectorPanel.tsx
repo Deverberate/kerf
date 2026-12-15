@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   ChevronDown,
+  Copy,
   GripVertical,
   Lightbulb,
   Lock,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { SlidingSegmentedControl } from "@/components/ui/SlidingSegmentedControl";
 import { cx } from "@/lib/cx";
 import type { ClearanceZoneResult, ItemClearanceStatus } from "../core/clearanceMath";
 import {
@@ -74,6 +76,7 @@ interface DesktopInspectorPanelProps {
   onRotateSelected: () => void;
   onPlacePerfectly: () => void;
   onSetTiltDeg: (deg: number) => void;
+  onCopySelected?: () => void;
   onDeleteSelected: () => void;
   onLocalMediaSelected: (file: File) => void;
   onDragMotion: () => void;
@@ -113,6 +116,7 @@ export function DesktopInspectorPanel({
   onRotateSelected,
   onPlacePerfectly,
   onSetTiltDeg,
+  onCopySelected,
   onDeleteSelected,
   onLocalMediaSelected,
   onDragMotion,
@@ -149,34 +153,20 @@ export function DesktopInspectorPanel({
         <div className="flex items-center gap-1.5 text-white/55">
           <GripVertical className="size-3.5 shrink-0" />
           {onSelectRightRailTab ? (
-            <div
+            <SlidingSegmentedControl
               role="tablist"
-              aria-label="Right rail mode"
+              ariaLabel="Right rail mode"
+              value={rightRailTab}
+              onChange={(tab) => onSelectRightRailTab(tab)}
+              options={[
+                { id: "inspector", label: "Inspector" },
+                { id: "scene", label: "Scene" },
+              ]}
               className="flex items-center gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5"
-            >
-              {(
-                [
-                  { id: "inspector", label: "Inspector" },
-                  { id: "scene", label: "Scene" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={rightRailTab === tab.id}
-                  onClick={() => onSelectRightRailTab(tab.id)}
-                  className={cx(
-                    "rounded-md px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] transition-colors",
-                    rightRailTab === tab.id
-                      ? "bg-white font-semibold text-[#090b0e]"
-                      : "text-white/60 hover:text-white",
-                  )}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+              pillClassName="rounded-md"
+              buttonClassName="px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em]"
+              inactiveClassName="text-white/60 hover:text-white"
+            />
           ) : (
             <span className="font-mono text-[9px] uppercase tracking-[0.14em]">Drag Inspector</span>
           )}
@@ -252,6 +242,17 @@ export function DesktopInspectorPanel({
               >
                 {soundMuted ? <VolumeX className="size-3.5" /> : <Volume2 className="size-3.5" />}
               </button>
+              {onCopySelected && (
+                <button
+                  type="button"
+                  onClick={onCopySelected}
+                  aria-label="Copy item (⌘C)"
+                  title="Copy item (⌘C / ⌘V to paste)"
+                  className="rounded-full p-1.5 text-white/50 transition-colors hover:bg-white/10 hover:text-white active:scale-90"
+                >
+                  <Copy className="size-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onDeleteSelected}
@@ -321,29 +322,21 @@ export function DesktopInspectorPanel({
             </div>
           )}
 
-          <div className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
-            {(
-              [
-                { id: "size", label: "Size" },
-                { id: "mods", label: "Mods" },
-                ...(markable ? [{ id: "mark", label: "Mark" } as const] : []),
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onSetInspectorTab(t.id)}
-                className={cx(
-                  "rounded-lg py-1 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors",
-                  inspectorTab === t.id
-                    ? "bg-white font-semibold text-[#090b0e]"
-                    : "text-white/60 hover:text-white",
-                )}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
+          <SlidingSegmentedControl
+            role="tablist"
+            ariaLabel="Inspector section"
+            value={inspectorTab}
+            onChange={(t) => onSetInspectorTab(t)}
+            options={[
+              { id: "size", label: "Size" },
+              { id: "mods", label: "Mods" },
+              ...(markable ? [{ id: "mark" as const, label: "Mark" }] : []),
+            ]}
+            className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-1"
+            pillClassName="rounded-lg"
+            buttonClassName="py-1 font-mono text-[10px] uppercase tracking-[0.08em]"
+            inactiveClassName="text-white/60 hover:text-white"
+          />
 
           {inspectorTab === "size" && (
             <div className="flex flex-col gap-2.5">

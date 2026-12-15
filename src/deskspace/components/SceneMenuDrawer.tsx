@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
+import { SlidingSegmentedControl } from "@/components/ui/SlidingSegmentedControl";
 import { CopyActionButton } from "@/components/ui/TactileControls";
 import { cx } from "@/lib/cx";
 import { evaluateDeskFit } from "../core/fitMath";
@@ -258,34 +259,20 @@ export function SceneMenuDrawer({
         <div className="flex items-center gap-1.5 text-white/55">
           <GripVertical className="size-3.5 shrink-0" />
           {onSelectRightRailTab ? (
-            <div
+            <SlidingSegmentedControl
               role="tablist"
-              aria-label="Right rail mode"
+              ariaLabel="Right rail mode"
+              value={rightRailTab}
+              onChange={(tab) => onSelectRightRailTab(tab)}
+              options={[
+                { id: "inspector", label: "Inspector" },
+                { id: "scene", label: "Scene" },
+              ]}
               className="flex items-center gap-0.5 rounded-lg border border-white/10 bg-black/30 p-0.5"
-            >
-              {(
-                [
-                  { id: "inspector", label: "Inspector" },
-                  { id: "scene", label: "Scene" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={rightRailTab === tab.id}
-                  onClick={() => onSelectRightRailTab(tab.id)}
-                  className={cx(
-                    "rounded-md px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] transition-colors",
-                    rightRailTab === tab.id
-                      ? "bg-white font-semibold text-[#090b0e]"
-                      : "text-white/60 hover:text-white",
-                  )}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+              pillClassName="rounded-md"
+              buttonClassName="px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em]"
+              inactiveClassName="text-white/60 hover:text-white"
+            />
           ) : (
             <span className="font-mono text-[9px] uppercase tracking-[0.14em]">Drag Scene HUD</span>
           )}
@@ -298,59 +285,42 @@ export function SceneMenuDrawer({
       </div>
 
       {/* Option A: 3-Tab Scene Switcher (Look / View / Export) */}
-      <div className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
-        {(
-          [
-            { id: "look", label: "Look" },
-            { id: "view", label: "View" },
-            { id: "export", label: "Export" },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setSceneTab(t.id)}
-            className={cx(
-              "rounded-lg py-1 font-mono text-[10px] uppercase tracking-[0.08em] transition-colors",
-              sceneTab === t.id
-                ? "bg-white font-semibold text-[#090b0e]"
-                : "text-white/60 hover:text-white",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <SlidingSegmentedControl
+        role="tablist"
+        ariaLabel="Scene settings section"
+        value={sceneTab}
+        onChange={(t) => setSceneTab(t)}
+        options={[
+          { id: "look", label: "Look" },
+          { id: "view", label: "View" },
+          { id: "export", label: "Export" },
+        ]}
+        className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-1"
+        pillClassName="rounded-lg"
+        buttonClassName="py-1 font-mono text-[10px] uppercase tracking-[0.08em]"
+        inactiveClassName="text-white/60 hover:text-white"
+      />
 
       {/* TAB 1: LOOK (Render Style, Lite Mode, Lighting Mood, Sun/Time, Room Tone) */}
       {sceneTab === "look" && (
         <div className="flex flex-col gap-3">
           <div>
             <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">Style</span>
-            <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
-              {(
-                [
-                  { id: "toon", label: "Toon" },
-                  { id: "studio", label: "Studio" },
-                  { id: "blueprint", label: "Blueprint" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={renderStyle === opt.id}
-                  onClick={(e) => {
-                    onSelectRenderStyle(opt.id, { x: e.clientX, y: e.clientY });
-                  }}
-                  className={cx(
-                    "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
-                    renderStyle === opt.id ? "bg-white text-[#090b0e]" : "text-white/70 hover:text-white",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <SlidingSegmentedControl
+              role="group"
+              ariaLabel="Render style"
+              value={renderStyle}
+              onChange={(id, e) => onSelectRenderStyle(id, { x: e.clientX, y: e.clientY })}
+              options={[
+                { id: "toon", label: "Toon" },
+                { id: "studio", label: "Studio" },
+                { id: "blueprint", label: "Blueprint" },
+              ]}
+              className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1"
+              pillClassName="rounded-lg"
+              buttonClassName="py-1.5 text-[10px] font-medium"
+              inactiveClassName="text-white/70 hover:text-white"
+            />
             <button
               type="button"
               aria-pressed={liteMode}
@@ -391,27 +361,22 @@ export function SceneMenuDrawer({
                 <span>Tone</span>
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
-              {(["late_night", "golden_hour", "studio_overcast"] as LightingMood[]).map((m) => {
-                const preset = ROOM_MOOD_PRESETS[m];
-                return (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={roomTheme.mood === m}
-                    onClick={(e) => onSelectMood(m, { x: e.clientX, y: e.clientY })}
-                    className={cx(
-                      "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
-                      roomTheme.mood === m
-                        ? "bg-white text-[#090b0e]"
-                        : "text-white/70 hover:text-white",
-                    )}
-                  >
-                    {preset.label}
-                  </button>
-                );
-              })}
-            </div>
+            <SlidingSegmentedControl
+              role="group"
+              ariaLabel="Lighting mood"
+              value={roomTheme.mood}
+              onChange={(m, e) => onSelectMood(m, { x: e.clientX, y: e.clientY })}
+              options={(["late_night", "golden_hour", "studio_overcast"] as LightingMood[]).map(
+                (m) => ({
+                  id: m,
+                  label: ROOM_MOOD_PRESETS[m].label,
+                }),
+              )}
+              className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/25 p-1"
+              pillClassName="rounded-lg"
+              buttonClassName="py-1.5 text-[10px] font-medium"
+              inactiveClassName="text-white/70 hover:text-white"
+            />
 
             <div className="mt-2 rounded-xl border border-white/10 bg-black/25 px-2.5 py-2">
               <div className="flex items-center justify-between gap-2">
@@ -491,53 +456,42 @@ export function SceneMenuDrawer({
             <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
               Camera Angle
             </span>
-            <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
-              {(
-                [
-                  { id: "hero", label: "Hero" },
-                  { id: "top", label: "Plan" },
-                  { id: "seated", label: "Seated" },
-                  { id: "sweep", label: "Sweep" },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={cameraMode === opt.id}
-                  onClick={() => onSelectCameraMode(opt.id)}
-                  className={cx(
-                    "rounded-lg py-1.5 text-[10px] font-medium transition-colors",
-                    cameraMode === opt.id
-                      ? "bg-white text-[#090b0e]"
-                      : "text-white/70 hover:text-white",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+            <SlidingSegmentedControl
+              role="group"
+              ariaLabel="Camera angle"
+              value={cameraMode}
+              onChange={(id) => onSelectCameraMode(id)}
+              options={[
+                { id: "hero", label: "Hero" },
+                { id: "top", label: "Plan" },
+                { id: "seated", label: "Seated" },
+                { id: "sweep", label: "Sweep" },
+              ]}
+              className="mt-1.5 grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-black/25 p-1"
+              pillClassName="rounded-lg"
+              buttonClassName="py-1.5 text-[10px] font-medium"
+              inactiveClassName="text-white/70 hover:text-white"
+            />
           </div>
 
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-white/50">
               Units
             </span>
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
-              {(["cm", "in"] as const).map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  aria-pressed={unit === u}
-                  onClick={() => onChangeUnit(u)}
-                  className={cx(
-                    "rounded-lg px-2.5 py-1 font-mono text-[10px] uppercase transition-colors",
-                    unit === u ? "bg-white font-semibold text-[#090b0e]" : "text-white/70 hover:text-white",
-                  )}
-                >
-                  {u}
-                </button>
-              ))}
-            </div>
+            <SlidingSegmentedControl
+              role="group"
+              ariaLabel="Measurement units"
+              value={unit}
+              onChange={(u) => onChangeUnit(u)}
+              options={[
+                { id: "cm", label: "cm" },
+                { id: "in", label: "in" },
+              ]}
+              className="grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-black/25 p-1"
+              pillClassName="rounded-lg"
+              buttonClassName="px-2.5 py-1 font-mono text-[10px] uppercase"
+              inactiveClassName="text-white/70 hover:text-white"
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-1.5 border-t border-white/10 pt-2.5">

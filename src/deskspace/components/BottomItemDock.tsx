@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   Archive,
   Armchair,
@@ -32,11 +32,12 @@ import {
   Square,
 } from "lucide-react";
 
+import { SlidingSegmentedControl } from "@/components/ui/SlidingSegmentedControl";
 import { cx } from "@/lib/cx";
 import { ITEM_TEMPLATES } from "../core/presets";
 import type { DeskItemKind, RenderStyle } from "../core/types";
 
-const KIND_ICONS: Record<DeskItemKind, typeof Monitor> = {
+export const DOCK_KIND_ICONS: Record<DeskItemKind, typeof Monitor> = {
   monitor: Monitor,
   laptop: Laptop,
   laptop_stand: Layers,
@@ -118,6 +119,10 @@ interface BottomItemDockProps {
   onDockDragMove: (e: ReactPointerEvent<HTMLDivElement>) => void;
   onDockDragEnd: () => void;
   onAddItem: (kind: DeskItemKind) => void;
+  onDockItemDragStart?: (kind: DeskItemKind, clientX: number, clientY: number) => void;
+  onDockItemDragMove?: (kind: DeskItemKind, clientX: number, clientY: number, insideDock: boolean) => void;
+  onDockItemDragEnd?: (kind: DeskItemKind, clientX: number, clientY: number, insideDock: boolean) => void;
+  onDockItemDragCancel?: () => void;
 }
 
 export function BottomItemDock({
@@ -133,9 +138,99 @@ export function BottomItemDock({
   onDockDragMove,
   onDockDragEnd,
   onAddItem,
+  onDockItemDragStart,
+  onDockItemDragMove,
+  onDockItemDragEnd,
+  onDockItemDragCancel,
 }: BottomItemDockProps) {
   const [activeCategory, setActiveCategory] = useState<DockCategory>("all");
   const trackRef = useRef<HTMLDivElement | null>(null);
+  const dockCardRef = useRef<HTMLDivElement | null>(null);
+  const suppressNextClickRef = useRef(false);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    };
+  }, []);
+
+  const isInsideDock = (clientX: number, clientY: number) => {
+    const rect = dockCardRef.current?.getBoundingClientRect();
+    if (!rect) return false;
+    return (
+      clientX >= rect.left - 8 &&
+      clientX <= rect.right + 8 &&
+      clientY >= rect.top - 8 &&
+      clientY <= rect.bottom + 8
+    );
+  };
+
+  const startItemPointerTracking = (
+    kind: DeskItemKind,
+    e: ReactPointerEvent<HTMLButtonElement>,
+  ) => {
+    if (e.pointerType === "touch" || e.button !== 0) return;
+    if (!onDockItemDragStart && !onDockItemDragMove && !onDockItemDragEnd) return;
+
+    dragCleanupRef.current?.();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let active = false;
+
+    const cleanup = () => {
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointercancel", handleCancel);
+      window.removeEventListener("keydown", handleKeyDown);
+      dragCleanupRef.current = null;
+    };
+
+    const handleMove = (ev: PointerEvent) => {
+      const dist = Math.hypot(ev.clientX - startX, ev.clientY - startY);
+      if (!active) {
+        if (dist < 8) return;
+        active = true;
+        suppressNextClickRef.current = true;
+        onDockItemDragStart?.(kind, ev.clientX, ev.clientY);
+      }
+      onDockItemDragMove?.(kind, ev.clientX, ev.clientY, isInsideDock(ev.clientX, ev.clientY));
+    };
+
+    const handleUp = (ev: PointerEvent) => {
+      cleanup();
+      if (active) {
+        onDockItemDragEnd?.(kind, ev.clientX, ev.clientY, isInsideDock(ev.clientX, ev.clientY));
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const handleCancel = () => {
+      cleanup();
+      if (active) {
+        onDockItemDragCancel?.();
+        window.setTimeout(() => {
+          suppressNextClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && active) {
+        ev.preventDefault();
+        handleCancel();
+      }
+    };
+
+    dragCleanupRef.current = cleanup;
+    window.addEventListener("pointermove", handleMove);
+    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointercancel", handleCancel);
+    window.addEventListener("keydown", handleKeyDown);
+  };
 
   const visibleTemplates =
     activeCategory === "all"
@@ -158,6 +253,7 @@ export function BottomItemDock({
     >
       {dockOpen ? (
         <div
+          ref={dockCardRef}
           className={cx(
             panelSurface,
             "pointer-events-auto flex max-w-[min(900px,calc(100vw-1.25rem))] flex-col overflow-hidden rounded-2xl transition-all duration-200",
@@ -176,37 +272,25 @@ export function BottomItemDock({
               <GripVertical className="size-3.5" />
             </div>
 
-            <div
+            <SlidingSegmentedControl
               role="tablist"
-              aria-label="Filter dock items by category"
+              ariaLabel="Filter dock items by category"
+              value={activeCategory}
+              onChange={(cat) => {
+                setActiveCategory(cat);
+                trackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+              }}
+              options={DOCK_CATEGORIES.map((cat) => ({
+                id: cat.id,
+                label: cat.label,
+                activeBg: renderStyle === "toon" ? "#e58f3c" : "#ffffff",
+                activeText: "#090b0e",
+              }))}
               className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
-            >
-              {DOCK_CATEGORIES.map((cat) => {
-                const active = activeCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      setActiveCategory(cat.id);
-                      trackRef.current?.scrollTo({ left: 0, behavior: "smooth" });
-                    }}
-                    className={cx(
-                      "spring-pill min-h-[34px] shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-[0.05em] transition-colors",
-                      active
-                        ? renderStyle === "toon"
-                          ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
-                          : "bg-white font-semibold text-[#090b0e] shadow-sm"
-                        : "text-white/60 hover:bg-white/10 hover:text-white",
-                    )}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </div>
+              pillClassName="rounded-full"
+              buttonClassName="min-h-[34px] shrink-0 rounded-full px-2.5 py-1 font-mono text-[10px] tracking-[0.05em]"
+              inactiveClassName="text-white/60 hover:text-white"
+            />
 
             <button
               type="button"
@@ -242,12 +326,16 @@ export function BottomItemDock({
               )}
             >
               {visibleTemplates.map((tpl) => {
-                const Icon = KIND_ICONS[tpl.kind] ?? Box;
+                const Icon = DOCK_KIND_ICONS[tpl.kind] ?? Box;
                 return (
                   <button
                     key={tpl.kind}
                     type="button"
-                    onClick={() => onAddItem(tpl.kind)}
+                    onPointerDown={(e) => startItemPointerTracking(tpl.kind, e)}
+                    onClick={() => {
+                      if (suppressNextClickRef.current) return;
+                      onAddItem(tpl.kind);
+                    }}
                     onPointerMove={(e) => {
                       if (e.pointerType === "touch") return;
                       const el = e.currentTarget;
