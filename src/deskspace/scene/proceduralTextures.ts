@@ -454,12 +454,12 @@ export function getScreenPatternTexture(
   pattern: "off" | "solid" | "gradient" | "grid" | "waves" | "noise",
   colorHex: string,
 ): THREE.CanvasTexture {
-  const key = `screen:v4:opt:${pattern}:${colorHex}`;
+  const key = `screen:v5:fast:${pattern}:${colorHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const W = 1920;
-  const H = 1080;
+  const W = 1280;
+  const H = 720;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -552,12 +552,17 @@ export function getScreenPatternTexture(
       grad.addColorStop(1, "#080c12");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "#06080c";
-      for (let i = 0; i < 9000; i++) {
-        ctx.globalAlpha = ((i % 7) + 1) * 0.025;
-        ctx.fillRect((i * 131) % W, (i * 257) % H, 2, 2);
+      const imgData = ctx.getImageData(0, 0, W, H);
+      const data = imgData.data;
+      let seed = 1337;
+      for (let i = 0; i < data.length; i += 4) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const grain = ((seed >>> 24) & 31) - 16;
+        data[i] = Math.min(255, Math.max(0, data[i]! + grain));
+        data[i + 1] = Math.min(255, Math.max(0, data[i + 1]! + grain));
+        data[i + 2] = Math.min(255, Math.max(0, data[i + 2]! + grain));
       }
-      ctx.globalAlpha = 1;
+      ctx.putImageData(imgData, 0, 0);
     }
   }
 
