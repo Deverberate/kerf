@@ -454,12 +454,12 @@ export function getScreenPatternTexture(
   pattern: "off" | "solid" | "gradient" | "grid" | "waves" | "noise",
   colorHex: string,
 ): THREE.CanvasTexture {
-  const key = `screen:v3:4k:${pattern}:${colorHex}`;
+  const key = `screen:v4:opt:${pattern}:${colorHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const W = 3840;
-  const H = 2160;
+  const W = 1920;
+  const H = 1080;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
