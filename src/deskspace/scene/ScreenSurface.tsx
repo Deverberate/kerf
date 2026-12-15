@@ -540,7 +540,8 @@ function AnimatedShaderScreen({
     matRef.current.uniforms.uBrightness!.value = brightness * 0.95;
     matRef.current.uniforms.uAspect!.value = aspect;
     matRef.current.uniforms.uStyle!.value = STYLE_INDEX[style];
-  }, [colorHex, brightness, aspect, style]);
+    invalidate();
+  }, [colorHex, brightness, aspect, style, invalidate]);
 
   useEffect(() => {
     return () => {
@@ -619,7 +620,7 @@ function LocalMediaScreen({
       uTexelSize: { value: new THREE.Vector2(1 / 1920, 1 / 1080) },
       uScreenAspect: { value: screenAspect },
       uMediaAspect: { value: 16 / 9 },
-      uBrightness: { value: glow * 0.72 },
+      uBrightness: { value: glow * 0.88 },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -634,8 +635,9 @@ function LocalMediaScreen({
     );
     matRef.current.uniforms.uScreenAspect!.value = screenAspect;
     matRef.current.uniforms.uMediaAspect!.value = mediaSize.w / Math.max(1, mediaSize.h);
-    matRef.current.uniforms.uBrightness!.value = glow * 0.72;
-  }, [texture, mediaSize, screenAspect, glow]);
+    matRef.current.uniforms.uBrightness!.value = glow * 0.88;
+    invalidate();
+  }, [texture, mediaSize, screenAspect, glow, invalidate]);
 
   useEffect(() => {
     return () => {
