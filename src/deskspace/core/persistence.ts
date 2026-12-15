@@ -99,6 +99,7 @@ const KNOWN_ITEM_EXTRA_KEYS: readonly (keyof DeskItem)[] = [
   "screenPattern",
   "animatedWallpaper",
   "screenColor",
+  "screenBrightness",
   "screenMediaUrl",
   "screenMediaKind",
   "screenSpan",

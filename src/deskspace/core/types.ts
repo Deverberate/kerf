@@ -115,6 +115,7 @@ export interface DeskItem {
   screenPattern?: ScreenPatternKind;
   animatedWallpaper?: AnimatedWallpaperKind;
   screenColor?: string;
+  screenBrightness?: number;
   screenMediaUrl?: string;
   screenMediaKind?: "image" | "video";
   /** Opt display into multi-screen shared wallpaper spanning */

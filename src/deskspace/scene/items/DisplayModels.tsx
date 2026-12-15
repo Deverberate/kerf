@@ -150,10 +150,12 @@ export function MonitorModel({
           screenPattern={activeSrc ? activeSrc.screenPattern : item.screenPattern}
           animatedWallpaper={activeSrc ? activeSrc.animatedWallpaper : item.animatedWallpaper}
           screenColor={activeSrc ? (activeSrc.screenColor ?? item.accentColor) : (item.screenColor ?? item.accentColor)}
+          screenBrightness={item.screenBrightness}
           screenMediaUrl={activeSrc ? activeSrc.screenMediaUrl : item.screenMediaUrl}
           screenMediaKind={activeSrc ? activeSrc.screenMediaKind : item.screenMediaKind}
           lightingMood={lightingMood}
           curveAmount={curveAmt}
+          portrait={isPortrait}
           spanSlice={spanSlice}
         />
 
@@ -454,6 +456,7 @@ export function LaptopModel({
           screenPattern={activeSrc ? activeSrc.screenPattern : item.screenPattern}
           animatedWallpaper={activeSrc ? activeSrc.animatedWallpaper : item.animatedWallpaper}
           screenColor={activeSrc ? (activeSrc.screenColor ?? item.accentColor) : (item.screenColor ?? item.accentColor)}
+          screenBrightness={item.screenBrightness}
           screenMediaUrl={activeSrc ? activeSrc.screenMediaUrl : item.screenMediaUrl}
           screenMediaKind={activeSrc ? activeSrc.screenMediaKind : item.screenMediaKind}
           lightingMood={lightingMood}
@@ -580,6 +583,7 @@ export function PhoneModel({
           screenPattern={item.screenPattern ?? "gradient"}
           animatedWallpaper={item.animatedWallpaper ?? "aurora"}
           screenColor={item.screenColor ?? item.accentColor ?? "#38bdf8"}
+          screenBrightness={item.screenBrightness}
           screenMediaUrl={item.screenMediaUrl}
           screenMediaKind={item.screenMediaKind}
           lightingMood={lightingMood}

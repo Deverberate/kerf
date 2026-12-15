@@ -902,6 +902,29 @@ export function DesktopInspectorPanel({
                         </div>
                       </div>
                     )}
+
+                  {(selectedItem.screenMode ?? "animated") !== "off" && (
+                    <div className="flex flex-col gap-1 pt-1">
+                      <div className="flex items-center justify-between font-mono text-[9px] text-white/65">
+                        <span className="uppercase text-white/50">Brightness</span>
+                        <span className="tabular-nums text-white">
+                          {Math.round((selectedItem.screenBrightness ?? 1.25) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.3}
+                        max={2.2}
+                        step={0.05}
+                        aria-label="Screen brightness"
+                        value={selectedItem.screenBrightness ?? 1.25}
+                        onChange={(e) =>
+                          onUpdateSelected({ screenBrightness: Number(e.target.value) })
+                        }
+                        className="h-1.5 w-full cursor-pointer accent-[#e58f3c]"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 

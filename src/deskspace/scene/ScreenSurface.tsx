@@ -117,10 +117,10 @@ const FRAG_SHADER = /* glsl */ `
     }
 
     // Subtle OLED bezel vignette + soft highlight roll-off (prevents bloom washout)
-    float vig = smoothstep(0.95, 0.25, length((uv - 0.5) * vec2(1.05, 1.15)));
-    col *= mix(0.72, 1.0, vig);
+    float vig = smoothstep(0.98, 0.22, length((uv - 0.5) * vec2(1.02, 1.12)));
+    col *= mix(0.82, 1.0, vig);
     col *= uBrightness;
-    col = col / (1.0 + col * 0.22);
+    col = col / (1.0 + col * 0.16);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -129,6 +129,7 @@ function buildCurvedScreenGeometry(
   width: number,
   height: number,
   curveAmount: number,
+  portrait: boolean,
   spanSlice?: SpanSlice,
 ): THREE.PlaneGeometry {
   const segs = curveAmount > 0.5 ? 24 : 1;
@@ -148,18 +149,21 @@ function buildCurvedScreenGeometry(
       geo.computeVertexNormals();
     }
   }
-  if (spanSlice) {
-    const uvAttr = geo.attributes.uv;
-    if (uvAttr) {
-      const uSpan = spanSlice.u1 - spanSlice.u0;
-      const vSpan = spanSlice.v1 - spanSlice.v0;
-      for (let i = 0; i < uvAttr.count; i++) {
-        const u = uvAttr.getX(i);
-        const v = uvAttr.getY(i);
-        uvAttr.setXY(i, spanSlice.u0 + u * uSpan, spanSlice.v0 + v * vSpan);
-      }
-      uvAttr.needsUpdate = true;
+  const uvAttr = geo.attributes.uv;
+  if (uvAttr && (portrait || spanSlice)) {
+    const uSpan = spanSlice ? spanSlice.u1 - spanSlice.u0 : 1;
+    const vSpan = spanSlice ? spanSlice.v1 - spanSlice.v0 : 1;
+    const u0 = spanSlice ? spanSlice.u0 : 0;
+    const v0 = spanSlice ? spanSlice.v0 : 0;
+    for (let i = 0; i < uvAttr.count; i++) {
+      const rawU = uvAttr.getX(i);
+      const rawV = uvAttr.getY(i);
+      // Counter-rotate UVs for +90deg Z-rotated portrait monitors so wallpapers stay upright
+      const u = portrait ? 1 - rawV : rawU;
+      const v = portrait ? rawU : rawV;
+      uvAttr.setXY(i, u0 + u * uSpan, v0 + v * vSpan);
     }
+    uvAttr.needsUpdate = true;
   }
   return geo;
 }
@@ -220,10 +224,12 @@ export function ScreenSurface({
   screenPattern = "gradient",
   animatedWallpaper = "aurora",
   screenColor = "#2580c2",
+  screenBrightness = 1.25,
   screenMediaUrl,
   screenMediaKind,
   lightingMood,
   curveAmount = 0,
+  portrait = false,
   spanSlice,
 }: {
   width: number;
@@ -235,24 +241,28 @@ export function ScreenSurface({
   screenPattern?: ScreenPatternKind;
   animatedWallpaper?: AnimatedWallpaperKind;
   screenColor?: string;
+  screenBrightness?: number;
   screenMediaUrl?: string;
   screenMediaKind?: "image" | "video";
   lightingMood: LightingMood;
   curveAmount?: number;
+  portrait?: boolean;
   spanSlice?: SpanSlice;
 }) {
   const reducedMotion = useReducedMotion();
   const effectiveMode: ScreenModeKind = isOff ? "off" : screenMode;
-  const glow =
+  const baseGlow =
     lightingMood === "late_night" ? 1.85 : lightingMood === "golden_hour" ? 1.45 : 1.55;
+  const brightnessScale = Math.min(2.4, Math.max(0.2, screenBrightness));
+  const glow = baseGlow * brightnessScale;
   const u0 = spanSlice?.u0;
   const u1 = spanSlice?.u1;
   const v0 = spanSlice?.v0;
   const v1 = spanSlice?.v1;
   const geometry = useMemo(
-    () => buildCurvedScreenGeometry(width, height, curveAmount, spanSlice),
+    () => buildCurvedScreenGeometry(width, height, curveAmount, portrait, spanSlice),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [width, height, curveAmount, u0, u1, v0, v1],
+    [width, height, curveAmount, portrait, u0, u1, v0, v1],
   );
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -265,7 +275,7 @@ export function ScreenSurface({
           map={osdTex}
           emissiveMap={osdTex}
           emissive="#ffffff"
-          emissiveIntensity={0.85}
+          emissiveIntensity={0.95}
           roughness={0.07}
           metalness={0.12}
           clearcoat={1}
@@ -289,7 +299,7 @@ export function ScreenSurface({
         <meshPhysicalMaterial
           color="#10141c"
           emissive={screenColor}
-          emissiveIntensity={glow * 0.68}
+          emissiveIntensity={glow * 0.88}
           roughness={0.08}
           clearcoat={1}
           envMapIntensity={0.45}
@@ -359,7 +369,7 @@ function StaticPatternScreen({
         map={tex}
         emissiveMap={tex}
         emissive="#ffffff"
-        emissiveIntensity={glow * 0.72}
+        emissiveIntensity={glow * 0.95}
         roughness={0.06}
         clearcoat={1}
         envMapIntensity={0.45}
@@ -391,7 +401,7 @@ function AnimatedShaderScreen({
     () => ({
       uTime: { value: 2.4 },
       uColor: { value: new THREE.Color(colorHex) },
-      uBrightness: { value: brightness * 0.72 },
+      uBrightness: { value: brightness * 0.95 },
       uStyle: { value: STYLE_INDEX[style] },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -401,7 +411,7 @@ function AnimatedShaderScreen({
   useEffect(() => {
     if (!matRef.current) return;
     matRef.current.uniforms.uColor!.value.set(colorHex);
-    matRef.current.uniforms.uBrightness!.value = brightness * 0.72;
+    matRef.current.uniforms.uBrightness!.value = brightness * 0.95;
     matRef.current.uniforms.uStyle!.value = STYLE_INDEX[style];
   }, [colorHex, brightness, style]);
 
@@ -585,7 +595,7 @@ function LocalMediaScreen({
         map={texture}
         emissiveMap={texture}
         emissive={texture ? "#ffffff" : "#0b111a"}
-        emissiveIntensity={texture ? glow * 0.72 : 0.2}
+        emissiveIntensity={texture ? glow * 0.95 : 0.2}
         roughness={0.08}
         clearcoat={1}
         envMapIntensity={0.45}
