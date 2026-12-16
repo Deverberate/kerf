@@ -1211,3 +1211,141 @@ export function getRgbGlowTexture(): THREE.CanvasTexture {
   cache.set(key, tex);
   return tex;
 }
+
+export function getSunsetSkyTexture(): THREE.CanvasTexture {
+  const key = "scenery:sunset_sky:v1";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const W = 512;
+  const H = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const rnd = seededRng("scenery:sunset_sky:v1");
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0.0, "#2b2452");
+    grad.addColorStop(0.24, "#673b66");
+    grad.addColorStop(0.5, "#c96250");
+    grad.addColorStop(0.75, "#f49e52");
+    grad.addColorStop(0.92, "#ffd17a");
+    grad.addColorStop(1.0, "#ffe8a6");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Warm radial sun glow near lower-right horizon
+    const sunGlow = ctx.createRadialGradient(W * 0.62, H * 0.62, 12, W * 0.62, H * 0.62, W * 0.56);
+    sunGlow.addColorStop(0.0, "rgba(255, 245, 200, 0.72)");
+    sunGlow.addColorStop(0.28, "rgba(255, 190, 110, 0.36)");
+    sunGlow.addColorStop(0.65, "rgba(255, 130, 82, 0.12)");
+    sunGlow.addColorStop(1.0, "rgba(255, 110, 80, 0)");
+    ctx.fillStyle = sunGlow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle soft high-altitude dusk haze streaks
+    for (let i = 0; i < 6; i++) {
+      const y = H * (0.28 + i * 0.08 + rnd() * 0.03);
+      const streak = ctx.createLinearGradient(0, y, W, y);
+      streak.addColorStop(0, "rgba(255, 185, 135, 0)");
+      streak.addColorStop(0.35 + rnd() * 0.25, "rgba(255, 210, 155, 0.16)");
+      streak.addColorStop(1, "rgba(255, 185, 135, 0)");
+      ctx.fillStyle = streak;
+      ctx.fillRect(0, y - 5, W, 10 + rnd() * 12);
+    }
+
+    // Tiny early evening stars in the upper indigo band
+    for (let i = 0; i < 24; i++) {
+      const sx = rnd() * W;
+      const sy = rnd() * H * 0.28;
+      const r = 0.7 + rnd() * 1.25;
+      ctx.fillStyle = `rgba(255, 245, 230, ${(0.25 + rnd() * 0.55).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getSunbeamTexture(): THREE.CanvasTexture {
+  const key = "scenery:sunbeam:v1";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const W = 128;
+  const H = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const vGrad = ctx.createLinearGradient(0, 0, 0, H);
+    vGrad.addColorStop(0.0, "rgba(255, 235, 185, 0.0)");
+    vGrad.addColorStop(0.08, "rgba(255, 224, 160, 0.92)");
+    vGrad.addColorStop(0.45, "rgba(255, 200, 128, 0.52)");
+    vGrad.addColorStop(0.82, "rgba(255, 178, 105, 0.14)");
+    vGrad.addColorStop(1.0, "rgba(255, 165, 95, 0.0)");
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.globalCompositeOperation = "destination-in";
+    const hGrad = ctx.createLinearGradient(0, 0, W, 0);
+    hGrad.addColorStop(0.0, "rgba(255,255,255,0)");
+    hGrad.addColorStop(0.22, "rgba(255,255,255,0.55)");
+    hGrad.addColorStop(0.5, "rgba(255,255,255,1)");
+    hGrad.addColorStop(0.78, "rgba(255,255,255,0.55)");
+    hGrad.addColorStop(1.0, "rgba(255,255,255,0)");
+    ctx.fillStyle = hGrad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getCloudPuffTexture(): THREE.CanvasTexture {
+  const key = "scenery:cloud_puff:v1";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const W = 128;
+  const H = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, W, H);
+    const puffs: Array<[number, number, number, number, string]> = [
+      [34, 38, 26, 15, "rgba(240, 166, 148, 0.65)"],
+      [62, 28, 32, 19, "rgba(248, 186, 154, 0.78)"],
+      [90, 38, 25, 14, "rgba(242, 168, 146, 0.64)"],
+      [58, 40, 38, 13, "rgba(255, 218, 165, 0.85)"],
+    ];
+    for (const [cx, cy, rx, ry, color] of puffs) {
+      const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, Math.max(rx, ry));
+      grad.addColorStop(0, color);
+      grad.addColorStop(0.65, color.replace(/[\d.]+\)$/, "0.32)"));
+      grad.addColorStop(1, "rgba(255, 200, 160, 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}
