@@ -725,7 +725,7 @@ export function DeskStage3D({
       <Canvas
         frameloop={demandFrameloop ? "demand" : "always"}
         shadows={!liteMode}
-        dpr={liteMode ? 1 : isMobileOptimized ? [1, 1.5] : isLowEnd ? [1, 1.25] : [1, 1.75]}
+        dpr={liteMode ? 1.25 : isMobileOptimized ? [1, 1.5] : isLowEnd ? [1, 1.5] : [1, 1.75]}
         camera={{
           fov: typeof window !== "undefined" && window.innerWidth < 640 ? 42 : 36,
           near: 0.05,
@@ -736,12 +736,19 @@ export function DeskStage3D({
           antialias: !liteMode && (isMobileOptimized || !isLowEnd),
           powerPreference: "high-performance",
           preserveDrawingBuffer: false,
-          toneMapping: isLowEnd
-            ? renderStyle === "toon"
-              ? THREE.NoToneMapping
-              : THREE.ACESFilmicToneMapping
-            : THREE.NoToneMapping,
-          toneMappingExposure: renderStyle === "toon" ? 1 : 1.12,
+          toneMapping:
+            isLowEnd && renderStyle === "studio"
+              ? THREE.ACESFilmicToneMapping
+              : THREE.NoToneMapping,
+          toneMappingExposure: isLowEnd
+            ? renderStyle === "studio"
+              ? 1.18
+              : renderStyle === "blueprint"
+                ? 1.06
+                : 1.05
+            : renderStyle === "toon"
+              ? 1
+              : 1.12,
         }}
         onCreated={({ gl }) => {
           setCanvasEl(gl.domElement);
@@ -791,6 +798,7 @@ export function DeskStage3D({
           bgColor={bgColor}
           desk={renderDesk}
           shadowSize={isLowEnd || isMobileOptimized ? 512 : 1024}
+          isLowEnd={isLowEnd}
           reducedMotion={reducedMotion}
         />
         <CameraRig
@@ -1380,6 +1388,7 @@ function StudioLighting({
   bgColor,
   desk,
   shadowSize,
+  isLowEnd = false,
   reducedMotion,
 }: {
   lightingMood: LightingMood;
@@ -1388,6 +1397,7 @@ function StudioLighting({
   bgColor: string;
   desk: DeskSpec;
   shadowSize: number;
+  isLowEnd?: boolean;
   reducedMotion: boolean;
 }) {
   const { gl, scene, invalidate } = useThree();
@@ -1415,11 +1425,17 @@ function StudioLighting({
 
   useEffect(() => {
     lightingSettledRef.current = false;
-  }, [lightingMood, timeOfDay, isBlueprint, bgColor, reducedMotion]);
+  }, [lightingMood, timeOfDay, isBlueprint, bgColor, isLowEnd, reducedMotion]);
+
+  const lowEndAmbientBoost = isLowEnd ? 1.18 : 1;
+  const lowEndKeyBoost = isLowEnd ? 1.1 : 1;
 
   useFrame((_, delta) => {
     if (lightingSettledRef.current) return;
     const spec = resolveSunLighting(lightingMood, timeOfDay, isBlueprint);
+    const targetAmbient = spec.ambientIntensity * lowEndAmbientBoost;
+    const targetHemi = spec.hemiIntensity * lowEndAmbientBoost;
+    const targetKey = spec.keyIntensity * lowEndKeyBoost;
     const dt = Math.min(delta, 0.05);
     const alpha = reducedMotion ? 1 : 1 - Math.exp(-5.5 * dt);
 
@@ -1433,7 +1449,7 @@ function StudioLighting({
     if (ambientRef.current) {
       ambientRef.current.intensity = THREE.MathUtils.lerp(
         ambientRef.current.intensity,
-        spec.ambientIntensity,
+        targetAmbient,
         alpha,
       );
       ambientRef.current.color.lerp(_targetColorA, alpha);
@@ -1441,7 +1457,7 @@ function StudioLighting({
     if (hemiRef.current) {
       hemiRef.current.intensity = THREE.MathUtils.lerp(
         hemiRef.current.intensity,
-        spec.hemiIntensity,
+        targetHemi,
         alpha,
       );
       hemiRef.current.color.lerp(_targetColorB, alpha);
@@ -1451,7 +1467,7 @@ function StudioLighting({
       keyRef.current.position.x = THREE.MathUtils.lerp(keyRef.current.position.x, spec.keyPos[0], alpha);
       keyRef.current.position.y = THREE.MathUtils.lerp(keyRef.current.position.y, spec.keyPos[1], alpha);
       keyRef.current.position.z = THREE.MathUtils.lerp(keyRef.current.position.z, spec.keyPos[2], alpha);
-      keyRef.current.intensity = THREE.MathUtils.lerp(keyRef.current.intensity, spec.keyIntensity, alpha);
+      keyRef.current.intensity = THREE.MathUtils.lerp(keyRef.current.intensity, targetKey, alpha);
       keyRef.current.color.lerp(_targetColorD, alpha);
     }
     if (fillRef.current) {
@@ -1474,7 +1490,7 @@ function StudioLighting({
     if (
       reducedMotion ||
       (keyRef.current &&
-        Math.abs(keyRef.current.intensity - spec.keyIntensity) < 0.005 &&
+        Math.abs(keyRef.current.intensity - targetKey) < 0.005 &&
         Math.abs(keyRef.current.position.x - spec.keyPos[0]) < 0.005 &&
         (!spotRef.current || Math.abs(spotRef.current.intensity - spec.spotIntensity) < 0.005))
     ) {
@@ -1488,15 +1504,15 @@ function StudioLighting({
 
   return (
     <>
-      <ambientLight ref={ambientRef} intensity={initialSpec.ambientIntensity} color={initialSpec.ambientColor} />
+      <ambientLight ref={ambientRef} intensity={initialSpec.ambientIntensity * lowEndAmbientBoost} color={initialSpec.ambientColor} />
       <hemisphereLight
         ref={hemiRef}
-        args={[initialSpec.hemiSky, initialSpec.hemiGround, initialSpec.hemiIntensity]}
+        args={[initialSpec.hemiSky, initialSpec.hemiGround, initialSpec.hemiIntensity * lowEndAmbientBoost]}
       />
       <directionalLight
         ref={keyRef}
         position={initialSpec.keyPos}
-        intensity={initialSpec.keyIntensity}
+        intensity={initialSpec.keyIntensity * lowEndKeyBoost}
         color={initialSpec.keyColor}
         castShadow
         shadow-mapSize-width={shadowSize}
@@ -2188,18 +2204,37 @@ function LiteModeSync({
 }) {
   const { gl, scene, setDpr } = useThree();
   useEffect(() => {
-    const nextDpr = liteMode ? 1 : isLowEnd ? 1.25 : Math.min(window.devicePixelRatio || 1, isMobileOptimized ? 1.35 : 1.75);
+    const deviceDpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+    const nextDpr = liteMode
+      ? Math.min(deviceDpr, 1.25)
+      : isLowEnd
+        ? Math.min(deviceDpr, 1.5)
+        : Math.min(deviceDpr, isMobileOptimized ? 1.35 : 1.75);
     setDpr(nextDpr);
     gl.setPixelRatio(nextDpr);
     gl.shadowMap.enabled = !liteMode;
     if (!liteMode) gl.shadowMap.needsUpdate = true;
-    gl.toneMapping = isLowEnd
-      ? renderStyle === "toon"
-        ? THREE.NoToneMapping
-        : THREE.ACESFilmicToneMapping
-      : THREE.NoToneMapping;
-    gl.toneMappingExposure = renderStyle === "toon" ? 1 : 1.12;
-    scene.environmentIntensity = renderStyle === "studio" ? 1.18 : 0.72;
+    gl.toneMapping =
+      isLowEnd && renderStyle === "studio"
+        ? THREE.ACESFilmicToneMapping
+        : THREE.NoToneMapping;
+    gl.toneMappingExposure = isLowEnd
+      ? renderStyle === "studio"
+        ? 1.18
+        : renderStyle === "blueprint"
+          ? 1.06
+          : 1.05
+      : renderStyle === "toon"
+        ? 1
+        : 1.12;
+    scene.environmentIntensity =
+      renderStyle === "studio"
+        ? isLowEnd
+          ? 1.28
+          : 1.18
+        : isLowEnd
+          ? 0.82
+          : 0.72;
   }, [gl, scene, setDpr, liteMode, isLowEnd, isMobileOptimized, renderStyle]);
   return null;
 }
@@ -2905,25 +2940,36 @@ function ShadowFreezeDuringDrag({ active }: { active: boolean }) {
 }
 
 function FpsGuardrail({ onDegrade }: { onDegrade: () => void }) {
-  const sampleRef = useRef({ elapsed: 0, frames: 0, warmup: 0, triggered: false });
+  const sampleRef = useRef({ elapsed: 0, frames: 0, warmup: 0, lowWindows: 0, triggered: false });
 
   useFrame((_, delta) => {
     const st = sampleRef.current;
     if (st.triggered) return;
+    if (typeof document !== "undefined" && document.hidden) {
+      st.elapsed = 0;
+      st.frames = 0;
+      st.lowWindows = 0;
+      return;
+    }
     if (delta > 0.25) return;
-    if (st.warmup < 2.2) {
+    if (st.warmup < 3.0) {
       st.warmup += delta;
       return;
     }
     st.elapsed += delta;
     st.frames += 1;
-    if (st.elapsed >= 1.2) {
+    if (st.elapsed >= 1.5) {
       const fps = st.frames / st.elapsed;
       st.elapsed = 0;
       st.frames = 0;
-      if (fps < 42) {
-        st.triggered = true;
-        onDegrade();
+      if (fps < 24) {
+        st.lowWindows += 1;
+        if (st.lowWindows >= 3) {
+          st.triggered = true;
+          onDegrade();
+        }
+      } else {
+        st.lowWindows = 0;
       }
     }
   });
