@@ -102,6 +102,7 @@ interface DeskStage3DProps {
   showClearances?: boolean;
   showDimensions?: boolean;
   showCables?: boolean;
+  showFitOverlay?: boolean;
   /** Hide UI-only 3D helpers for clean poster / plan-sheet captures. */
   snapshotMode?: boolean;
   /** User/low-end Lite mode: caps DPR and skips heavy post-processing. */
@@ -181,6 +182,7 @@ export function DeskStage3D({
   showClearances = false,
   showDimensions = false,
   showCables = true,
+  showFitOverlay = true,
   snapshotMode = false,
   liteMode = false,
   unit = "cm",
@@ -762,6 +764,7 @@ export function DeskStage3D({
             showClearances,
             showDimensions,
             showCables,
+            showFitOverlay,
             hideItems,
             snapshotMode,
             liteMode,
@@ -960,6 +963,7 @@ export function DeskStage3D({
                 fitStatus={fit}
                 clearanceStatus={clearanceReport?.items[item.id]}
                 pulseWarning={!snapshotMode && pulseItemId === item.id}
+                showFitOverlay={!snapshotMode && showFitOverlay}
                 selected={!snapshotMode && item.id === selectedId}
                 lightingMood={lightingMood}
                 renderStyle={renderStyle}

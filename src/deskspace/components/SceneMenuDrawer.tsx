@@ -7,6 +7,7 @@ import {
   EyeOff,
   GripVertical,
   Palette,
+  Radar,
   RotateCcw,
   Sparkles,
   Square,
@@ -62,6 +63,7 @@ interface SceneMenuDrawerProps {
   showClearances: boolean;
   showDimensions: boolean;
   showCables: boolean;
+  showFitOverlay?: boolean;
   canUndo: boolean;
   sceneSectionsOpen: Record<string, boolean>;
   versionHistory: readonly DeskVersionEntry[];
@@ -94,6 +96,7 @@ interface SceneMenuDrawerProps {
   onToggleClearances: () => void;
   onToggleDimensions: () => void;
   onToggleCables: () => void;
+  onToggleFitOverlay?: () => void;
   onApplyTemplate: (tpl: DeskLayoutTemplate) => void;
   onStartTour: () => void;
   onUndo: () => void;
@@ -125,6 +128,7 @@ export function SceneMenuDrawer({
   showClearances,
   showDimensions,
   showCables,
+  showFitOverlay = true,
   canUndo,
   sceneSectionsOpen,
   versionHistory,
@@ -157,6 +161,7 @@ export function SceneMenuDrawer({
   onToggleClearances,
   onToggleDimensions,
   onToggleCables,
+  onToggleFitOverlay,
   onApplyTemplate,
   onStartTour,
   onUndo,
@@ -559,6 +564,22 @@ export function SceneMenuDrawer({
               <Sparkles className="size-3" />
               <span>Cables</span>
             </button>
+            {onToggleFitOverlay && (
+              <button
+                type="button"
+                aria-pressed={showFitOverlay}
+                onClick={onToggleFitOverlay}
+                className={cx(
+                  "inline-flex items-center justify-center gap-1 rounded-xl border py-1.5 font-mono text-[10px] transition-colors",
+                  showFitOverlay
+                    ? "border-[#eb7366]/60 bg-[#eb7366]/20 text-[#f5988e]"
+                    : "border-white/15 bg-black/25 text-white/80 hover:text-white",
+                )}
+              >
+                <Radar className="size-3" />
+                <span>Fit Zones</span>
+              </button>
+            )}
           </div>
 
           {showClearances && (

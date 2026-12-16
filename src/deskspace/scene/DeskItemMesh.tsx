@@ -54,6 +54,7 @@ interface DeskItemMeshProps {
   fitStatus: ItemFitStatus | undefined;
   clearanceStatus?: ItemClearanceStatus;
   pulseWarning?: boolean;
+  showFitOverlay?: boolean;
   selected: boolean;
   lightingMood: LightingMood;
   renderStyle?: RenderStyle;
@@ -145,6 +146,7 @@ function deskItemMeshPropsEqual(prev: DeskItemMeshProps, next: DeskItemMeshProps
     fitStatusValueEqual(prev.fitStatus, next.fitStatus) &&
     clearanceStatusValueEqual(prev.clearanceStatus, next.clearanceStatus) &&
     prev.pulseWarning === next.pulseWarning &&
+    prev.showFitOverlay === next.showFitOverlay &&
     prev.selected === next.selected &&
     prev.lightingMood === next.lightingMood &&
     prev.renderStyle === next.renderStyle &&
@@ -176,6 +178,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   fitStatus,
   clearanceStatus,
   pulseWarning = false,
+  showFitOverlay = true,
   selected,
   lightingMood,
   renderStyle = "toon",
@@ -449,7 +452,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
             ? "#eb7366"
             : "#e58f3c"
         : "#5ec79a";
-  const showOutline = !fits || selected || pulseWarning;
+  const showOutline = showFitOverlay && (!fits || selected || pulseWarning);
 
   const standAngleRad = onLaptopStand
     ? (Math.max(0, Math.min(45, standTiltDeg)) * Math.PI) / 180
@@ -696,17 +699,31 @@ function LaserFootprintOverlay({
   fits: boolean;
   color: string;
 }) {
-  const matRef = useRef<THREE.MeshBasicMaterial>(null);
+  const edgesRef = useRef<THREE.Group>(null);
   const arcRef = useRef<THREE.MeshBasicMaterial>(null);
+  const edgeOpacityRef = useRef(0);
 
   useFrame((_, delta) => {
     const targetOpacity = active ? (fits ? 0.85 : 0.95) : 0;
-    if (matRef.current && Math.abs(matRef.current.opacity - targetOpacity) > 0.002) {
-      matRef.current.opacity = THREE.MathUtils.damp(matRef.current.opacity, targetOpacity, 10, delta);
+    if (Math.abs(edgeOpacityRef.current - targetOpacity) > 0.002) {
+      edgeOpacityRef.current = THREE.MathUtils.damp(edgeOpacityRef.current, targetOpacity, 10, delta);
+      if (Math.abs(edgeOpacityRef.current - targetOpacity) <= 0.002) {
+        edgeOpacityRef.current = targetOpacity;
+      }
+      if (edgesRef.current) {
+        for (const child of edgesRef.current.children) {
+          if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshBasicMaterial) {
+            child.material.opacity = edgeOpacityRef.current;
+          }
+        }
+      }
     }
     const targetArcOpacity = active ? 0.16 : 0;
     if (arcRef.current && Math.abs(arcRef.current.opacity - targetArcOpacity) > 0.002) {
       arcRef.current.opacity = THREE.MathUtils.damp(arcRef.current.opacity, targetArcOpacity, 8, delta);
+      if (Math.abs(arcRef.current.opacity - targetArcOpacity) <= 0.002) {
+        arcRef.current.opacity = targetArcOpacity;
+      }
     }
   });
 
@@ -716,22 +733,24 @@ function LaserFootprintOverlay({
 
   return (
     <group position={[0, y, 0]}>
-      <mesh position={[0, 0, -padD / 2]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[padW, lineT]} />
-        <meshBasicMaterial ref={matRef} color={color} transparent opacity={0} depthWrite={false} />
-      </mesh>
-      <mesh position={[0, 0, padD / 2]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[padW, lineT]} />
-        <meshBasicMaterial color={color} transparent opacity={active ? 0.85 : 0} depthWrite={false} />
-      </mesh>
-      <mesh position={[-padW / 2, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[lineT, padD]} />
-        <meshBasicMaterial color={color} transparent opacity={active ? 0.85 : 0} depthWrite={false} />
-      </mesh>
-      <mesh position={[padW / 2, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[lineT, padD]} />
-        <meshBasicMaterial color={color} transparent opacity={active ? 0.85 : 0} depthWrite={false} />
-      </mesh>
+      <group ref={edgesRef}>
+        <mesh position={[0, 0, -padD / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[padW, lineT]} />
+          <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <mesh position={[0, 0, padD / 2]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[padW, lineT]} />
+          <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <mesh position={[-padW / 2, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[lineT, padD]} />
+          <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} />
+        </mesh>
+        <mesh position={[padW / 2, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[lineT, padD]} />
+          <meshBasicMaterial color={color} transparent opacity={0} depthWrite={false} />
+        </mesh>
+      </group>
       {kind === "monitor" && (
         <mesh position={[0, -0.0005, d / 2]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.5, 0.75, 36, 1, 0, Math.PI]} />

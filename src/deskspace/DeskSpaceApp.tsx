@@ -14,6 +14,7 @@ import {
   MoreHorizontal,
   Move,
   Orbit,
+  Radar,
   Redo2,
   RotateCcw,
   Ruler,
@@ -311,6 +312,7 @@ export function DeskSpaceApp() {
   const [showClearances, setShowClearances] = useState(false);
   const [showDimensions, setShowDimensions] = useState(false);
   const [showCables, setShowCables] = useState(true);
+  const [showFitOverlay, setShowFitOverlay] = useState(true);
   const [snapshotMode, setSnapshotMode] = useState(false);
   const [fitCheckOpen, setFitCheckOpen] = useState(false);
   const [fitQueryLabel, setFitQueryLabel] = useState('27" Monitor');
@@ -937,6 +939,17 @@ export function DeskSpaceApp() {
         setShowDimensions((v) => {
           const next = !v;
           triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
+          return next;
+        });
+        return;
+      }
+
+      if ((e.key === "o" || e.key === "O") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        playSnapSound(soundMuted);
+        setShowFitOverlay((v) => {
+          const next = !v;
+          triggerActionPopup(next ? "FIT ZONES ON" : "FIT ZONES OFF", "#eb7366");
           return next;
         });
         return;
@@ -1786,6 +1799,7 @@ export function DeskSpaceApp() {
               showClearances={showClearances}
               showDimensions={showDimensions}
               showCables={showCables}
+              showFitOverlay={showFitOverlay}
               snapshotMode={snapshotMode}
               liteMode={liteMode}
               unit={unit}
@@ -2307,6 +2321,36 @@ export function DeskSpaceApp() {
               <span className="hidden min-[1560px]:inline">Wires</span>
             </button>
 
+            <button
+              type="button"
+              aria-pressed={showFitOverlay}
+              onClick={() => {
+                playSnapSound(soundMuted);
+                setShowFitOverlay((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "FIT ZONES ON" : "FIT ZONES OFF", "#eb7366");
+                  return next;
+                });
+              }}
+              title="Show or hide fit zones & outlines (O)"
+              style={{ "--pulse-color": "rgba(235, 115, 102, 0.55)" } as React.CSSProperties}
+              className={cx(
+                "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
+                showFitOverlay
+                  ? "toggle-pulse bg-[#eb7366]/20 text-[#f5988e] shadow-[0_0_16px_-4px_rgba(235,115,102,0.55)]"
+                  : "text-white/65 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              <Radar
+                className={cx(
+                  "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-12 group-hover:scale-110",
+                  showFitOverlay ? "scale-105" : "opacity-80",
+                )}
+                aria-hidden="true"
+              />
+              <span className="hidden min-[1560px]:inline">Zones</span>
+            </button>
+
             <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
 
             <button
@@ -2645,6 +2689,36 @@ export function DeskSpaceApp() {
 
             <button
               type="button"
+              aria-pressed={showFitOverlay}
+              onClick={() => {
+                playSnapSound(soundMuted);
+                setShowFitOverlay((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "FIT ZONES ON" : "FIT ZONES OFF", "#eb7366");
+                  return next;
+                });
+              }}
+              aria-label="Toggle fit zones and outlines"
+              style={{ "--pulse-color": "rgba(235, 115, 102, 0.55)" } as React.CSSProperties}
+              className={cx(
+                "group spring-pill inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
+                showFitOverlay
+                  ? "toggle-pulse bg-[#eb7366]/20 text-[#f5988e]"
+                  : "text-white/75 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              <Radar
+                className={cx(
+                  "size-3 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-12 group-hover:scale-110",
+                  showFitOverlay && "scale-105",
+                )}
+                aria-hidden="true"
+              />
+              <span>Zones</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 setCameraMode("hero");
                 setResetRevision((n) => n + 1);
@@ -2752,6 +2826,7 @@ export function DeskSpaceApp() {
             showClearances={showClearances}
             showDimensions={showDimensions}
             showCables={showCables}
+            showFitOverlay={showFitOverlay}
             canUndo={pastRef.current.length > 0}
             sceneSectionsOpen={sceneSectionsOpen}
             versionHistory={versionHistory}
@@ -2842,6 +2917,14 @@ export function DeskSpaceApp() {
               setShowCables((v) => {
                 const next = !v;
                 triggerActionPopup(next ? "CABLES ON" : "CABLES OFF", "#5ec79a");
+                return next;
+              });
+            }}
+            onToggleFitOverlay={() => {
+              playSnapSound(soundMuted);
+              setShowFitOverlay((v) => {
+                const next = !v;
+                triggerActionPopup(next ? "FIT ZONES ON" : "FIT ZONES OFF", "#eb7366");
                 return next;
               });
             }}
@@ -3112,7 +3195,7 @@ export function DeskSpaceApp() {
                 {[
                   ["⌘K / Ctrl+K", "Open Command Palette"],
                   ["1 / 2 / 3 / 4", "Camera: Hero / Top / Seated / Sweep"],
-                  ["C / W / U", "Toggle Clearance / Wires / Rulers"],
+                  ["C / W / U / O", "Toggle Clearance / Wires / Rulers / Zones"],
                   ["F", "Open Will it fit? solver"],
                   ["H", "Toggle Zen Mode (hide HUD)"],
                   ["T", "Cycle render style (Toon / Studio / Blueprint)"],
