@@ -59,6 +59,11 @@ const _trayPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const _targetPos = new THREE.Vector3();
 const _targetLook = new THREE.Vector3();
 const _targetUp = new THREE.Vector3(0, 1, 0);
+const _camForward = new THREE.Vector3();
+const _camRight = new THREE.Vector3();
+const _camMove = new THREE.Vector3();
+const _camOffset = new THREE.Vector3();
+const _camSpherical = new THREE.Spherical();
 const _targetColorA = new THREE.Color();
 const _targetColorB = new THREE.Color();
 const _targetColorC = new THREE.Color();
@@ -98,6 +103,7 @@ interface DeskStage3DProps {
   snapBurst?: SnapBurstSpec | null;
   hideItems?: boolean;
   hasSelection?: boolean;
+  cameraKeyboardEnabled?: boolean;
   clearanceReport?: ClearanceEvaluation;
   showClearances?: boolean;
   showDimensions?: boolean;
@@ -178,6 +184,7 @@ export function DeskStage3D({
   snapBurst = null,
   hideItems = false,
   hasSelection = false,
+  cameraKeyboardEnabled = false,
   clearanceReport,
   showClearances = false,
   showDimensions = false,
@@ -792,6 +799,7 @@ export function DeskStage3D({
           cameraMode={cameraMode}
           resetRevision={resetRevision}
           controlsEnabled={!draggingTarget && !externalDragActive}
+          cameraKeyboardEnabled={cameraKeyboardEnabled}
           reducedMotion={reducedMotion}
           hasSelection={hasSelection && !hideItems && !snapshotMode}
           focusItemSignal={focusItemSignal}
@@ -2972,6 +2980,7 @@ function CameraRig({
   cameraMode,
   resetRevision,
   controlsEnabled,
+  cameraKeyboardEnabled = false,
   reducedMotion,
   hasSelection,
   focusItemSignal,
@@ -2981,6 +2990,7 @@ function CameraRig({
   cameraMode: CameraMode;
   resetRevision: number;
   controlsEnabled: boolean;
+  cameraKeyboardEnabled?: boolean;
   reducedMotion: boolean;
   hasSelection: boolean;
   focusItemSignal?: { itemId: string; seq: number } | null;
@@ -2990,7 +3000,65 @@ function CameraRig({
   const presetTransitionRef = useRef(true);
   const focusItemIdRef = useRef<string | null>(null);
   const sweepPhaseRef = useRef(0);
+  const pressedArrowsRef = useRef(new Set<string>());
+  const shiftHeldRef = useRef(false);
   const deskTopY = desk.heightCm * CM_TO_M;
+
+  useEffect(() => {
+    if (!cameraKeyboardEnabled) {
+      pressedArrowsRef.current.clear();
+      shiftHeldRef.current = false;
+      return;
+    }
+    const isArrow = (key: string) =>
+      key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Shift") {
+        shiftHeldRef.current = true;
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || !isArrow(e.key)) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      shiftHeldRef.current = e.shiftKey;
+      pressedArrowsRef.current.add(e.key);
+      presetTransitionRef.current = false;
+      focusItemIdRef.current = null;
+      invalidate();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === "Shift") {
+        shiftHeldRef.current = false;
+        return;
+      }
+      if (isArrow(e.key)) {
+        pressedArrowsRef.current.delete(e.key);
+      }
+    };
+    const onBlur = () => {
+      pressedArrowsRef.current.clear();
+      shiftHeldRef.current = false;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      pressedArrowsRef.current.clear();
+      shiftHeldRef.current = false;
+    };
+  }, [cameraKeyboardEnabled, invalidate]);
 
   useEffect(() => {
     if (!focusItemSignal) return;
@@ -3180,12 +3248,61 @@ function CameraRig({
       }
     }
 
+    const keys = pressedArrowsRef.current;
+    let arrowMoved = false;
+    if (cameraKeyboardEnabled && controlsEnabled && keys.size > 0) {
+      const dt = Math.min(delta, 0.05);
+      const rightInput = (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0);
+      const forwardInput = (keys.has("ArrowUp") ? 1 : 0) - (keys.has("ArrowDown") ? 1 : 0);
+      if (rightInput !== 0 || forwardInput !== 0) {
+        if (shiftHeldRef.current) {
+          const rotSpeed = 1.55 * dt;
+          _camOffset.copy(camera.position).sub(controls.target);
+          _camSpherical.setFromVector3(_camOffset);
+          _camSpherical.theta -= rightInput * rotSpeed;
+          _camSpherical.phi = THREE.MathUtils.clamp(
+            _camSpherical.phi - forwardInput * rotSpeed,
+            0.08,
+            controls.maxPolarAngle,
+          );
+          _camOffset.setFromSpherical(_camSpherical);
+          camera.position.copy(controls.target).add(_camOffset);
+          camera.lookAt(controls.target);
+        } else {
+          camera.getWorldDirection(_camForward);
+          _camForward.y = 0;
+          if (_camForward.lengthSq() < 1e-4) {
+            _camForward.copy(camera.up);
+            _camForward.y = 0;
+            if (_camForward.lengthSq() < 1e-4) _camForward.set(0, 0, -1);
+          }
+          _camForward.normalize();
+          _camRight.crossVectors(_camForward, THREE.Object3D.DEFAULT_UP).normalize();
+          const dist = camera.position.distanceTo(controls.target);
+          const panSpeed = Math.max(0.85, dist * 0.65) * dt;
+          _camMove
+            .set(0, 0, 0)
+            .addScaledVector(_camRight, rightInput * panSpeed)
+            .addScaledVector(_camForward, forwardInput * panSpeed);
+          const prevX = controls.target.x;
+          const prevZ = controls.target.z;
+          const nextX = THREE.MathUtils.clamp(prevX + _camMove.x, cx - 1.8, cx + 1.8);
+          const nextZ = THREE.MathUtils.clamp(prevZ + _camMove.z, cz - 1.5, cz + 1.5);
+          controls.target.x = nextX;
+          controls.target.z = nextZ;
+          camera.position.x += nextX - prevX;
+          camera.position.z += nextZ - prevZ;
+        }
+        arrowMoved = true;
+      }
+    }
+
     controls.target.x = THREE.MathUtils.clamp(controls.target.x, cx - 1.8, cx + 1.8);
     controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.1, 1.5);
     controls.target.z = THREE.MathUtils.clamp(controls.target.z, cz - 1.5, cz + 1.5);
 
     const moved = controls.update();
-    if (presetTransitionRef.current || moved) {
+    if (presetTransitionRef.current || moved || arrowMoved) {
       invalidate();
     }
   });

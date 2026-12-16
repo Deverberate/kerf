@@ -1821,6 +1821,7 @@ export function DeskSpaceApp() {
               renderStyle={renderStyle}
               hideItems={hideItems}
               hasSelection={Boolean(selectedId)}
+              cameraKeyboardEnabled={!selectedId && !paletteOpen && !fitCheckOpen && !feedbackOpen && !shortcutsOpen && !heroOpen}
               touchInteractionMode={touchInteractionMode}
               assembleRevision={assembleRevision}
               reducedMotion={reducedMotion}
@@ -3203,8 +3204,8 @@ export function DeskSpaceApp() {
                   ["M", "Mute / unmute sound"],
                   ["Space", "Open / close selected laptop lid"],
                   ["R", "Rotate selected item 90°"],
-                  ["Arrows", "Nudge selected item 1 cm"],
-                  ["Shift + Arrows", "Nudge selected item 10 cm"],
+                  ["Arrows", "Nudge item 1 cm / Move camera (none selected)"],
+                  ["Shift + Arrows", "Nudge 10 cm / Orbit camera (none selected)"],
                   ["⌘C / ⌘V", "Copy / paste selected item"],
                   ["⌘D", "Duplicate selected item"],
                   ["⌘Z / ⌘⇧Z", "Undo / Redo"],

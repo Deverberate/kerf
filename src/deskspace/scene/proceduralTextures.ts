@@ -250,8 +250,201 @@ const LAPTOP_ROWS: KeyDef[][] = TKL_ROWS.map((row, idx) =>
   row.slice(0, idx === 0 ? 15 : idx === 3 ? 13 : idx === 4 ? 12 : idx === 5 ? 8 : 14),
 );
 
-export function getKeyboardTexture(variant: "tkl" | "laptop"): THREE.CanvasTexture {
-  const key = `keyboard:${variant}`;
+const LAPTOP_PRO_STUDIO_ROWS: KeyDef[][] = [
+  [
+    { label: "esc", u: 1.4 }, { label: "F1", u: 1 }, { label: "F2", u: 1 }, { label: "F3", u: 1 },
+    { label: "F4", u: 1 }, { label: "F5", u: 1 }, { label: "F6", u: 1 }, { label: "F7", u: 1 },
+    { label: "F8", u: 1 }, { label: "F9", u: 1 }, { label: "F10", u: 1 }, { label: "F11", u: 1 },
+    { label: "F12", u: 1 }, { label: "◉", u: 1.1 },
+  ],
+  [
+    { label: "`", u: 1 }, { label: "1", u: 1 }, { label: "2", u: 1 }, { label: "3", u: 1 },
+    { label: "4", u: 1 }, { label: "5", u: 1 }, { label: "6", u: 1 }, { label: "7", u: 1 },
+    { label: "8", u: 1 }, { label: "9", u: 1 }, { label: "0", u: 1 }, { label: "-", u: 1 },
+    { label: "=", u: 1 }, { label: "delete", u: 1.5 },
+  ],
+  [
+    { label: "tab", u: 1.5 }, { label: "Q", u: 1 }, { label: "W", u: 1 }, { label: "E", u: 1 },
+    { label: "R", u: 1 }, { label: "T", u: 1 }, { label: "Y", u: 1 }, { label: "U", u: 1 },
+    { label: "I", u: 1 }, { label: "O", u: 1 }, { label: "P", u: 1 }, { label: "[", u: 1 },
+    { label: "]", u: 1 }, { label: "\\", u: 1 },
+  ],
+  [
+    { label: "caps", u: 1.75 }, { label: "A", u: 1 }, { label: "S", u: 1 }, { label: "D", u: 1 },
+    { label: "F", u: 1 }, { label: "G", u: 1 }, { label: "H", u: 1 }, { label: "J", u: 1 },
+    { label: "K", u: 1 }, { label: "L", u: 1 }, { label: ";", u: 1 }, { label: "'", u: 1 },
+    { label: "return", u: 1.75 },
+  ],
+  [
+    { label: "shift", u: 2.25 }, { label: "Z", u: 1 }, { label: "X", u: 1 }, { label: "C", u: 1 },
+    { label: "V", u: 1 }, { label: "B", u: 1 }, { label: "N", u: 1 }, { label: "M", u: 1 },
+    { label: ",", u: 1 }, { label: ".", u: 1 }, { label: "/", u: 1 }, { label: "shift", u: 2.25 },
+  ],
+  [
+    { label: "fn", u: 1 }, { label: "⌃", u: 1 }, { label: "⌥", u: 1 }, { label: "⌘", u: 1.25 },
+    { label: "SPACE", u: 5.25 },
+    { label: "⌘", u: 1.25 }, { label: "⌥", u: 1 },
+    { label: "◀", u: 0.9 }, { label: "▲▼", u: 0.95 }, { label: "▶", u: 0.9 },
+  ],
+];
+
+const LAPTOP_GAMING_ROWS: KeyDef[][] = [
+  [
+    { label: "ESC", u: 1 }, { label: "M1", u: 0.9 }, { label: "M2", u: 0.9 }, { label: "M3", u: 0.9 }, { label: "M4", u: 0.9 },
+    { label: "", u: 0.3 },
+    { label: "F1", u: 0.95 }, { label: "F2", u: 0.95 }, { label: "F3", u: 0.95 }, { label: "F4", u: 0.95 },
+    { label: "F5", u: 0.95 }, { label: "F6", u: 0.95 }, { label: "F7", u: 0.95 }, { label: "F8", u: 0.95 },
+    { label: "F9", u: 0.95 }, { label: "F10", u: 0.95 }, { label: "DEL", u: 1.0 },
+    { label: "", u: 0.3 }, { label: "NUM", u: 1.1 },
+  ],
+  [
+    { label: "`", u: 0.95 }, { label: "1", u: 1 }, { label: "2", u: 1 }, { label: "3", u: 1 },
+    { label: "4", u: 1 }, { label: "5", u: 1 }, { label: "6", u: 1 }, { label: "7", u: 1 },
+    { label: "8", u: 1 }, { label: "9", u: 1 }, { label: "0", u: 1 }, { label: "-", u: 1 },
+    { label: "=", u: 1 }, { label: "BKSP", u: 1.85 },
+    { label: "", u: 0.3 }, { label: "7", u: 0.9 }, { label: "8", u: 0.9 },
+  ],
+  [
+    { label: "TAB", u: 1.45 }, { label: "Q", u: 1 }, { label: "W", u: 1 }, { label: "E", u: 1 },
+    { label: "R", u: 1 }, { label: "T", u: 1 }, { label: "Y", u: 1 }, { label: "U", u: 1 },
+    { label: "I", u: 1 }, { label: "O", u: 1 }, { label: "P", u: 1 }, { label: "[", u: 1 },
+    { label: "]", u: 1 }, { label: "\\", u: 1.35 },
+    { label: "", u: 0.3 }, { label: "4", u: 0.9 }, { label: "5", u: 0.9 },
+  ],
+  [
+    { label: "CAPS", u: 1.75 }, { label: "A", u: 1 }, { label: "S", u: 1 }, { label: "D", u: 1 },
+    { label: "F", u: 1 }, { label: "G", u: 1 }, { label: "H", u: 1 }, { label: "J", u: 1 },
+    { label: "K", u: 1 }, { label: "L", u: 1 }, { label: ";", u: 1 }, { label: "'", u: 1 },
+    { label: "ENTER", u: 2.05 },
+    { label: "", u: 0.3 }, { label: "1", u: 0.9 }, { label: "2", u: 0.9 },
+  ],
+  [
+    { label: "SHIFT", u: 2.2 }, { label: "Z", u: 1 }, { label: "X", u: 1 }, { label: "C", u: 1 },
+    { label: "V", u: 1 }, { label: "B", u: 1 }, { label: "N", u: 1 }, { label: "M", u: 1 },
+    { label: ",", u: 1 }, { label: ".", u: 1 }, { label: "/", u: 1 }, { label: "SHIFT", u: 1.6 },
+    { label: "", u: 0.3 }, { label: "▲", u: 1 }, { label: "", u: 0.8 },
+  ],
+  [
+    { label: "CTRL", u: 1.25 }, { label: "FN", u: 1 }, { label: "WIN", u: 1 }, { label: "ALT", u: 1.15 },
+    { label: "SPACE", u: 5.4 },
+    { label: "ALT", u: 1 }, { label: "CTRL", u: 1 },
+    { label: "", u: 0.2 }, { label: "◀", u: 1 }, { label: "▼", u: 1 }, { label: "▶", u: 1 },
+    { label: "", u: 0.2 }, { label: "0", u: 1.7 },
+  ],
+];
+
+const LAPTOP_RUGGED_ROWS: KeyDef[][] = [
+  [
+    { label: "ESC", u: 1 }, { label: "F1", u: 0.95 }, { label: "F2", u: 0.95 }, { label: "F3", u: 0.95 },
+    { label: "F4", u: 0.95 }, { label: "", u: 0.3 },
+    { label: "F5", u: 0.95 }, { label: "F6", u: 0.95 }, { label: "F7", u: 0.95 }, { label: "F8", u: 0.95 },
+    { label: "", u: 0.3 },
+    { label: "F9", u: 0.95 }, { label: "F10", u: 0.95 }, { label: "F11", u: 0.95 }, { label: "F12", u: 0.95 },
+    { label: "INS", u: 0.95 }, { label: "DEL", u: 0.95 },
+  ],
+  [
+    { label: "`", u: 1 }, { label: "1", u: 1 }, { label: "2", u: 1 }, { label: "3", u: 1 },
+    { label: "4", u: 1 }, { label: "5", u: 1 }, { label: "6", u: 1 }, { label: "7", u: 1 },
+    { label: "8", u: 1 }, { label: "9", u: 1 }, { label: "0", u: 1 }, { label: "-", u: 1 },
+    { label: "=", u: 1 }, { label: "BKSP", u: 2.2 },
+  ],
+  [
+    { label: "TAB", u: 1.5 }, { label: "Q", u: 1 }, { label: "W", u: 1 }, { label: "E", u: 1 },
+    { label: "R", u: 1 }, { label: "T", u: 1 }, { label: "Y", u: 1 }, { label: "U", u: 1 },
+    { label: "I", u: 1 }, { label: "O", u: 1 }, { label: "P", u: 1 }, { label: "[", u: 1 },
+    { label: "]", u: 1 }, { label: "\\", u: 1.7 },
+  ],
+  [
+    { label: "CAPS", u: 1.8 }, { label: "A", u: 1 }, { label: "S", u: 1 }, { label: "D", u: 1 },
+    { label: "F", u: 1 }, { label: "G", u: 1 }, { label: "H", u: 1 }, { label: "J", u: 1 },
+    { label: "K", u: 1 }, { label: "L", u: 1 }, { label: ";", u: 1 }, { label: "'", u: 1 },
+    { label: "ENTER", u: 2.4 },
+  ],
+  [
+    { label: "SHIFT", u: 2.3 }, { label: "Z", u: 1 }, { label: "X", u: 1 }, { label: "C", u: 1 },
+    { label: "V", u: 1 }, { label: "B", u: 1 }, { label: "N", u: 1 }, { label: "M", u: 1 },
+    { label: ",", u: 1 }, { label: ".", u: 1 }, { label: "/", u: 1 }, { label: "SHIFT", u: 1.9 },
+    { label: "▲", u: 1 },
+  ],
+  [
+    { label: "FN", u: 1.1 }, { label: "CTRL", u: 1.1 }, { label: "WIN", u: 1 }, { label: "ALT", u: 1.1 },
+    { label: "SPACE", u: 5.2 },
+    { label: "ALT", u: 1.1 }, { label: "PRT", u: 1 }, { label: "CTRL", u: 1 },
+    { label: "◀", u: 0.9 }, { label: "▼", u: 0.9 }, { label: "▶", u: 0.8 },
+  ],
+];
+
+const LAPTOP_CONVERTIBLE_ROWS: KeyDef[][] = [
+  [
+    { label: "ESC", u: 1.1 }, { label: "☀-", u: 1 }, { label: "☀+", u: 1 }, { label: "⊞", u: 1 },
+    { label: "⌕", u: 1 }, { label: "🔇", u: 1 }, { label: "🔉", u: 1 }, { label: "🔊", u: 1 },
+    { label: "⏮", u: 1 }, { label: "⏯", u: 1 }, { label: "⏭", u: 1 }, { label: "PRT", u: 1 },
+    { label: "DEL", u: 1.1 }, { label: "⏻", u: 1.1 },
+  ],
+  [
+    { label: "`", u: 1 }, { label: "1", u: 1 }, { label: "2", u: 1 }, { label: "3", u: 1 },
+    { label: "4", u: 1 }, { label: "5", u: 1 }, { label: "6", u: 1 }, { label: "7", u: 1 },
+    { label: "8", u: 1 }, { label: "9", u: 1 }, { label: "0", u: 1 }, { label: "-", u: 1 },
+    { label: "=", u: 1 }, { label: "⌫", u: 1.3 },
+  ],
+  [
+    { label: "TAB", u: 1.4 }, { label: "Q", u: 1 }, { label: "W", u: 1 }, { label: "E", u: 1 },
+    { label: "R", u: 1 }, { label: "T", u: 1 }, { label: "Y", u: 1 }, { label: "U", u: 1 },
+    { label: "I", u: 1 }, { label: "O", u: 1 }, { label: "P", u: 1 }, { label: "[", u: 1 },
+    { label: "]", u: 1 }, { label: "\\", u: 0.9 },
+  ],
+  [
+    { label: "CAPS", u: 1.65 }, { label: "A", u: 1 }, { label: "S", u: 1 }, { label: "D", u: 1 },
+    { label: "F", u: 1 }, { label: "G", u: 1 }, { label: "H", u: 1 }, { label: "J", u: 1 },
+    { label: "K", u: 1 }, { label: "L", u: 1 }, { label: ";", u: 1 }, { label: "'", u: 1 },
+    { label: "ENTER", u: 1.65 },
+  ],
+  [
+    { label: "SHIFT", u: 2.15 }, { label: "Z", u: 1 }, { label: "X", u: 1 }, { label: "C", u: 1 },
+    { label: "V", u: 1 }, { label: "B", u: 1 }, { label: "N", u: 1 }, { label: "M", u: 1 },
+    { label: ",", u: 1 }, { label: ".", u: 1 }, { label: "/", u: 1 }, { label: "SHIFT", u: 2.15 },
+  ],
+  [
+    { label: "CTRL", u: 1.15 }, { label: "FN", u: 1 }, { label: "WIN", u: 1 }, { label: "ALT", u: 1.1 },
+    { label: "SPACE", u: 5.1 },
+    { label: "ALT", u: 1 }, { label: "PEN", u: 1.15 },
+    { label: "◀", u: 0.9 }, { label: "▲▼", u: 1.0 }, { label: "▶", u: 0.9 },
+  ],
+];
+
+export type KeyboardTextureVariant =
+  | "tkl"
+  | "laptop"
+  | "laptop_pro_studio"
+  | "laptop_ultrabook"
+  | "laptop_gaming"
+  | "laptop_rugged"
+  | "laptop_convertible";
+
+function getKeyboardLayoutSpec(variant: KeyboardTextureVariant): {
+  rows: KeyDef[][];
+  maxUnits: number;
+} {
+  switch (variant) {
+    case "tkl":
+      return { rows: TKL_ROWS, maxUnits: 18.4 };
+    case "laptop_pro_studio":
+      return { rows: LAPTOP_PRO_STUDIO_ROWS, maxUnits: 14.5 };
+    case "laptop_ultrabook":
+      return { rows: LAPTOP_PRO_STUDIO_ROWS, maxUnits: 14.5 };
+    case "laptop_gaming":
+      return { rows: LAPTOP_GAMING_ROWS, maxUnits: 16.9 };
+    case "laptop_rugged":
+      return { rows: LAPTOP_RUGGED_ROWS, maxUnits: 15.2 };
+    case "laptop_convertible":
+      return { rows: LAPTOP_CONVERTIBLE_ROWS, maxUnits: 14.3 };
+    default:
+      return { rows: LAPTOP_ROWS, maxUnits: 15 };
+  }
+}
+
+export function getKeyboardTexture(variant: KeyboardTextureVariant): THREE.CanvasTexture {
+  const key = `keyboard:v2:${variant}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -261,48 +454,151 @@ export function getKeyboardTexture(variant: "tkl" | "laptop"): THREE.CanvasTextu
   const ctx = canvas.getContext("2d");
 
   if (ctx) {
-    ctx.fillStyle = "#101319";
+    const bgByVariant: Record<KeyboardTextureVariant, string> = {
+      tkl: "#101319",
+      laptop: "#101319",
+      laptop_pro_studio: "#0c0e13",
+      laptop_ultrabook: "#161b24",
+      laptop_gaming: "#0b0d12",
+      laptop_rugged: "#0d0f13",
+      laptop_convertible: "#141a24",
+    };
+    ctx.fillStyle = bgByVariant[variant];
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    const rows = variant === "tkl" ? TKL_ROWS : LAPTOP_ROWS;
-    const maxUnits = variant === "tkl" ? 18.4 : 15;
-    const padX = 16;
+    const { rows, maxUnits } = getKeyboardLayoutSpec(variant);
+    const padX = variant === "laptop_ultrabook" ? 10 : 16;
     const padY = 14;
     const usableW = canvas.width - padX * 2;
     const usableH = canvas.height - padY * 2;
-    const rowH = usableH / rows.length;
+    const isSlimFnRow = variant === "laptop_ultrabook" || variant === "laptop_convertible";
+    const rowWeights = rows.map((_, i) => (isSlimFnRow && i === 0 ? 0.72 : 1));
+    const totalWeight = rowWeights.reduce((a, b) => a + b, 0);
     const unitW = usableW / maxUnits;
-    const gap = 4;
+    const gap = variant === "laptop_ultrabook" ? 2.5 : variant === "laptop_convertible" ? 5 : 4;
+    const cornerRadius =
+      variant === "laptop_convertible"
+        ? 8
+        : variant === "laptop_ultrabook"
+          ? 3
+          : variant === "laptop_gaming"
+            ? 4
+            : 5;
 
+    let curY = padY;
     rows.forEach((row, rIdx) => {
+      const rowH = (usableH * rowWeights[rIdx]!) / totalWeight;
       let curX = padX;
-      const y = padY + rIdx * rowH + gap * 0.5;
+      const y = curY + gap * 0.5;
       const h = rowH - gap;
 
       row.forEach((k) => {
         const w = k.u * unitW - gap;
         if (k.label !== "") {
-          const isAccent = k.label === "ESC" || k.label === "ENTER";
-          ctx.fillStyle = isAccent ? "#b85d19" : "#222731";
+          let fill = "#222731";
+          let stroke = "#343b48";
+          let textColor = "#edf1f5";
+
+          if (variant === "tkl" || variant === "laptop") {
+            const isAccent = k.label === "ESC" || k.label === "ENTER";
+            fill = isAccent ? "#b85d19" : "#222731";
+            stroke = isAccent ? "#e58f3c" : "#343b48";
+          } else if (variant === "laptop_pro_studio") {
+            fill = "#161920";
+            stroke = "#262c37";
+            textColor = "#e2e8f0";
+          } else if (variant === "laptop_ultrabook") {
+            fill = "#333b48";
+            stroke = "#4b5668";
+            textColor = "#f1f5f9";
+          } else if (variant === "laptop_gaming") {
+            const isWasd = k.label === "W" || k.label === "A" || k.label === "S" || k.label === "D";
+            const isArrow = k.label === "▲" || k.label === "▼" || k.label === "◀" || k.label === "▶";
+            const isMacro = k.label.startsWith("M") && k.label.length === 2;
+            fill = isWasd ? "#2c1420" : isMacro ? "#1d1c2b" : "#181c25";
+            stroke = isWasd ? "#f43f5e" : isArrow ? "#fb7185" : isMacro ? "#818cf8" : "#2d3545";
+            textColor = isWasd ? "#fda4af" : isArrow ? "#fda4af" : isMacro ? "#a5b4fc" : "#e2e8f0";
+          } else if (variant === "laptop_rugged") {
+            fill = "#181b21";
+            stroke = "#2b303a";
+            textColor = k.label === "FN" ? "#38bdf8" : "#dce3ec";
+          } else if (variant === "laptop_convertible") {
+            const isPenKey = k.label === "PEN";
+            fill = isPenKey ? "#19334d" : "#263040";
+            stroke = isPenKey ? "#38bdf8" : "#3d4c63";
+            textColor = isPenKey ? "#7dd3fc" : "#f1f5f9";
+          }
+
+          ctx.fillStyle = fill;
           ctx.beginPath();
-          ctx.roundRect(curX, y, Math.max(4, w), h, 5);
+          ctx.roundRect(curX, y, Math.max(4, w), h, cornerRadius);
           ctx.fill();
 
-          ctx.strokeStyle = isAccent ? "#e58f3c" : "#343b48";
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = variant === "laptop_gaming" && (k.label === "W" || k.label === "A" || k.label === "S" || k.label === "D") ? 2.4 : 1.5;
           ctx.stroke();
 
-          if (k.label !== "SPACE") {
-            ctx.fillStyle = "#edf1f5";
-            ctx.font = k.label.length > 2 ? "600 11px monospace" : "600 15px sans-serif";
+          // Subtle sculpted bottom bevel on ThinkPad / Rugged keys
+          if (variant === "laptop_rugged") {
+            ctx.strokeStyle = "rgba(255,255,255,0.07)";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(curX + 5, y + h - 3);
+            ctx.quadraticCurveTo(curX + w / 2, y + h + 1, curX + w - 5, y + h - 3);
+            ctx.stroke();
+          }
+
+          // Touch ID sensor ring on Pro Studio top-right key
+          if (variant === "laptop_pro_studio" && k.label === "◉") {
+            ctx.strokeStyle = "#475569";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(curX + w / 2, y + h / 2, Math.min(w, h) * 0.28, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (variant === "laptop_ultrabook" && k.label === "◉") {
+            // Subtle LED dot on Ultrabook power key
+            ctx.fillStyle = "#7dd3fc";
+            ctx.beginPath();
+            ctx.arc(curX + w / 2, y + h / 2, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (k.label !== "SPACE") {
+            ctx.fillStyle = textColor;
+            ctx.font =
+              k.label.length > 2
+                ? "600 10.5px monospace"
+                : variant === "laptop_gaming"
+                  ? "700 15px sans-serif"
+                  : "600 14px sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(k.label, curX + w / 2, y + h / 2 + 1);
           }
+
+          // Green CapsLock LED indicator on Rugged Workstation
+          if (variant === "laptop_rugged" && k.label === "CAPS") {
+            ctx.fillStyle = "#34d399";
+            ctx.beginPath();
+            ctx.arc(curX + 10, y + 9, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
         curX += k.u * unitW;
       });
+      curY += rowH;
     });
+
+    // Subtle TrackPoint recess ring between G, H, and B on Rugged Workstation
+    if (variant === "laptop_rugged") {
+      const tpX = padX + 6.8 * unitW;
+      const tpY = padY + (usableH * 3.92) / totalWeight;
+      ctx.fillStyle = "#090b0e";
+      ctx.beginPath();
+      ctx.arc(tpX, tpY, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(225, 29, 72, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -312,8 +608,8 @@ export function getKeyboardTexture(variant: "tkl" | "laptop"): THREE.CanvasTextu
   return tex;
 }
 
-export function getKeyboardRgbGlowTexture(variant: "tkl" | "laptop"): THREE.CanvasTexture {
-  const key = `keyboard:rgb:${variant}`;
+export function getKeyboardRgbGlowTexture(variant: KeyboardTextureVariant): THREE.CanvasTexture {
+  const key = `keyboard:rgb:v2:${variant}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
@@ -327,53 +623,71 @@ export function getKeyboardRgbGlowTexture(variant: "tkl" | "laptop"): THREE.Canv
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const rainbow = ctx.createLinearGradient(0, 0, canvas.width, 0);
-    rainbow.addColorStop(0.0, "#ff2a6d");
-    rainbow.addColorStop(0.18, "#ff8a00");
-    rainbow.addColorStop(0.35, "#ffe600");
-    rainbow.addColorStop(0.52, "#00f57a");
-    rainbow.addColorStop(0.7, "#00e5ff");
-    rainbow.addColorStop(0.86, "#4d6bff");
-    rainbow.addColorStop(1.0, "#e040fb");
+    if (variant === "laptop_pro_studio" || variant === "laptop_ultrabook") {
+      rainbow.addColorStop(0.0, "#e2e8f0");
+      rainbow.addColorStop(0.5, "#bae6fd");
+      rainbow.addColorStop(1.0, "#e2e8f0");
+    } else if (variant === "laptop_rugged") {
+      rainbow.addColorStop(0.0, "#f8fafc");
+      rainbow.addColorStop(0.5, "#e2e8f0");
+      rainbow.addColorStop(1.0, "#cbd5e1");
+    } else if (variant === "laptop_convertible") {
+      rainbow.addColorStop(0.0, "#38bdf8");
+      rainbow.addColorStop(0.5, "#818cf8");
+      rainbow.addColorStop(1.0, "#38bdf8");
+    } else {
+      rainbow.addColorStop(0.0, "#ff2a6d");
+      rainbow.addColorStop(0.18, "#ff8a00");
+      rainbow.addColorStop(0.35, "#ffe600");
+      rainbow.addColorStop(0.52, "#00f57a");
+      rainbow.addColorStop(0.7, "#00e5ff");
+      rainbow.addColorStop(0.86, "#4d6bff");
+      rainbow.addColorStop(1.0, "#e040fb");
+    }
 
-    const rows = variant === "tkl" ? TKL_ROWS : LAPTOP_ROWS;
-    const maxUnits = variant === "tkl" ? 18.4 : 15;
-    const padX = 16;
+    const { rows, maxUnits } = getKeyboardLayoutSpec(variant);
+    const padX = variant === "laptop_ultrabook" ? 10 : 16;
     const padY = 14;
     const usableW = canvas.width - padX * 2;
     const usableH = canvas.height - padY * 2;
-    const rowH = usableH / rows.length;
+    const isSlimFnRow = variant === "laptop_ultrabook" || variant === "laptop_convertible";
+    const rowWeights = rows.map((_, i) => (isSlimFnRow && i === 0 ? 0.72 : 1));
+    const totalWeight = rowWeights.reduce((a, b) => a + b, 0);
     const unitW = usableW / maxUnits;
-    const gap = 4;
+    const gap = variant === "laptop_ultrabook" ? 2.5 : variant === "laptop_convertible" ? 5 : 4;
 
+    let curY = padY;
     rows.forEach((row, rIdx) => {
+      const rowH = (usableH * rowWeights[rIdx]!) / totalWeight;
       let curX = padX;
-      const y = padY + rIdx * rowH + gap * 0.5;
+      const y = curY + gap * 0.5;
       const h = rowH - gap;
 
       row.forEach((k) => {
         const w = k.u * unitW - gap;
         if (k.label !== "") {
-          // Bright rainbow under-keycap halo
+          const isGamingWasd =
+            variant === "laptop_gaming" &&
+            (k.label === "W" || k.label === "A" || k.label === "S" || k.label === "D");
+
           ctx.save();
-          ctx.shadowColor = "#ffffff";
-          ctx.shadowBlur = 10;
-          ctx.strokeStyle = rainbow;
-          ctx.lineWidth = 5;
+          ctx.shadowColor = isGamingWasd ? "#ff2a6d" : "#ffffff";
+          ctx.shadowBlur = isGamingWasd ? 16 : 10;
+          ctx.strokeStyle = isGamingWasd ? "#ff2a6d" : rainbow;
+          ctx.lineWidth = isGamingWasd ? 6 : 5;
           ctx.beginPath();
           ctx.roundRect(curX - 1, y - 1, Math.max(4, w) + 2, h + 2, 6);
           ctx.stroke();
           ctx.restore();
 
-          // Dark keycap top so the rainbow glow pops around every key
           ctx.fillStyle = "#080a0e";
           ctx.beginPath();
           ctx.roundRect(curX + 2, y + 2, Math.max(2, w - 4), Math.max(2, h - 4), 4);
           ctx.fill();
 
-          // Glowing keycap legend
-          if (k.label !== "SPACE") {
-            ctx.fillStyle = rainbow;
-            ctx.font = k.label.length > 2 ? "600 11px monospace" : "600 15px sans-serif";
+          if (k.label !== "SPACE" && k.label !== "◉") {
+            ctx.fillStyle = isGamingWasd ? "#ff6b93" : rainbow;
+            ctx.font = k.label.length > 2 ? "600 10.5px monospace" : "600 14px sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(k.label, curX + w / 2, y + h / 2 + 1);
@@ -381,6 +695,7 @@ export function getKeyboardRgbGlowTexture(variant: "tkl" | "laptop"): THREE.Canv
         }
         curX += k.u * unitW;
       });
+      curY += rowH;
     });
   }
 

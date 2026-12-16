@@ -276,8 +276,9 @@ export function LaptopModel({
   const openLidH = style === "gaming" ? Math.max(d - 0.018, d * 0.9) : d;
   const activeSrc = sharedScreen && spanSlice ? sharedScreen : null;
   const screenMode = activeSrc ? activeSrc.screenMode : (item.screenMode ?? "animated");
-  const keyMap = useMemo(() => getKeyboardTexture("laptop"), []);
-  const rgbMap = useMemo(() => getKeyboardRgbGlowTexture("laptop"), []);
+  const kbVariant = `laptop_${style}` as const;
+  const keyMap = useMemo(() => getKeyboardTexture(kbVariant), [kbVariant]);
+  const rgbMap = useMemo(() => getKeyboardRgbGlowTexture(kbVariant), [kbVariant]);
   const glowTex = useMemo(() => getRgbGlowTexture(), []);
   const rgbOn = Boolean(item.rgbEnabled) && isOpen;
   const isDark = lightingMood === "late_night";
@@ -356,9 +357,11 @@ export function LaptopModel({
   const kbWidth =
     style === "ultrabook"
       ? w * 0.91
-      : style === "pro_studio"
-        ? w * 0.78
-        : w * 0.86;
+      : style === "gaming"
+        ? w * 0.89
+        : style === "pro_studio"
+          ? w * 0.78
+          : w * 0.86;
   const kbDepth = style === "gaming" ? d * 0.42 : d * 0.44;
   const kbZ = style === "gaming" ? -d * 0.08 : -d * 0.12;
   const trackpadW = style === "pro_studio" ? w * 0.38 : style === "rugged" ? w * 0.28 : w * 0.34;
