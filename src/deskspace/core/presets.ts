@@ -4,6 +4,7 @@ import type {
   DeskItemKind,
   DeskSpec,
   LightingMood,
+  MonitorStyleKind,
   RoomThemeSpec,
 } from "./types";
 
@@ -144,12 +145,21 @@ export interface SizePresetOption {
   heightCm: number;
 }
 
+export const MONITOR_STYLE_DEFAULTS: Record<MonitorStyleKind, Partial<DeskItem>> = {
+  studio_pro: { monitorStyle: "studio_pro", standType: "center_foot", monitorCurve: 0, finishColor: "#bfc5cf", rgbEnabled: false },
+  gaming_oled: { monitorStyle: "gaming_oled", standType: "wide_legs", monitorCurve: 0, finishColor: "#141821", rgbEnabled: true },
+  ultrawide: { monitorStyle: "ultrawide", standType: "center_foot", monitorCurve: 45, finishColor: "#2d3440", rgbEnabled: false },
+  creator_hdr: { monitorStyle: "creator_hdr", standType: "center_foot", monitorCurve: 0, finishColor: "#1f242d", rgbEnabled: false },
+  office_minimal: { monitorStyle: "office_minimal", standType: "center_foot", monitorCurve: 0, finishColor: "#2d3440", rgbEnabled: false },
+};
+
 export const CATEGORY_SIZE_PRESETS: Record<DeskItemKind, readonly SizePresetOption[]> = {
   monitor: [
-    { id: "24", label: '24"', widthCm: 54, depthCm: 18, heightCm: 40 },
-    { id: "27", label: '27"', widthCm: 61, depthCm: 20, heightCm: 44 },
-    { id: "32", label: '32"', widthCm: 71, depthCm: 22, heightCm: 49 },
-    { id: "34", label: '34" UW', widthCm: 81, depthCm: 23, heightCm: 45 },
+    { id: "studio_pro", label: '27" Studio Pro', widthCm: 62, depthCm: 17, heightCm: 48 },
+    { id: "gaming_oled", label: '27" Gaming OLED', widthCm: 61, depthCm: 22, heightCm: 45 },
+    { id: "ultrawide", label: '34" Ultrawide', widthCm: 81, depthCm: 23, heightCm: 45 },
+    { id: "creator_hdr", label: '32" Creator HDR', widthCm: 72, depthCm: 24, heightCm: 50 },
+    { id: "office_minimal", label: '24" Office Slim', widthCm: 54, depthCm: 17, heightCm: 40 },
   ],
   laptop: [
     { id: "ultrabook", label: '13" Ultrabook', widthCm: 30.4, depthCm: 21.5, heightCm: 1.2 },
@@ -397,7 +407,7 @@ export const DEFAULT_DEMO_ITEMS: readonly DeskItem[] = [
   {
     id: "item-monitor-1",
     kind: "monitor",
-    label: '34" UW',
+    label: '34" Ultrawide',
     widthCm: 75,
     depthCm: 23,
     heightCm: 45,
@@ -405,6 +415,8 @@ export const DEFAULT_DEMO_ITEMS: readonly DeskItem[] = [
     zCm: -24,
     rotationDeg: 0,
     placement: "on_desk",
+    monitorStyle: "ultrawide",
+    monitorCurve: 35,
     standType: "center_foot",
     bezelColor: "#11151c",
     screenMode: "animated",

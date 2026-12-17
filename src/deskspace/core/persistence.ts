@@ -106,6 +106,7 @@ const KNOWN_ITEM_EXTRA_KEYS: readonly (keyof DeskItem)[] = [
   "lidOpen",
   "lidAngleDeg",
   "laptopTiltDeg",
+  "monitorStyle",
   "standType",
   "bezelColor",
   "monitorCurve",

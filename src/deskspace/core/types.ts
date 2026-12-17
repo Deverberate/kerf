@@ -72,6 +72,13 @@ export type KeyboardStyleKind = "custom_mech" | "tkl" | "full" | "compact_60" | 
 
 export type LaptopStyleKind = "pro_studio" | "ultrabook" | "gaming" | "convertible" | "rugged";
 
+export type MonitorStyleKind =
+  | "studio_pro"
+  | "gaming_oled"
+  | "ultrawide"
+  | "creator_hdr"
+  | "office_minimal";
+
 export interface ClearanceSpec {
   rearCm?: number;
   frontCm?: number;
@@ -132,6 +139,7 @@ export interface DeskItem {
   laptopTiltDeg?: number;
 
   /** Monitor specific */
+  monitorStyle?: MonitorStyleKind;
   standType?: "center_foot" | "wide_legs" | "arm_plate";
   bezelColor?: string;
   monitorCurve?: number;

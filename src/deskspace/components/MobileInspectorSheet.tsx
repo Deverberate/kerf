@@ -29,6 +29,7 @@ import {
   ITEM_TEMPLATES,
   LID_MARK_OPTIONS,
   MARK_COLOR_OPTIONS,
+  MONITOR_STYLE_DEFAULTS,
   SCREEN_PATTERNS,
 } from "../core/presets";
 import type {
@@ -557,7 +558,14 @@ export function MobileInspectorSheet({
                                   p.id === "convertible" ||
                                   p.id === "rugged")
                               ? { laptopStyle: p.id }
-                              : {}),
+                              : selectedItem.kind === "monitor" &&
+                                  (p.id === "studio_pro" ||
+                                    p.id === "gaming_oled" ||
+                                    p.id === "ultrawide" ||
+                                    p.id === "creator_hdr" ||
+                                    p.id === "office_minimal")
+                                ? MONITOR_STYLE_DEFAULTS[p.id]
+                                : {}),
                       })
                     }
                     className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[10px] text-white/85"
@@ -922,6 +930,93 @@ export function MobileInspectorSheet({
 
               {selectedItem.kind === "monitor" && (
                 <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-1.5">
+                    <span className="font-mono text-[9px] uppercase text-white/50">
+                      Monitor Type
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: "studio_pro", label: "Studio Pro" },
+                          { id: "gaming_oled", label: "Gaming OLED" },
+                          { id: "ultrawide", label: "Ultrawide" },
+                          { id: "creator_hdr", label: "Creator HDR" },
+                          { id: "office_minimal", label: "Office Slim" },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            const preset = CATEGORY_SIZE_PRESETS.monitor.find(
+                              (p) => p.id === st.id,
+                            );
+                            onUpdateSelected({
+                              ...MONITOR_STYLE_DEFAULTS[st.id],
+                              ...(preset
+                                ? {
+                                    label: preset.label,
+                                    widthCm: preset.widthCm,
+                                    depthCm: preset.depthCm,
+                                    heightCm: preset.heightCm,
+                                  }
+                                : {}),
+                            });
+                          }}
+                          className={cx(
+                            "rounded-full border px-2 py-1 font-mono text-[9.5px]",
+                            (selectedItem.monitorStyle ??
+                              (selectedItem.widthCm >= 74 ? "ultrawide" : "office_minimal")) ===
+                              st.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/65",
+                          )}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                    onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                    className={cx(
+                      "inline-flex items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
+                      selectedItem.rgbEnabled
+                        ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                        : "border-white/15 bg-white/5 text-white/60",
+                    )}
+                  >
+                    <span>RGB Rear Bias Lighting</span>
+                    <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
+                  </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[9px] uppercase text-white/50">Stand</span>
+                    <div className="flex gap-1">
+                      {(
+                        [
+                          { id: "center_foot", label: "Center" },
+                          { id: "wide_legs", label: "V-Legs" },
+                          { id: "arm_plate", label: "Arm" },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => onUpdateSelected({ standType: st.id })}
+                          className={cx(
+                            "rounded-full border px-2.5 py-1 font-mono text-[9.5px]",
+                            (selectedItem.standType ?? "center_foot") === st.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/65",
+                          )}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[9px] uppercase text-white/50">Orientation</span>
                     <div className="flex gap-1">

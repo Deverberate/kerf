@@ -6,7 +6,7 @@ import type { ItemClearanceStatus } from "../core/clearanceMath";
 import { effectiveBaseDimensions } from "../core/fitMath";
 import type { SharedScreenSource, SpanSlice } from "../core/screenSpan";
 import type { DeskItem, ItemFitStatus, LightingMood, RenderStyle } from "../core/types";
-import { applyRenderStyleToGroup } from "./toonStyle";
+import { applyRenderStyleToGroup, optimizeGroupForPerformance } from "./toonStyle";
 import { CM_TO_M, ContactShadowPlane } from "./items/itemHelpers";
 import { LaptopModel, LaptopStandModel, MonitorModel, PhoneModel } from "./items/DisplayModels";
 import {
@@ -414,6 +414,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
     const root = groupRef.current;
     if (!root) return;
     applyRenderStyleToGroup(root, renderStyle);
+    optimizeGroupForPerformance(root, isLowEnd || renderStyle !== "studio", true);
     root.traverse((obj) => {
       if (
         (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Sprite) &&
@@ -427,6 +428,8 @@ export const DeskItemMesh = memo(function DeskItemMesh({
     item.kind,
     item.panelLook,
     item.rgbEnabled,
+    item.monitorStyle,
+    item.standType,
     item.monitorCurve,
     item.chairStyle,
     item.chairHeadrest,
@@ -542,6 +545,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
               d={d}
               h={h}
               lightingMood={lightingMood}
+              reducedMotion={reducedMotion}
               hasPcCase={hasPcCase}
               hasDisplaySource={hasDisplaySource}
               spanSlice={spanSlice}
