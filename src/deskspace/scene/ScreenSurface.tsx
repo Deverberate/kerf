@@ -70,22 +70,23 @@ const FRAG_SHADER = /* glsl */ `
     vec3 col = base;
 
     if (uStyle == 0) {
-      // Pure OLED Aurora: fast 2-octave FBM ribbons with squared-distance falloff
-      float flow = fbm2(vec2(p.x * 1.25 + uTime * 0.05, p.y * 1.6 - uTime * 0.035));
-      float w1 = sin(uv.x * 3.0 + uTime * 0.34 + flow * 2.0) * 0.14 + (flow - 0.5) * 0.16;
-      float w2 = cos(uv.x * 4.1 - uTime * 0.26 + flow * 1.6) * 0.11 - (flow - 0.5) * 0.13;
-      float d1 = (uv.y - (0.56 + w1)) * 3.2;
-      float d2 = (uv.y - (0.37 + w2)) * 3.8;
-      float ds = (uv.y - (0.51 + w1 * 0.7)) * 9.5;
-      float band1 = exp(-(d1 * d1));
-      float band2 = exp(-(d2 * d2));
-      float sheen = exp(-(ds * ds)) * 0.28;
+      // Pure OLED Aurora: flowing 2-octave FBM ribbons with clear wave drift & breathing shimmer
+      float flow = fbm2(vec2(p.x * 1.25 + uTime * 0.28, p.y * 1.6 - uTime * 0.16));
+      float w1 = sin(uv.x * 3.4 + uTime * 0.95 + flow * 2.2) * 0.16 + (flow - 0.5) * 0.18;
+      float w2 = cos(uv.x * 4.3 - uTime * 0.78 + flow * 1.8) * 0.13 - (flow - 0.5) * 0.15;
+      float d1 = (uv.y - (0.56 + w1)) * 3.1;
+      float d2 = (uv.y - (0.37 + w2)) * 3.6;
+      float ds = (uv.y - (0.51 + w1 * 0.75)) * 9.0;
+      float shimmer = 0.85 + 0.18 * sin(uTime * 1.4 + uv.x * 5.0);
+      float band1 = exp(-(d1 * d1)) * shimmer;
+      float band2 = exp(-(d2 * d2)) * (1.0 + 0.16 * cos(uTime * 1.15 - uv.x * 4.2));
+      float sheen = exp(-(ds * ds)) * 0.34;
 
-      vec3 warmMix = mix(uColor, vec3(0.98, 0.55, 0.24), 0.36);
-      vec3 coolMix = mix(uColor, vec3(0.24, 0.78, 0.98), 0.48);
-      vec3 highlight = mix(coolMix, vec3(1.0), 0.45);
-      col += coolMix * band1 * 0.80 + warmMix * band2 * 0.54 + highlight * sheen;
-      col += uColor * 0.16 * smoothstep(0.0, 1.0, 1.0 - abs(uv.y - 0.5) * 1.5);
+      vec3 warmMix = mix(uColor, vec3(0.98, 0.55, 0.24), 0.38);
+      vec3 coolMix = mix(uColor, vec3(0.24, 0.78, 0.98), 0.50);
+      vec3 highlight = mix(coolMix, vec3(1.0), 0.48);
+      col += coolMix * band1 * 0.86 + warmMix * band2 * 0.58 + highlight * sheen;
+      col += uColor * 0.18 * smoothstep(0.0, 1.0, 1.0 - abs(uv.y - 0.5) * 1.5);
     } else if (uStyle == 1) {
       // Silk Topographic Drift: 2-octave warped noise + sub-pixel contour lines
       float n1 = fbm2(p * 1.55 + vec2(uTime * 0.045, -uTime * 0.03));
@@ -117,8 +118,8 @@ const FRAG_SHADER = /* glsl */ `
       }
       col += uColor * 0.16 * (1.0 - uv.y);
     } else if (uStyle == 3) {
-      // Precision Studio CAD Grid: major + minor lines + radial pulse + node sparkles
-      vec2 coord = p * 7.5;
+      // Precision Studio CAD Grid: scrolling grid + crisp expanding radar pulse + glowing nodes
+      vec2 coord = p * 7.5 + vec2(0.0, uTime * 0.42);
       vec2 fw = max(fwidth(coord), vec2(0.01));
       vec2 minorGrid = abs(fract(coord * 2.0 - 0.5) - 0.5) / (fw * 2.0);
       float minorLine = 1.0 - min(min(minorGrid.x, minorGrid.y), 1.0);
@@ -126,36 +127,38 @@ const FRAG_SHADER = /* glsl */ `
       float majorLine = 1.0 - min(min(majorGrid.x, majorGrid.y), 1.0);
 
       float rDist = length(p);
-      float wave = 0.5 + 0.5 * sin(rDist * 9.0 - uTime * 1.6);
-      float pulse = mix(0.45, 1.15, wave * wave);
+      float wave = 0.5 + 0.5 * sin(rDist * 11.0 - uTime * 3.2);
+      float crest = wave * wave * wave;
+      float pulse = mix(0.42, 1.65, crest);
+      float ringGlow = exp(-pow(fract(rDist * 1.9 - uTime * 0.55) - 0.5, 2.0) * 90.0) * 0.45;
 
       vec2 nodeFrac = abs(fract(coord + 0.5) - 0.5);
-      float nodeDot = 1.0 - smoothstep(0.0016, 0.0064, dot(nodeFrac, nodeFrac));
-      col += uColor * (minorLine * 0.14 + majorLine * 0.42 * pulse + nodeDot * 0.35 * pulse);
-      col += uColor * 0.09 * exp(-rDist * 1.8);
+      float nodeDot = 1.0 - smoothstep(0.0016, 0.0072, dot(nodeFrac, nodeFrac));
+      col += uColor * (minorLine * 0.16 + majorLine * 0.46 * pulse + nodeDot * 0.48 * pulse + ringGlow);
+      col += uColor * 0.10 * exp(-rDist * 1.7);
     } else {
-      // Deep-Space Nebula + 2-Layer Parallax Starfield
-      float neb = fbm2(p * 2.2 + vec2(uTime * 0.015, -uTime * 0.01));
-      vec3 nebCol = mix(uColor, vec3(0.68, 0.38, 0.92), neb * 0.45);
-      col += nebCol * (neb * neb) * 0.54;
+      // Deep-Space Nebula + 2-Layer Drifting & Twinkling Parallax Starfield
+      float neb = fbm2(p * 2.2 + vec2(uTime * 0.14, -uTime * 0.08));
+      vec3 nebCol = mix(uColor, vec3(0.68, 0.38, 0.92), neb * 0.48);
+      col += nebCol * (neb * neb) * 0.58;
 
       for (int layer = 0; layer < 2; layer++) {
         float fl = float(layer);
-        float scale = 15.0 + fl * 16.0;
-        vec2 st = p * scale + vec2(uTime * (0.04 + fl * 0.03), fl * 7.3);
+        float scale = 14.0 + fl * 15.0;
+        vec2 st = p * scale + vec2(uTime * (0.42 + fl * 0.32), uTime * (0.08 + fl * 0.06) + fl * 7.3);
         vec2 id = floor(st);
         vec2 f = fract(st) - 0.5;
         float r = hash12(id + fl * 41.7);
-        if (r > 0.72) {
+        if (r > 0.70) {
           vec2 jitter = vec2(hash12(id + 1.3) - 0.5, hash12(id + 9.7) - 0.5) * 0.55;
           vec2 dVec = f - jitter;
           float d2 = dot(dVec, dVec);
-          float twinkle = 0.65 + 0.35 * sin(uTime * (1.2 + fl * 0.5) + r * 31.4);
-          float core = smoothstep(0.02, 0.0004, d2);
-          float flare = (r > 0.91) ? exp(-abs(dVec.x) * 26.0 - abs(dVec.y) * 6.0) + exp(-abs(dVec.y) * 26.0 - abs(dVec.x) * 6.0) : 0.0;
-          float starIntensity = (core + flare * 0.45) * twinkle * (1.0 - fl * 0.22);
+          float twinkle = 0.35 + 0.65 * (0.5 + 0.5 * sin(uTime * (2.6 + fl * 1.2) + r * 31.4));
+          float core = smoothstep(0.024, 0.0004, d2);
+          float flare = (r > 0.90) ? exp(-abs(dVec.x) * 24.0 - abs(dVec.y) * 5.5) + exp(-abs(dVec.y) * 24.0 - abs(dVec.x) * 5.5) : 0.0;
+          float starIntensity = (core + flare * 0.55) * twinkle * (1.0 - fl * 0.20);
           vec3 starCol = mix(uColor, vec3(1.0), 0.65 + 0.35 * fract(r * 13.7));
-          col += starCol * starIntensity * 0.85;
+          col += starCol * starIntensity * 0.95;
         }
       }
     }
