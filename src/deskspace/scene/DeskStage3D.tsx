@@ -3440,7 +3440,11 @@ function CameraRig({
       controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLook.z, dampSpeed, delta);
       camera.up.lerp(_targetUp, reducedMotion ? 1 : 1 - Math.exp(-dampSpeed * Math.min(delta, 0.05))).normalize();
 
-      if ((cameraMode !== "sweep" || reducedMotion) && camera.position.distanceTo(_targetPos) < 0.01) {
+      if (
+        (cameraMode !== "sweep" || reducedMotion) &&
+        camera.position.distanceTo(_targetPos) < 0.01 &&
+        controls.target.distanceTo(_targetLook) < 0.01
+      ) {
         presetTransitionRef.current = false;
       } else {
         invalidate();
