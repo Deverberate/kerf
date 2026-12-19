@@ -7,8 +7,10 @@ import {
   Check,
   ChevronDown,
   Command,
+  ExternalLink,
   Eye,
   EyeOff,
+  Github,
   LocateFixed,
   MessageSquare,
   MoreHorizontal,
@@ -2767,7 +2769,7 @@ export function DeskSpaceApp() {
                 type="button"
                 aria-expanded={moreMenuOpen}
                 aria-label="More studio tools"
-                title="Feedback & Zen Mode"
+                title="Feedback, Zen Mode & GitHub"
                 onClick={() => {
                   setMoreMenuOpen((o) => !o);
                   setSceneMenuOpen(false);
@@ -2817,6 +2819,19 @@ export function DeskSpaceApp() {
                   </span>
                   <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] text-white/55">H</kbd>
                 </button>
+                <a
+                  href="https://github.com/Deverberate/kerf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMoreMenuOpen(false)}
+                  className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left font-mono text-[11px] text-white/85 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  <span className="flex items-center gap-2">
+                    <Github className="size-3.5 text-white/70" aria-hidden="true" />
+                    <span>GitHub</span>
+                  </span>
+                  <ExternalLink className="size-3 text-white/45" aria-hidden="true" />
+                </a>
               </div>
             </div>
           </div>
