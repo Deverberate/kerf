@@ -5,6 +5,7 @@ import {
   GripVertical,
   Lightbulb,
   Lock,
+  Plus,
   RotateCw,
   Sparkles,
   Trash2,
@@ -27,6 +28,7 @@ import {
   LID_MARK_OPTIONS,
   MARK_COLOR_OPTIONS,
   MONITOR_STYLE_DEFAULTS,
+  PC_CASE_STYLE_DEFAULTS,
   SCREEN_PATTERNS,
 } from "../core/presets";
 import type {
@@ -41,6 +43,7 @@ import type {
   SurfaceFinishStyle,
 } from "../core/types";
 import { cmToDisplay, displayToCm, formatLen, type LengthUnit } from "../core/units";
+import { ComponentStylePicker, getPresetStylePatch } from "./ComponentStylePicker";
 import { ReplaceItemPicker } from "./ReplaceItemPicker";
 import { StepperNumberInput } from "./StepperNumberInput";
 import { StudioSelect } from "./StudioSelect";
@@ -83,6 +86,7 @@ interface DesktopInspectorPanelProps {
   onDragMotion: () => void;
   onTriggerPopup: (label: string, color?: string) => void;
   onApplySuggestion: (itemId: string, xCm: number | null, zCm: number | null) => void;
+  onAddTable?: () => void;
 }
 
 export function DesktopInspectorPanel({
@@ -123,6 +127,7 @@ export function DesktopInspectorPanel({
   onDragMotion,
   onTriggerPopup,
   onApplySuggestion,
+  onAddTable,
 }: DesktopInspectorPanelProps) {
   return (
     <aside
@@ -405,7 +410,14 @@ export function DesktopInspectorPanel({
                                               p.id === "creator_hdr" ||
                                               p.id === "office_minimal")
                                           ? MONITOR_STYLE_DEFAULTS[p.id]
-                                          : {}),
+                                          : selectedItem.kind === "pc_case" &&
+                                              (p.id === "fishtank" ||
+                                                p.id === "airflow_mesh" ||
+                                                p.id === "wood_nordic" ||
+                                                p.id === "sff_itx" ||
+                                                p.id === "workstation")
+                                            ? PC_CASE_STYLE_DEFAULTS[p.id]
+                                            : getPresetStylePatch(selectedItem.kind, p.id)),
                         })
                       }
                       className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 font-mono text-[10px] text-white/80 hover:border-[#e58f3c] hover:text-white"
@@ -596,6 +608,10 @@ export function DesktopInspectorPanel({
 
           {inspectorTab === "mods" && (
             <div className="flex flex-col gap-2.5">
+              <ComponentStylePicker
+                selectedItem={selectedItem}
+                onUpdateSelected={onUpdateSelected}
+              />
               {selectedItem.kind === "lamp" && (
                 <button
                   type="button"
@@ -1124,6 +1140,53 @@ export function DesktopInspectorPanel({
 
               {(selectedItem.kind === "pc_case" || selectedItem.kind === "console") && (
                 <>
+                  {selectedItem.kind === "pc_case" && (
+                    <div className="flex flex-col gap-1">
+                      <span className="font-mono text-[9px] uppercase text-white/50">
+                        Chassis Style
+                      </span>
+                      <div className="grid grid-cols-3 gap-1">
+                        {(
+                          [
+                            { id: "fishtank", label: "Panoramic" },
+                            { id: "airflow_mesh", label: "Airflow" },
+                            { id: "wood_nordic", label: "Nordic" },
+                            { id: "sff_itx", label: "SFF ITX" },
+                            { id: "workstation", label: "Pro Tower" },
+                          ] as const
+                        ).map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => {
+                              const preset = CATEGORY_SIZE_PRESETS.pc_case.find(
+                                (p) => p.id === st.id,
+                              );
+                              onUpdateSelected({
+                                ...PC_CASE_STYLE_DEFAULTS[st.id],
+                                ...(preset
+                                  ? {
+                                      label: preset.label,
+                                      widthCm: preset.widthCm,
+                                      depthCm: preset.depthCm,
+                                      heightCm: preset.heightCm,
+                                    }
+                                  : {}),
+                              });
+                            }}
+                            className={cx(
+                              "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                              (selectedItem.pcCaseStyle ?? "fishtank") === st.id
+                                ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                                : "border-white/15 text-white/60 hover:text-white",
+                            )}
+                          >
+                            {st.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-[9px] uppercase text-white/50">Orientation</span>
                     <div className="flex gap-1">
@@ -1310,31 +1373,52 @@ export function DesktopInspectorPanel({
               )}
 
               {selectedItem.kind === "side_extension" && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[9px] uppercase text-white/50">Wing Type</span>
-                  <div className="flex gap-1">
-                    {(
-                      [
-                        { id: "l_wing", label: "L-Wing" },
-                        { id: "open_shelf", label: "Shelf" },
-                        { id: "peg_frame", label: "Peg" },
-                      ] as const
-                    ).map((st) => (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => onUpdateSelected({ extensionStyle: st.id })}
-                        className={cx(
-                          "rounded-full border px-2 py-0.5 font-mono text-[9px]",
-                          (selectedItem.extensionStyle ?? "l_wing") === st.id
-                            ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                            : "border-white/15 text-white/60",
-                        )}
-                      >
-                        {st.label}
-                      </button>
-                    ))}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[9px] uppercase text-white/50">Table Type</span>
+                    <div className="flex flex-wrap justify-end gap-1">
+                      {(
+                        [
+                          { id: "full_table", label: "Table" },
+                          { id: "l_wing", label: "L-Wing" },
+                          { id: "open_shelf", label: "Shelf" },
+                          { id: "peg_frame", label: "Peg" },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => onUpdateSelected({ extensionStyle: st.id })}
+                          className={cx(
+                            "rounded-full border px-2 py-0.5 font-mono text-[9px]",
+                            (selectedItem.extensionStyle ?? "l_wing") === st.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/60",
+                          )}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const deskColor =
+                        desk.material === "matte_black"
+                          ? "#14171c"
+                          : desk.material === "birch"
+                            ? "#8f7456"
+                            : "#2b1b12";
+                      onUpdateSelected({
+                        heightCm: desk.heightCm,
+                        finishColor: deskColor,
+                      });
+                    }}
+                    className="spring-pill rounded-xl border border-white/15 bg-white/5 py-1.5 font-mono text-[10px] text-white/80 hover:border-[#e58f3c]/60 hover:text-white"
+                  >
+                    Match Main Desk Height &amp; Finish
+                  </button>
                 </div>
               )}
 
@@ -1818,66 +1902,20 @@ export function DesktopInspectorPanel({
               )}
 
               {selectedItem.kind === "headphone_stand" && (
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[9px] uppercase text-white/50">Cradle</span>
-                    <div className="flex gap-1">
-                      {[
-                        { id: "u_arch", label: "U-Arch" },
-                        { id: "post", label: "Post" },
-                      ].map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() =>
-                            onUpdateSelected({ standStyle: opt.id as "u_arch" | "post" })
-                          }
-                          className={cx(
-                            "rounded-full border px-2.5 py-0.5 font-mono text-[10px]",
-                            (selectedItem.standStyle ?? "u_arch") === opt.id
-                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
-                              : "border-white/15 text-white/60",
-                          )}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {(selectedItem.lidOpen ?? true) && (
-                    <label className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[9px] uppercase text-white/50">Lid Angle</span>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min={75}
-                          max={140}
-                          step={1}
-                          value={selectedItem.lidAngleDeg ?? 108}
-                          onChange={(e) => onUpdateSelected({ lidAngleDeg: Number(e.target.value) })}
-                          className="h-1.5 w-24 cursor-pointer accent-[#e58f3c]"
-                        />
-                        <span className="w-8 text-right font-mono text-[10px] text-white/75">
-                          {Math.round(selectedItem.lidAngleDeg ?? 108)}°
-                        </span>
-                      </div>
-                    </label>
+                <button
+                  type="button"
+                  aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                  onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                  className={cx(
+                    "spring-pill inline-flex w-full items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
+                    selectedItem.rgbEnabled
+                      ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                      : "border-white/15 bg-white/5 text-white/60",
                   )}
-                  <button
-                    type="button"
-                    aria-pressed={Boolean(selectedItem.rgbEnabled)}
-                    onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
-                    className={cx(
-                      "spring-pill inline-flex w-full items-center justify-between rounded-xl border px-3 py-1.5 font-mono text-[10px]",
-                      selectedItem.rgbEnabled
-                        ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
-                        : "border-white/15 bg-white/5 text-white/60",
-                    )}
-                  >
-                    <span>RGB Headphones &amp; Stand</span>
-                    <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
-                  </button>
-                </div>
+                >
+                  <span>RGB Headphones &amp; Stand</span>
+                  <span>{selectedItem.rgbEnabled ? "ON" : "OFF"}</span>
+                </button>
               )}
 
               {selectedItem.kind === "notebook" && (
@@ -2226,6 +2264,24 @@ export function DesktopInspectorPanel({
               Center Desk in Room
             </button>
           )}
+          {onAddTable && (() => {
+            const extraTableCount = items.filter((it) => it.kind === "side_extension").length;
+            return (
+              <button
+                type="button"
+                onClick={onAddTable}
+                className="spring-pill inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#e58f3c]/50 bg-[#e58f3c]/15 py-1.5 font-mono text-[10px] font-medium text-white transition-colors hover:bg-[#e58f3c]/25"
+              >
+                <Plus className="size-3.5 text-[#e58f3c]" />
+                <span>Add Extra Table</span>
+                {extraTableCount > 0 && (
+                  <span className="rounded-full bg-[#e58f3c]/25 px-1.5 py-0.5 text-[9px] text-[#e58f3c]">
+                    {extraTableCount}
+                  </span>
+                )}
+              </button>
+            );
+          })()}
           <div className="flex items-center gap-1.5 pt-1">
             {(
               [

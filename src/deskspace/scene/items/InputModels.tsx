@@ -2,12 +2,13 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
-import type { DeskItem, KeyboardStyleKind, LightingMood } from "../../core/types";
+import type { DeskItem, KeyboardStyleKind, LightingMood, MousepadStyleKind, NotebookStyleKind, PianoStyleKind } from "../../core/types";
 import {
   getFabricTexture,
   getKeyboardRgbGlowTexture,
   getNotebookCoverTexture,
   getRgbGlowTexture,
+  getWoodGrainTexture,
 } from "../proceduralTextures";
 import { getRoundedBoxGeometry } from "../roundedBoxCache";
 import { SurfaceGlowPlane } from "./itemHelpers";
@@ -1271,47 +1272,300 @@ export function MouseModel({
 }
 
 export function MousepadModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
+  const style: MousepadStyleKind = item.mousepadStyle ?? "fabric_stitched";
   const fabricMap = useMemo(() => getFabricTexture(), []);
+  const padH = Math.max(0.0035, h);
+  const finish = item.finishColor ?? (style === "leather_felt" ? "#2a2623" : style === "glass_speed" ? "#161b24" : "#ffffff");
+  const accent = item.accentColor ?? "#38bdf8";
+  const borderT = 0.0032;
+
+  if (style === "glass_speed") {
+    return (
+      <group>
+        {/* 4 low-profile silicone corner feet */}
+        {([
+          [-w * 0.44, -d * 0.42],
+          [w * 0.44, -d * 0.42],
+          [-w * 0.44, d * 0.42],
+          [w * 0.44, d * 0.42],
+        ] as const).map(([fx, fz], idx) => (
+          <mesh key={idx} position={[fx, 0.0008, fz]}>
+            <cylinderGeometry args={[0.008, 0.008, 0.0016, 10]} />
+            <meshStandardMaterial color="#0b0e12" roughness={0.9} />
+          </mesh>
+        ))}
+        {/* Tempered aluminosilicate esports glass slab */}
+        <mesh position={[0, padH * 0.5 + 0.001, 0]} geometry={getRoundedBoxGeometry(w, padH, d, Math.min(padH * 0.45, 0.002))} receiveShadow>
+          <meshPhysicalMaterial
+            color={finish}
+            roughness={0.08}
+            metalness={0.18}
+            clearcoat={1}
+            clearcoatRoughness={0.05}
+          />
+        </mesh>
+        {/* Subtle etched corner speed mark */}
+        <mesh position={[w * 0.41, padH + 0.0012, d * 0.39]} rotation={[-Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.006, 0.0085, 16]} />
+          <meshStandardMaterial color="#64748b" roughness={0.3} metalness={0.6} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (style === "leather_felt") {
+    return (
+      <group>
+        {/* Warm architectural wool felt base layer */}
+        <mesh position={[0, padH * 0.35, 0]} geometry={getRoundedBoxGeometry(w, padH * 0.7, d, 0.002)} receiveShadow>
+          <meshPhysicalMaterial color="#4a505c" map={fabricMap} roughness={0.95} metalness={0.01} sheen={0.5} />
+        </mesh>
+        {/* Inset stitched vegan-leather top desk pad */}
+        <mesh position={[0, padH * 0.78, 0]} geometry={getRoundedBoxGeometry(w * 0.96, padH * 0.45, d * 0.94, 0.0018)} receiveShadow>
+          <meshPhysicalMaterial color={finish} roughness={0.54} metalness={0.05} clearcoat={0.18} />
+        </mesh>
+        {/* Brass corner accent rivet */}
+        <mesh position={[-w * 0.44, padH + 0.0005, d * 0.41]}>
+          <cylinderGeometry args={[0.004, 0.004, 0.0012, 12]} />
+          <meshPhysicalMaterial color="#c8a26a" metalness={0.9} roughness={0.22} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (style === "rgb_edge") {
+    const rgbCol = item.rgbEnabled ? accent : "#334155";
+    const emissiveInt = item.rgbEnabled ? 2.1 : 0.35;
+    return (
+      <group>
+        {/* Micro-textured dark gaming surface */}
+        <mesh position={[0, padH * 0.5, 0]} receiveShadow>
+          <boxGeometry args={[w - borderT * 2, padH, d - borderT * 2]} />
+          <meshPhysicalMaterial color={finish === "#ffffff" ? "#1c212b" : finish} map={fabricMap} roughness={0.86} metalness={0.04} />
+        </mesh>
+        {/* Perimeter glowing fiber-optic RGB light-pipe */}
+        <mesh position={[0, padH * 0.55, d * 0.5 - borderT * 0.5]} userData={{ skipToon: true }}>
+          <boxGeometry args={[w, padH * 0.85, borderT]} />
+          <meshStandardMaterial color={rgbCol} emissive={rgbCol} emissiveIntensity={emissiveInt} toneMapped={false} />
+        </mesh>
+        <mesh position={[0, padH * 0.55, -d * 0.5 + borderT * 0.5]} userData={{ skipToon: true }}>
+          <boxGeometry args={[w, padH * 0.85, borderT]} />
+          <meshStandardMaterial color={rgbCol} emissive={rgbCol} emissiveIntensity={emissiveInt} toneMapped={false} />
+        </mesh>
+        <mesh position={[-w * 0.5 + borderT * 0.5, padH * 0.55, 0]} userData={{ skipToon: true }}>
+          <boxGeometry args={[borderT, padH * 0.85, d]} />
+          <meshStandardMaterial color={rgbCol} emissive={rgbCol} emissiveIntensity={emissiveInt} toneMapped={false} />
+        </mesh>
+        <mesh position={[w * 0.5 - borderT * 0.5, padH * 0.55, 0]} userData={{ skipToon: true }}>
+          <boxGeometry args={[borderT, padH * 0.85, d]} />
+          <meshStandardMaterial color={rgbCol} emissive={rgbCol} emissiveIntensity={emissiveInt} toneMapped={false} />
+        </mesh>
+        {/* Top-left USB RGB controller pod */}
+        <mesh position={[-w * 0.44, padH + 0.004, -d * 0.45]} geometry={getRoundedBoxGeometry(0.036, 0.008, 0.022, 0.002)} castShadow>
+          <meshPhysicalMaterial color="#141820" roughness={0.35} metalness={0.5} />
+        </mesh>
+      </group>
+    );
+  }
+
+  // Default: "fabric_stitched" — woven cloth surface with raised stitched perimeter & rubber base
   return (
-    <mesh position={[0, h / 2, 0]} receiveShadow>
-      <boxGeometry args={[w, Math.max(0.003, h), d]} />
-      <meshPhysicalMaterial
-        color={item.finishColor ?? "#ffffff"}
-        map={fabricMap}
-        roughness={0.92}
-        metalness={0.02}
-        sheen={0.45}
-        sheenRoughness={0.8}
-        sheenColor="#3a4252"
-      />
-    </mesh>
+    <group>
+      <mesh position={[0, padH * 0.25, 0]} receiveShadow>
+        <boxGeometry args={[w, padH * 0.48, d]} />
+        <meshStandardMaterial color="#0f1218" roughness={0.95} />
+      </mesh>
+      <mesh position={[0, padH * 0.65, 0]} receiveShadow>
+        <boxGeometry args={[w - borderT, padH * 0.56, d - borderT]} />
+        <meshPhysicalMaterial
+          color={finish}
+          map={fabricMap}
+          roughness={0.92}
+          metalness={0.02}
+          sheen={0.45}
+          sheenRoughness={0.8}
+          sheenColor="#3a4252"
+        />
+      </mesh>
+      {/* Raised perimeter overlock stitching rim */}
+      <mesh position={[0, padH * 0.62, d * 0.5 - 0.0014]}>
+        <boxGeometry args={[w, padH * 0.72, 0.0028]} />
+        <meshStandardMaterial color="#181c24" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, padH * 0.62, -d * 0.5 + 0.0014]}>
+        <boxGeometry args={[w, padH * 0.72, 0.0028]} />
+        <meshStandardMaterial color="#181c24" roughness={0.9} />
+      </mesh>
+      <mesh position={[-w * 0.5 + 0.0014, padH * 0.62, 0]}>
+        <boxGeometry args={[0.0028, padH * 0.72, d]} />
+        <meshStandardMaterial color="#181c24" roughness={0.9} />
+      </mesh>
+      <mesh position={[w * 0.5 - 0.0014, padH * 0.62, 0]}>
+        <boxGeometry args={[0.0028, padH * 0.72, d]} />
+        <meshStandardMaterial color="#181c24" roughness={0.9} />
+      </mesh>
+      {/* Subtle woven corner brand label */}
+      <mesh position={[w * 0.43, padH + 0.0005, d * 0.44]}>
+        <boxGeometry args={[0.024, 0.001, 0.009]} />
+        <meshStandardMaterial color="#272d3a" roughness={0.7} />
+      </mesh>
+    </group>
   );
 }
 
 export function NotebookModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
-  const coverColor = item.finishColor ?? "#2c333f";
+  const style: NotebookStyleKind = item.notebookStyle ?? "hardcover";
+  const coverColor = item.finishColor ?? (style === "leather_folio" ? "#4e3222" : "#2c333f");
+  const accent = item.accentColor ?? "#c8a26a";
   const coverTex = useMemo(
     () => getNotebookCoverTexture(item.noteTitle ?? "", item.noteBody ?? "", coverColor),
     [item.noteTitle, item.noteBody, coverColor],
   );
+
+  if (style === "spiral_pad") {
+    const ringCount = 9;
+    return (
+      <group>
+        {/* Stacked cream page block */}
+        <mesh position={[0.004, h * 0.48, 0]} castShadow receiveShadow>
+          <boxGeometry args={[w * 0.94, h * 0.72, d * 0.96]} />
+          <meshStandardMaterial color="#f4efe4" roughness={0.86} />
+        </mesh>
+        {/* Top & bottom textured covers */}
+        <mesh position={[0.004, h * 0.9, 0]} castShadow>
+          <boxGeometry args={[w * 0.96, h * 0.14, d]} />
+          <meshPhysicalMaterial color={coverColor} roughness={0.72} metalness={0.06} />
+        </mesh>
+        <mesh position={[0.004, h * 0.98, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[w * 0.92, d * 0.94]} />
+          <meshPhysicalMaterial map={coverTex} roughness={0.68} metalness={0.04} />
+        </mesh>
+        <mesh position={[0.004, h * 0.08, 0]} receiveShadow>
+          <boxGeometry args={[w * 0.96, h * 0.12, d]} />
+          <meshPhysicalMaterial color={coverColor} roughness={0.76} />
+        </mesh>
+        {/* Twin metallic Wire-O spiral rings along left spine */}
+        {Array.from({ length: ringCount }, (_, i) => {
+          const zPos = -d * 0.42 + (i / (ringCount - 1)) * d * 0.84;
+          return (
+            <mesh key={i} position={[-w * 0.47, h * 0.5, zPos]} rotation={[0, Math.PI / 2, 0]} castShadow>
+              <torusGeometry args={[h * 0.56, 0.0018, 8, 16]} />
+              <meshPhysicalMaterial color="#c4ccd6" metalness={0.92} roughness={0.18} />
+            </mesh>
+          );
+        })}
+      </group>
+    );
+  }
+
+  if (style === "open_spread") {
+    return (
+      <group>
+        {/* Flat open hardcover backing */}
+        <mesh position={[0, h * 0.14, 0]} geometry={getRoundedBoxGeometry(w, h * 0.24, d, 0.002)} castShadow receiveShadow>
+          <meshPhysicalMaterial color={coverColor} roughness={0.72} metalness={0.06} />
+        </mesh>
+        {/* Left & Right gently canted open cream page blocks */}
+        {([-1, 1] as const).map((side) => (
+          <group key={side} position={[side * w * 0.24, h * 0.52, 0]} rotation={[0, 0, side * -0.04]}>
+            <mesh castShadow receiveShadow>
+              <boxGeometry args={[w * 0.46, h * 0.62, d * 0.92]} />
+              <meshStandardMaterial color="#f7f3e8" roughness={0.85} />
+            </mesh>
+            {/* Subtle ruled ink lines across page */}
+            {[-0.32, -0.18, -0.04, 0.1, 0.24].map((rz, rIdx) => (
+              <mesh key={rIdx} position={[0, h * 0.315, d * rz]} rotation={[-Math.PI / 2, 0, 0]}>
+                <planeGeometry args={[w * 0.36, 0.0014]} />
+                <meshBasicMaterial color="#b8c0cc" />
+              </mesh>
+            ))}
+          </group>
+        ))}
+        {/* Center spine gutter & bookmark ribbon */}
+        <mesh position={[0, h * 0.42, 0]}>
+          <boxGeometry args={[0.006, h * 0.54, d * 0.93]} />
+          <meshStandardMaterial color="#d9d2c3" roughness={0.9} />
+        </mesh>
+        <mesh position={[0.003, h * 0.5, d * 0.08]}>
+          <boxGeometry args={[0.005, 0.0015, d * 1.06]} />
+          <meshStandardMaterial color={accent} roughness={0.75} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (style === "leather_folio") {
+    return (
+      <group>
+        {/* Supple rounded leather folio cover */}
+        <mesh position={[0, h * 0.5, 0]} geometry={getRoundedBoxGeometry(w, h, d, Math.min(h * 0.35, 0.004))} castShadow receiveShadow>
+          <meshPhysicalMaterial color={coverColor} roughness={0.56} metalness={0.05} clearcoat={0.18} />
+        </mesh>
+        <mesh position={[0, h + 0.0005, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[w * 0.9, d * 0.9]} />
+          <meshPhysicalMaterial map={coverTex} roughness={0.58} metalness={0.04} />
+        </mesh>
+        {/* Wrap-over magnetic clasp strap + brass snap */}
+        <mesh position={[w * 0.42, h * 0.54, 0]} geometry={getRoundedBoxGeometry(w * 0.22, h * 1.08, d * 0.18, 0.002)} castShadow>
+          <meshPhysicalMaterial color={coverColor} roughness={0.5} clearcoat={0.22} />
+        </mesh>
+        <mesh position={[w * 0.35, h + 0.002, 0]}>
+          <cylinderGeometry args={[0.006, 0.006, 0.0025, 14]} />
+          <meshPhysicalMaterial color="#c8a26a" metalness={0.92} roughness={0.2} />
+        </mesh>
+        {/* Side leather pen loop */}
+        <mesh position={[w * 0.51, h * 0.5, -d * 0.2]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.0065, 0.0018, 8, 14]} />
+          <meshStandardMaterial color={coverColor} roughness={0.6} />
+        </mesh>
+      </group>
+    );
+  }
+
+  // Default: "hardcover" — Moleskine-style with inset cream pages, elastic band & ribbon
   return (
     <group>
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, h, d]} />
-        <meshPhysicalMaterial color={coverColor} roughness={0.74} metalness={0.08} />
+      {/* Inset cream page block */}
+      <mesh position={[0.002, h * 0.5, 0]} castShadow receiveShadow>
+        <boxGeometry args={[w * 0.96, h * 0.72, d * 0.95]} />
+        <meshStandardMaterial color="#f4efe2" roughness={0.86} />
+      </mesh>
+      {/* Top & bottom hardcover boards + spine */}
+      <mesh position={[0, h * 0.9, 0]} geometry={getRoundedBoxGeometry(w, h * 0.16, d, 0.002)} castShadow receiveShadow>
+        <meshPhysicalMaterial color={coverColor} roughness={0.7} metalness={0.06} />
+      </mesh>
+      <mesh position={[0, h * 0.1, 0]} geometry={getRoundedBoxGeometry(w, h * 0.16, d, 0.002)} receiveShadow>
+        <meshPhysicalMaterial color={coverColor} roughness={0.74} metalness={0.06} />
+      </mesh>
+      <mesh position={[-w * 0.485, h * 0.5, 0]} geometry={getRoundedBoxGeometry(0.008, h * 0.96, d, 0.002)} castShadow>
+        <meshPhysicalMaterial color={coverColor} roughness={0.68} metalness={0.06} />
       </mesh>
       <mesh position={[0, h + 0.0005, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[w * 0.96, d * 0.96]} />
-        <meshPhysicalMaterial map={coverTex} roughness={0.7} metalness={0.05} />
+        <planeGeometry args={[w * 0.94, d * 0.94]} />
+        <meshPhysicalMaterial map={coverTex} roughness={0.68} metalness={0.05} />
+      </mesh>
+      {/* Elastic closure band along right side */}
+      <mesh position={[w * 0.38, h * 0.5, 0]}>
+        <boxGeometry args={[0.008, h * 1.04, d * 1.006]} />
+        <meshStandardMaterial color="#14171f" roughness={0.88} />
+      </mesh>
+      {/* Woven ribbon bookmark tail */}
+      <mesh position={[-w * 0.12, h * 0.46, d * 0.52]}>
+        <boxGeometry args={[0.006, 0.0012, 0.024]} />
+        <meshStandardMaterial color={accent} roughness={0.8} />
       </mesh>
     </group>
   );
 }
 
 export function PianoKeyboardModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
-  const body = item.finishColor ?? "#17181c";
+  const style: PianoStyleKind = item.pianoStyle ?? "stage_piano";
+  const body = item.finishColor ?? (style === "midi_synth" ? "#181c24" : "#17181c");
   const accent = item.accentColor ?? "#38bdf8";
-  const keySpan = w * 0.74;
+  const walnutTex = useMemo(() => (style !== "midi_synth" ? getWoodGrainTexture("#785134", "#3d2514") : null), [style]);
+  const isMidi = style === "midi_synth";
+  const isConsole = style === "digital_console";
+  const keySpan = isMidi ? w * 0.88 : isConsole ? w * 0.86 : w * 0.78;
   const whiteCount = Math.max(14, Math.min(52, Math.round(keySpan / 0.0236)));
   const keyW = keySpan / whiteCount;
   const keyTopY = h * 0.55;
@@ -1327,9 +1581,10 @@ export function PianoKeyboardModel({ item, w, d, h }: { item: DeskItem; w: numbe
 
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
+    const keyZ = isMidi ? d * 0.18 : d * 0.14;
     if (whiteMeshRef.current) {
       for (let i = 0; i < whiteCount; i++) {
-        dummy.position.set(-keySpan / 2 + keyW * (i + 0.5), keyTopY + 0.007, d * 0.12);
+        dummy.position.set(-keySpan / 2 + keyW * (i + 0.5), keyTopY + 0.007, keyZ);
         dummy.updateMatrix();
         whiteMeshRef.current.setMatrixAt(i, dummy.matrix);
       }
@@ -1337,71 +1592,143 @@ export function PianoKeyboardModel({ item, w, d, h }: { item: DeskItem; w: numbe
     }
     if (blackMeshRef.current) {
       blackKeyIndices.forEach((keyIdx, idx) => {
-        dummy.position.set(-keySpan / 2 + keyW * (keyIdx + 1), keyTopY + 0.017, -d * 0.02);
+        dummy.position.set(-keySpan / 2 + keyW * (keyIdx + 1), keyTopY + 0.017, keyZ - d * 0.14);
         dummy.updateMatrix();
         blackMeshRef.current!.setMatrixAt(idx, dummy.matrix);
       });
       blackMeshRef.current.instanceMatrix.needsUpdate = true;
     }
-  }, [whiteCount, blackKeyIndices, keySpan, keyW, keyTopY, d]);
+  }, [whiteCount, blackKeyIndices, keySpan, keyW, keyTopY, d, isMidi]);
 
   return (
     <group>
-      {/* Cabinet */}
-      <mesh position={[0, h * 0.275, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, h * 0.55, d]} />
-        <meshPhysicalMaterial color={body} roughness={0.42} metalness={0.18} clearcoat={0.35} />
+      {/* Rounded main cabinet */}
+      <mesh position={[0, h * 0.28, 0]} geometry={getRoundedBoxGeometry(w, h * 0.56, d, 0.005)} castShadow receiveShadow>
+        <meshPhysicalMaterial color={body} roughness={0.38} metalness={0.22} clearcoat={0.34} />
       </mesh>
-      {/* Fall board behind the keys */}
-      <mesh position={[0, keyTopY + h * 0.08, -d * 0.2]} castShadow>
-        <boxGeometry args={[keySpan + keyW * 2, h * 0.2, d * 0.08]} />
-        <meshPhysicalMaterial color={body} roughness={0.45} metalness={0.15} clearcoat={0.3} />
-      </mesh>
-      {/* Cheek blocks */}
+
+      {/* End cheeks: wooden side cheeks for stage_piano/digital_console, matte synth cheeks for midi_synth */}
       {([-1, 1] as const).map((side) => (
-        <mesh key={side} position={[side * (keySpan / 2 + keyW * 0.9), keyTopY + 0.008, d * 0.08]} castShadow>
-          <boxGeometry args={[keyW * 1.6, 0.016, d * 0.66]} />
-          <meshPhysicalMaterial color={body} roughness={0.45} metalness={0.15} />
+        <mesh
+          key={side}
+          position={[side * (w * 0.5 - 0.012), h * 0.38, 0]}
+          geometry={getRoundedBoxGeometry(0.024, h * 0.68, d * 1.005, 0.003)}
+          castShadow
+        >
+          <meshPhysicalMaterial
+            map={!isMidi ? walnutTex ?? undefined : undefined}
+            color={!isMidi ? "#9c6b43" : body}
+            roughness={!isMidi ? 0.48 : 0.42}
+            metalness={!isMidi ? 0.05 : 0.25}
+            clearcoat={0.22}
+          />
         </mesh>
       ))}
-      {/* White keys (instanced) */}
-      <instancedMesh
-        ref={whiteMeshRef}
-        args={[undefined, undefined, whiteCount]}
-        userData={{ skipOutline: true }}
-      >
-        <boxGeometry args={[keyW * 0.92, 0.014, d * 0.56]} />
-        <meshPhysicalMaterial color="#f4f1ea" roughness={0.32} metalness={0.02} clearcoat={0.4} />
+
+      {/* Crimson keybed felt strip behind keys */}
+      <mesh position={[0, keyTopY + 0.008, isMidi ? -d * 0.08 : -d * 0.14]}>
+        <boxGeometry args={[keySpan, 0.004, 0.006]} />
+        <meshStandardMaterial color="#8f1d2c" roughness={0.92} />
+      </mesh>
+
+      {/* Rear control deck / fallboard */}
+      <mesh position={[0, keyTopY + h * 0.07, -d * 0.26]} geometry={getRoundedBoxGeometry(w * 0.94, h * 0.18, d * 0.36, 0.004)} castShadow>
+        <meshPhysicalMaterial color={body} roughness={0.4} metalness={0.22} clearcoat={0.28} />
+      </mesh>
+
+      {/* White & black keys (instanced) */}
+      <instancedMesh ref={whiteMeshRef} args={[undefined, undefined, whiteCount]} userData={{ skipOutline: true }}>
+        <boxGeometry args={[keyW * 0.92, 0.014, isMidi ? d * 0.48 : d * 0.54]} />
+        <meshPhysicalMaterial color="#f4f1ea" roughness={0.3} metalness={0.02} clearcoat={0.42} />
       </instancedMesh>
-      {/* Black keys (instanced) */}
-      <instancedMesh
-        ref={blackMeshRef}
-        args={[undefined, undefined, blackKeyIndices.length]}
-        userData={{ skipOutline: true }}
-      >
-        <boxGeometry args={[keyW * 0.55, 0.02, d * 0.34]} />
-        <meshPhysicalMaterial color="#0c0d10" roughness={0.38} metalness={0.08} clearcoat={0.3} />
+      <instancedMesh ref={blackMeshRef} args={[undefined, undefined, blackKeyIndices.length]} userData={{ skipOutline: true }}>
+        <boxGeometry args={[keyW * 0.55, 0.02, isMidi ? d * 0.3 : d * 0.34]} />
+        <meshPhysicalMaterial color="#0c0d10" roughness={0.36} metalness={0.08} clearcoat={0.32} />
       </instancedMesh>
-      {/* Music rest */}
-      <mesh position={[0, h * 0.82, -d * 0.32]} rotation={[-0.32, 0, 0]} castShadow>
-        <boxGeometry args={[w * 0.46, h * 0.34, 0.004]} />
-        <meshPhysicalMaterial color={body} roughness={0.45} metalness={0.15} />
-      </mesh>
-      <mesh position={[0, h * 0.68, -d * 0.27]} rotation={[-0.32, 0, 0]}>
-        <boxGeometry args={[w * 0.46, 0.012, 0.02]} />
-        <meshPhysicalMaterial color={body} roughness={0.45} metalness={0.15} />
-      </mesh>
-      {/* Side control panels: display + buttons */}
-      <mesh position={[-w * 0.44, keyTopY + 0.004, d * 0.1]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[w * 0.07, d * 0.3]} />
-        <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.55} roughness={0.3} />
-      </mesh>
-      {([0.16, 0.08, 0.0, -0.08] as const).map((fz, idx) => (
-        <mesh key={idx} position={[w * 0.44, keyTopY + 0.005, d * fz]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.006, 0.006, 0.006, 10]} />
-          <meshStandardMaterial color="#3a3f47" roughness={0.4} metalness={0.4} />
-        </mesh>
-      ))}
+
+      {isMidi ? (
+        <group>
+          {/* 2x4 RGB velocity drum pads on upper-left deck */}
+          {[0, 1].map((row) =>
+            [0, 1, 2, 3].map((col) => {
+              const padCols = ["#f43f5e", "#fb923c", "#38bdf8", "#a855f7"];
+              const pCol = padCols[(col + row * 2) % padCols.length];
+              return (
+                <mesh
+                  key={`pad-${row}-${col}`}
+                  position={[-w * 0.38 + col * (w * 0.062), keyTopY + h * 0.165, -d * 0.33 + row * (d * 0.12)]}
+                  userData={{ skipToon: true }}
+                >
+                  <boxGeometry args={[w * 0.048, 0.006, d * 0.092]} />
+                  <meshStandardMaterial color={pCol} emissive={pCol} emissiveIntensity={0.95} roughness={0.35} />
+                </mesh>
+              );
+            }),
+          )}
+          {/* 8 rotary macro encoder knobs along upper-right deck */}
+          {Array.from({ length: 8 }, (_, idx) => (
+            <mesh key={`knob-${idx}`} position={[w * 0.02 + idx * (w * 0.055), keyTopY + h * 0.18, -d * 0.28]} castShadow>
+              <cylinderGeometry args={[0.008, 0.009, 0.014, 14]} />
+              <meshPhysicalMaterial color="#2b3240" metalness={0.78} roughness={0.28} />
+            </mesh>
+          ))}
+          {/* Center OLED patch screen */}
+          <mesh position={[-w * 0.09, keyTopY + h * 0.165, -d * 0.28]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[w * 0.09, d * 0.12]} />
+            <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.85} />
+          </mesh>
+        </group>
+      ) : isConsole ? (
+        <group>
+          {/* Flanking woven stereo speaker grilles */}
+          {([-1, 1] as const).map((side) => (
+            <mesh key={`sp-${side}`} position={[side * w * 0.34, keyTopY + h * 0.164, -d * 0.28]} rotation={[-Math.PI / 2, 0, 0]}>
+              <planeGeometry args={[w * 0.22, d * 0.24]} />
+              <meshStandardMaterial color="#11141a" roughness={0.9} />
+            </mesh>
+          ))}
+          {/* Center brushed aluminum control strip + OLED */}
+          <mesh position={[0, keyTopY + h * 0.165, -d * 0.26]}>
+            <boxGeometry args={[w * 0.2, 0.003, d * 0.12]} />
+            <meshPhysicalMaterial color="#8f98a6" metalness={0.85} roughness={0.24} />
+          </mesh>
+          {/* Sheet music stand + open score pages */}
+          <mesh position={[0, h * 0.88, -d * 0.38]} rotation={[-0.28, 0, 0]} castShadow>
+            <boxGeometry args={[w * 0.42, h * 0.38, 0.005]} />
+            <meshPhysicalMaterial color={body} roughness={0.42} metalness={0.18} />
+          </mesh>
+          <mesh position={[0, h * 0.9, -d * 0.37]} rotation={[-0.28, 0, 0]}>
+            <boxGeometry args={[w * 0.3, h * 0.3, 0.003]} />
+            <meshStandardMaterial color="#f7f3e8" roughness={0.85} />
+          </mesh>
+        </group>
+      ) : (
+        <group>
+          {/* Stage Piano: Pitch & Mod wheels on left cheek */}
+          {([-0.016, 0.008] as const).map((ox, idx) => (
+            <mesh key={`whl-${idx}`} position={[-keySpan * 0.5 - 0.032 + ox, keyTopY + 0.012, d * 0.12]} rotation={[0, 0, Math.PI / 2]} castShadow>
+              <cylinderGeometry args={[0.014, 0.014, 0.01, 16]} />
+              <meshPhysicalMaterial color="#272d38" roughness={0.45} metalness={0.4} />
+            </mesh>
+          ))}
+          {/* Center OLED patch screen + rotary knobs */}
+          <mesh position={[0, keyTopY + h * 0.165, -d * 0.26]} rotation={[-Math.PI / 2, 0, 0]}>
+            <planeGeometry args={[w * 0.11, d * 0.14]} />
+            <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.75} roughness={0.3} />
+          </mesh>
+          {([-0.26, -0.2, -0.14, 0.14, 0.2, 0.26] as const).map((fx, idx) => (
+            <mesh key={`kn-${idx}`} position={[w * fx, keyTopY + h * 0.175, -d * 0.26]} castShadow>
+              <cylinderGeometry args={[0.007, 0.008, 0.012, 12]} />
+              <meshPhysicalMaterial color="#cbd5e1" metalness={0.85} roughness={0.22} />
+            </mesh>
+          ))}
+          {/* Detachable music rest */}
+          <mesh position={[0, h * 0.84, -d * 0.34]} rotation={[-0.32, 0, 0]} castShadow>
+            <boxGeometry args={[w * 0.44, h * 0.32, 0.004]} />
+            <meshPhysicalMaterial color={body} roughness={0.45} metalness={0.2} />
+          </mesh>
+        </group>
+      )}
     </group>
   );
 }

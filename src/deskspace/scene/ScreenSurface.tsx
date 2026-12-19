@@ -476,6 +476,30 @@ function StaticPatternScreen({
   );
 }
 
+let _sharedScreenLastAt = 0;
+let _sharedScreenTimer: number | null = null;
+const SHARED_SCREEN_INTERVAL_MS = 42;
+
+/** Consolidates all animated screen invalidate() calls onto a single synchronized ~24fps tick. */
+function requestSharedScreenInvalidate(invalidate: () => void): void {
+  const now = performance.now();
+  const elapsed = now - _sharedScreenLastAt;
+  if (elapsed >= SHARED_SCREEN_INTERVAL_MS) {
+    _sharedScreenLastAt = now;
+    if (_sharedScreenTimer !== null) {
+      window.clearTimeout(_sharedScreenTimer);
+      _sharedScreenTimer = null;
+    }
+    invalidate();
+  } else if (_sharedScreenTimer === null) {
+    _sharedScreenTimer = window.setTimeout(() => {
+      _sharedScreenTimer = null;
+      _sharedScreenLastAt = performance.now();
+      invalidate();
+    }, Math.max(1, SHARED_SCREEN_INTERVAL_MS - elapsed));
+  }
+}
+
 function AnimatedShaderScreen({
   geometry,
   position,
@@ -495,8 +519,6 @@ function AnimatedShaderScreen({
 }) {
   const invalidate = useThree((s) => s.invalidate);
   const matRef = useRef<THREE.ShaderMaterial>(null);
-  const lastFrameAtRef = useRef(0);
-  const timerRef = useRef<number | null>(null);
   const uniforms = useMemo(
     () => ({
       uTime: { value: 2.4 },
@@ -518,34 +540,10 @@ function AnimatedShaderScreen({
     invalidate();
   }, [colorHex, brightness, aspect, style, invalidate]);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, []);
-
   useFrame(({ clock }) => {
     if (!matRef.current || reducedMotion) return;
     matRef.current.uniforms.uTime!.value = 2.4 + clock.getElapsedTime();
-    const now = performance.now();
-    const elapsed = now - lastFrameAtRef.current;
-    if (elapsed >= 42) {
-      lastFrameAtRef.current = now;
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
-      invalidate();
-    } else if (timerRef.current === null) {
-      timerRef.current = window.setTimeout(() => {
-        timerRef.current = null;
-        lastFrameAtRef.current = performance.now();
-        invalidate();
-      }, Math.max(1, 42 - elapsed));
-    }
+    requestSharedScreenInvalidate(invalidate);
   });
 
   return (

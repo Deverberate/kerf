@@ -19,6 +19,16 @@ export interface ProjectedLabelSpec {
   localCm: [number, number, number];
 }
 
+export interface SelectedPillBoxSpec {
+  xCm: number;
+  yBottomCm: number;
+  yTopCm: number;
+  zCm: number;
+  halfWCm: number;
+  halfDCm: number;
+  rotDeg: number;
+}
+
 export function buildDimensionLabels(params: {
   desk: DeskSpec;
   items: readonly DeskItem[];
@@ -32,6 +42,8 @@ export function buildDimensionLabels(params: {
   showDimensions: boolean;
   /** Phones: at most one projected tag so the small viewport stays readable. */
   compact?: boolean;
+  /** Suppress the selected item's dimension pill when FloatingItemActionPill is shown. */
+  suppressSelectedDims?: boolean;
 }): ProjectedLabelSpec[] {
   const {
     desk,
@@ -45,6 +57,7 @@ export function buildDimensionLabels(params: {
     unit,
     showDimensions,
     compact = false,
+    suppressSelectedDims = false,
   } = params;
   if (!showDimensions && !selectedItem && !hoveredItem && !activeSuggestion) return [];
 
@@ -88,7 +101,7 @@ export function buildDimensionLabels(params: {
     const baseY = selectedItem.placement === "under_desk" ? selectedItem.heightCm : topY + selectedItem.heightCm;
     const selClr = clearanceReport?.items[selectedItem.id];
 
-    if (!compact) {
+    if (!compact && !suppressSelectedDims) {
       const dimsText = formatDims(
         selectedItem.widthCm,
         selectedItem.depthCm,
@@ -350,10 +363,12 @@ export function FitPreviewGhostMesh({
   const yCenterCm = item.placement === "under_desk" ? h / 2 : deskHeightCm + h / 2;
   const rotY = (-item.rotationDeg * Math.PI) / 180;
 
-  const edgesGeo = useMemo(
-    () => new THREE.EdgesGeometry(new THREE.BoxGeometry(w * CM_TO_M, h * CM_TO_M, d * CM_TO_M)),
-    [w, h, d],
-  );
+  const edgesGeo = useMemo(() => {
+    const boxGeo = new THREE.BoxGeometry(w * CM_TO_M, h * CM_TO_M, d * CM_TO_M);
+    const edges = new THREE.EdgesGeometry(boxGeo);
+    boxGeo.dispose();
+    return edges;
+  }, [w, h, d]);
   useEffect(() => () => edgesGeo.dispose(), [edgesGeo]);
 
   return (
@@ -385,42 +400,165 @@ export function DimensionsProjectionBridge({
   desk,
   labels,
   labelRefs,
+  selectedBox = null,
+  selectedPillRef,
+  eyeHorizonCm = null,
+  eyeHorizonRef,
 }: {
   desk: DeskSpec;
   labels: readonly ProjectedLabelSpec[];
   labelRefs: RefObject<Record<string, HTMLDivElement | null>>;
+  selectedBox?: SelectedPillBoxSpec | null;
+  selectedPillRef?: RefObject<HTMLDivElement | null>;
+  eyeHorizonCm?: number | null;
+  eyeHorizonRef?: RefObject<HTMLDivElement | null>;
 }) {
   const { camera, size } = useThree();
   const deskRotY = (-desk.rotationDeg * Math.PI) / 180;
 
   useFrame(() => {
     const refs = labelRefs.current;
-    if (!refs || labels.length === 0) return;
+    if (refs && labels.length > 0) {
+      for (let i = 0; i < labels.length; i++) {
+        const lbl = labels[i]!;
+        const el = refs[lbl.id];
+        if (!el) continue;
 
-    for (let i = 0; i < labels.length; i++) {
-      const lbl = labels[i]!;
-      const el = refs[lbl.id];
-      if (!el) continue;
+        _projVec.set(lbl.localCm[0] * CM_TO_M, lbl.localCm[1] * CM_TO_M, lbl.localCm[2] * CM_TO_M);
+        _projVec.applyAxisAngle(_upAxis, deskRotY);
+        _projVec.x += desk.xCm * CM_TO_M;
+        _projVec.z += desk.zCm * CM_TO_M;
+        _projVec.project(camera);
 
-      _projVec.set(lbl.localCm[0] * CM_TO_M, lbl.localCm[1] * CM_TO_M, lbl.localCm[2] * CM_TO_M);
+        if (_projVec.z > 1 || _projVec.z < -1) {
+          el.style.opacity = "0";
+          continue;
+        }
+
+        const sx = (_projVec.x * 0.5 + 0.5) * size.width;
+        const sy = (-_projVec.y * 0.5 + 0.5) * size.height;
+        el.style.opacity = "1";
+        el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
+      }
+    }
+
+    const pillEl = selectedPillRef?.current;
+    if (pillEl) {
+      if (!selectedBox) {
+        pillEl.style.opacity = "0";
+        pillEl.style.pointerEvents = "none";
+      } else {
+        const rad = (-selectedBox.rotDeg * Math.PI) / 180;
+        const cosR = Math.cos(rad);
+        const sinR = Math.sin(rad);
+
+        let minSy = Infinity;
+        let minSx = Infinity;
+        let maxSx = -Infinity;
+        let validCount = 0;
+
+        for (let yi = 0; yi < 2; yi++) {
+          const yCm = yi === 0 ? selectedBox.yBottomCm : selectedBox.yTopCm;
+          for (let xi = -1; xi <= 1; xi += 2) {
+            for (let zi = -1; zi <= 1; zi += 2) {
+              const lx = xi * selectedBox.halfWCm;
+              const lz = zi * selectedBox.halfDCm;
+              const dxCm = selectedBox.xCm + lx * cosR - lz * sinR;
+              const dzCm = selectedBox.zCm + lx * sinR + lz * cosR;
+
+              _projVec.set(dxCm * CM_TO_M, yCm * CM_TO_M, dzCm * CM_TO_M);
+              _projVec.applyAxisAngle(_upAxis, deskRotY);
+              _projVec.x += desk.xCm * CM_TO_M;
+              _projVec.z += desk.zCm * CM_TO_M;
+              _projVec.project(camera);
+
+              if (_projVec.z <= 1 && _projVec.z >= -1) {
+                const px = (_projVec.x * 0.5 + 0.5) * size.width;
+                const py = (-_projVec.y * 0.5 + 0.5) * size.height;
+                if (py < minSy) minSy = py;
+                if (px < minSx) minSx = px;
+                if (px > maxSx) maxSx = px;
+                validCount++;
+              }
+            }
+          }
+        }
+
+        // Also project the visual top-center so X tracks the center cleanly.
+        _projVec.set(selectedBox.xCm * CM_TO_M, selectedBox.yTopCm * CM_TO_M, selectedBox.zCm * CM_TO_M);
+        _projVec.applyAxisAngle(_upAxis, deskRotY);
+        _projVec.x += desk.xCm * CM_TO_M;
+        _projVec.z += desk.zCm * CM_TO_M;
+        _projVec.project(camera);
+
+        if (validCount === 0 || _projVec.z > 1 || _projVec.z < -1) {
+          pillEl.style.opacity = "0";
+          pillEl.style.pointerEvents = "none";
+        } else {
+          const centerSx = (_projVec.x * 0.5 + 0.5) * size.width;
+          const rawSx = Number.isFinite(minSx) && Number.isFinite(maxSx)
+            ? Math.max(minSx, Math.min(maxSx, centerSx))
+            : centerSx;
+          const rawSy = minSy - 6;
+
+          const halfW = Math.max(110, (pillEl.offsetWidth || 300) * 0.5 + 10);
+          const pillH = Math.max(48, (pillEl.offsetHeight || 56) + 12);
+          const minX = Math.min(halfW, size.width * 0.5);
+          const maxX = Math.max(minX, size.width - halfW);
+          const minY = Math.min(pillH + 46, size.height * 0.5);
+          const maxY = Math.max(minY, size.height - 76);
+
+          const sx = Math.max(minX, Math.min(maxX, rawSx));
+          const sy = Math.max(minY, Math.min(maxY, rawSy));
+          pillEl.style.opacity = "1";
+          pillEl.style.pointerEvents = "auto";
+          pillEl.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
+        }
+      }
+    }
+
+    const eyeEl = eyeHorizonRef?.current;
+    if (eyeEl && eyeHorizonCm !== null) {
+      _projVec.set(0, eyeHorizonCm * CM_TO_M, -desk.depthCm * 0.2 * CM_TO_M);
       _projVec.applyAxisAngle(_upAxis, deskRotY);
       _projVec.x += desk.xCm * CM_TO_M;
       _projVec.z += desk.zCm * CM_TO_M;
       _projVec.project(camera);
-
       if (_projVec.z > 1 || _projVec.z < -1) {
-        el.style.opacity = "0";
-        continue;
+        eyeEl.style.opacity = "0";
+      } else {
+        const rawSy = (-_projVec.y * 0.5 + 0.5) * size.height;
+        const clampedSy = Math.max(72, Math.min(size.height - 96, rawSy));
+        eyeEl.style.opacity = "1";
+        eyeEl.style.transform = `translate3d(0, ${Math.round(clampedSy)}px, 0) translateY(-50%)`;
       }
-
-      const sx = (_projVec.x * 0.5 + 0.5) * size.width;
-      const sy = (-_projVec.y * 0.5 + 0.5) * size.height;
-      el.style.opacity = "1";
-      el.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`;
     }
   });
 
   return null;
+}
+
+/**
+ * Subtle desk-surface forearm reach arcs (40 cm primary, 60 cm extended) shown with the Ergo HUD.
+ */
+export function ForearmReachArc3D({ desk }: { desk: DeskSpec }) {
+  const y = desk.heightCm * CM_TO_M + 0.004;
+  const frontZ = (desk.depthCm * 0.5) * CM_TO_M;
+  const maxR = Math.min(0.65, Math.max(0.45, desk.depthCm * CM_TO_M * 0.88));
+  const primaryR = Math.min(0.4, maxR * 0.65);
+
+  return (
+    <group position={[0, y, frontZ]}>
+      <mesh rotation={[-Math.PI / 2, 0, Math.PI]} userData={{ skipToon: true }}>
+        <ringGeometry args={[primaryR - 0.004, primaryR + 0.004, 48, 1, 0, Math.PI]} />
+        <meshBasicMaterial color="#5ec79a" transparent opacity={0.48} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, Math.PI]} userData={{ skipToon: true }}>
+        <ringGeometry args={[maxR - 0.004, maxR + 0.004, 56, 1, 0, Math.PI]} />
+        <meshBasicMaterial color="#38bdf8" transparent opacity={0.34} depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  );
 }
 
 const TONE_CLASS: Record<ProjectedLabelSpec["tone"], string> = {

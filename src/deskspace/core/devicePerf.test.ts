@@ -15,15 +15,17 @@ describe("devicePerf low-end detection", () => {
     expect(isLowEndSignals(desktop)).toBe(false);
   });
 
-  it("flags coarse-pointer phones even with unknown cores", () => {
+  it("lets mobile devices without telemetry start in full quality", () => {
     expect(
       isLowEndSignals({ cores: null, deviceMemoryGb: null, coarsePointer: true, mobileUserAgent: false, smallScreen: false }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("flags low-core and low-memory desktops", () => {
-    expect(isLowEndSignals({ ...desktop, cores: 4 })).toBe(true);
-    expect(isLowEndSignals({ ...desktop, cores: 8, deviceMemoryGb: 2 })).toBe(true);
+  it("lets 4-core desktops start in full quality and flags ultra-constrained hardware", () => {
+    expect(isLowEndSignals({ ...desktop, cores: 4 })).toBe(false);
+    expect(isLowEndSignals({ ...desktop, cores: 2 })).toBe(true);
+    expect(isLowEndSignals({ ...desktop, cores: 4, deviceMemoryGb: 2 })).toBe(true);
+    expect(isLowEndSignals({ ...desktop, cores: 8, deviceMemoryGb: 1 })).toBe(true);
   });
 
   it("does not flag narrow screens on a capable fine-pointer desktop", () => {

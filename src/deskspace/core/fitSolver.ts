@@ -210,6 +210,9 @@ export function findBestFitSpot(
   const rotations: RotationDeg[] =
     Math.abs(basePreview.widthCm - basePreview.depthCm) < 0.5 ? [0] : [0, 90];
 
+  // Adaptive step cuts sweep time 4x on large desks while keeping 1 cm precision on small desks.
+  const gridStep = desk.widthCm * desk.depthCm > 9000 ? 2 : 1;
+
   for (const rot of rotations) {
     const w = rot === 90 ? basePreview.depthCm : basePreview.widthCm;
     const d = rot === 90 ? basePreview.widthCm : basePreview.depthCm;
@@ -222,15 +225,15 @@ export function findBestFitSpot(
     const maxZ = Math.floor(halfDeskD - hd);
     if (minX > maxX || minZ > maxZ) continue;
 
-    for (let x = minX; x <= maxX; x += 1) {
-      for (let z = minZ; z <= maxZ; z += 1) {
+    for (let x = minX; x <= maxX; x += gridStep) {
+      for (let z = minZ; z <= maxZ; z += gridStep) {
         const cMinX = x - hw;
         const cMaxX = x + hw;
         const cMinZ = z - hd;
         const cMaxZ = z + hd;
 
         let blocked = false;
-        let nearestNeighborGap = Infinity;
+        let nearestNeighborGapSq = Infinity;
 
         for (let i = 0; i < blockers.length; i++) {
           const b = blockers[i]!.box;
@@ -242,12 +245,13 @@ export function findBestFitSpot(
           }
           const dx = Math.max(0, b.minX - cMaxX, cMinX - b.maxX);
           const dz = Math.max(0, b.minZ - cMaxZ, cMinZ - b.maxZ);
-          const gap = Math.hypot(dx, dz);
-          if (gap < nearestNeighborGap) nearestNeighborGap = gap;
+          const gapSq = dx * dx + dz * dz;
+          if (gapSq < nearestNeighborGapSq) nearestNeighborGapSq = gapSq;
         }
 
         if (blocked) continue;
         validSpotCount++;
+        const nearestNeighborGap = Math.sqrt(nearestNeighborGapSq);
 
         const spareLeft = cMinX - -halfDeskW;
         const spareRight = halfDeskW - cMaxX;
@@ -334,17 +338,38 @@ export function computeTightestMargin(
   if (selected.placement !== "on_desk") return null;
 
   const box = itemAabb(selected);
-  const hw = desk.widthCm / 2;
-  const hd = desk.depthCm / 2;
+
+  // If the item sits on an extra table / side extension (instead of the main desk),
+  // measure margin against that supporting table's edges instead of flagging main-desk overhang.
+  let supportSurface: { minX: number; maxX: number; minZ: number; maxZ: number; label: string } = {
+    minX: -desk.widthCm / 2,
+    maxX: desk.widthCm / 2,
+    minZ: -desk.depthCm / 2,
+    maxZ: desk.depthCm / 2,
+    label: "desk edge",
+  };
+
+  for (const other of items) {
+    if (other.kind !== "side_extension") continue;
+    const wb = itemAabb(other);
+    const ox = Math.min(box.maxX, wb.maxX) - Math.max(box.minX, wb.minX);
+    const oz = Math.min(box.maxZ, wb.maxZ) - Math.max(box.minZ, wb.minZ);
+    if (ox > 0.1 && oz > 0.1) {
+      supportSurface = { ...wb, label: `${other.label} edge` };
+      break;
+    }
+  }
 
   let minCm = Math.min(
-    box.minX - -hw,
-    hw - box.maxX,
-    box.minZ - -hd,
-    hd - box.maxZ,
+    box.minX - supportSurface.minX,
+    supportSurface.maxX - box.maxX,
+    box.minZ - supportSurface.minZ,
+    supportSurface.maxZ - box.maxZ,
   );
-  let targetLabel = "desk edge";
+  let targetLabel = supportSurface.label;
   if (minCm < 0) {
+    // Only report overhang against the main desk; on extra tables just hide the warning pill
+    if (supportSurface.label !== "desk edge") return null;
     return { distanceCm: Math.round(minCm), targetLabel: "overhang" };
   }
 

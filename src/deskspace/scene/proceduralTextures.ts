@@ -94,7 +94,7 @@ export function getWoodGrainTexture(baseHex: string, grainHex: string): THREE.Ca
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   cache.set(key, tex);
   return tex;
 }
@@ -173,7 +173,7 @@ export function getFabricTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(12, 6);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   cache.set(key, tex);
   return tex;
 }
@@ -603,7 +603,7 @@ export function getKeyboardTexture(variant: KeyboardTextureVariant): THREE.Canva
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   cache.set(key, tex);
   return tex;
 }
@@ -670,13 +670,16 @@ export function getKeyboardRgbGlowTexture(variant: KeyboardTextureVariant): THRE
             variant === "laptop_gaming" &&
             (k.label === "W" || k.label === "A" || k.label === "S" || k.label === "D");
 
+          // Soft outer glow stroke + crisp inner stroke (avoids ~90 software shadowBlur passes)
           ctx.save();
-          ctx.shadowColor = isGamingWasd ? "#ff2a6d" : "#ffffff";
-          ctx.shadowBlur = isGamingWasd ? 16 : 10;
           ctx.strokeStyle = isGamingWasd ? "#ff2a6d" : rainbow;
-          ctx.lineWidth = isGamingWasd ? 6 : 5;
+          ctx.globalAlpha = 0.34;
+          ctx.lineWidth = isGamingWasd ? 10 : 8;
           ctx.beginPath();
           ctx.roundRect(curX - 1, y - 1, Math.max(4, w) + 2, h + 2, 6);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.lineWidth = isGamingWasd ? 4 : 3.5;
           ctx.stroke();
           ctx.restore();
 
@@ -701,7 +704,7 @@ export function getKeyboardRgbGlowTexture(variant: KeyboardTextureVariant): THRE
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   cache.set(key, tex);
   return tex;
 }
@@ -769,12 +772,13 @@ export function getScreenPatternTexture(
   pattern: "off" | "solid" | "gradient" | "grid" | "waves" | "noise",
   colorHex: string,
 ): THREE.CanvasTexture {
-  const key = `screen:v5:fast:${pattern}:${colorHex}`;
+  const key = `screen:v6:fast:${pattern}:${colorHex}`;
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const W = 1280;
-  const H = 720;
+  const isFlat = pattern === "off" || pattern === "solid";
+  const W = isFlat ? 64 : 640;
+  const H = isFlat ? 64 : 360;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -883,10 +887,10 @@ export function getScreenPatternTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = isFlat ? 1 : 4;
+  tex.minFilter = isFlat ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.generateMipmaps = true;
+  tex.generateMipmaps = !isFlat;
   cache.set(key, tex);
   return tex;
 }
@@ -1055,7 +1059,7 @@ export function getPatternedRugTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   cache.set(key, tex);
   return tex;
 }
@@ -1103,7 +1107,7 @@ export function getArchitecturalWallTexture(baseHex: string): THREE.CanvasTextur
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   cache.set(key, tex);
   return tex;
 }
@@ -1158,7 +1162,7 @@ export function getPegboardTexture(baseHex: string): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   cache.set(key, tex);
   return tex;
 }
@@ -1346,6 +1350,738 @@ export function getCloudPuffTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getMotherboardPcbTexture(accentHex = "#38bdf8"): THREE.CanvasTexture {
+  const key = `pc:mobo:v1:${accentHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const S = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    const rnd = seededRng(`mobo:${accentHex}`);
+
+    // Matte black fiberglass PCB substrate
+    ctx.fillStyle = "#0b0e14";
+    ctx.fillRect(0, 0, S, S);
+
+    // Subtle fiberglass micro-weave & mounting grid
+    for (let y = 0; y < S; y += 4) {
+      ctx.fillStyle = (y / 4) % 2 === 0 ? "rgba(255,255,255,0.015)" : "rgba(0,0,0,0.08)";
+      ctx.fillRect(0, y, S, 2);
+    }
+    ctx.fillStyle = "rgba(148, 163, 184, 0.08)";
+    for (let y = 16; y < S; y += 24) {
+      for (let x = 16; x < S; x += 24) {
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+
+    // Copper & gold PCB trace buses (routed 45-degree bends)
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 38; i++) {
+      const startX = 70 + rnd() * 370;
+      const startY = 70 + rnd() * 370;
+      const len1 = 22 + rnd() * 64;
+      const diag = 14 + rnd() * 34;
+      const dirX = rnd() > 0.5 ? 1 : -1;
+      const dirY = rnd() > 0.5 ? 1 : -1;
+      ctx.strokeStyle =
+        i % 5 === 0
+          ? "rgba(217, 159, 78, 0.28)"
+          : i % 3 === 0
+            ? "rgba(56, 189, 248, 0.16)"
+            : "rgba(100, 116, 139, 0.22)";
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(startX + len1 * dirX, startY);
+      ctx.lineTo(startX + (len1 + diag) * dirX, startY + diag * dirY);
+      ctx.stroke();
+    }
+
+    // Rear I/O Armor Shroud (top-left)
+    const ioGrad = ctx.createLinearGradient(16, 22, 92, 184);
+    ioGrad.addColorStop(0, "#1d2330");
+    ioGrad.addColorStop(0.5, "#283040");
+    ioGrad.addColorStop(1, "#141821");
+    ctx.fillStyle = ioGrad;
+    ctx.beginPath();
+    ctx.roundRect(16, 20, 74, 174, 6);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Diagonal cyber/stealth grooves + accent stripe on I/O armor
+    ctx.strokeStyle = "rgba(0,0,0,0.45)";
+    ctx.lineWidth = 3;
+    for (let k = 0; k < 5; k++) {
+      ctx.beginPath();
+      ctx.moveTo(22, 44 + k * 14);
+      ctx.lineTo(82, 28 + k * 14);
+      ctx.stroke();
+    }
+    ctx.fillStyle = accentHex;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(24, 152, 54, 4);
+    ctx.globalAlpha = 1;
+
+    // Top VRM Heatsink with brushed aluminum cooling fins
+    const vrmGrad = ctx.createLinearGradient(104, 18, 104, 68);
+    vrmGrad.addColorStop(0, "#31394a");
+    vrmGrad.addColorStop(1, "#181d27");
+    ctx.fillStyle = vrmGrad;
+    ctx.beginPath();
+    ctx.roundRect(102, 18, 182, 50, 5);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    for (let x = 112; x < 276; x += 9) {
+      ctx.fillStyle = "rgba(0,0,0,0.52)";
+      ctx.fillRect(x, 22, 3, 42);
+      ctx.fillStyle = "rgba(255,255,255,0.08)";
+      ctx.fillRect(x + 3, 22, 1, 42);
+    }
+
+    // Power chokes & silver capacitors around VRM
+    for (let i = 0; i < 8; i++) {
+      const cx = 112 + i * 21;
+      ctx.fillStyle = "#222834";
+      ctx.fillRect(cx, 74, 13, 13);
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(cx, 74, 13, 13);
+      // Solid aluminum capacitor
+      ctx.fillStyle = "#94a3b8";
+      ctx.beginPath();
+      ctx.arc(cx + 6.5, 96, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.arc(cx + 6.5, 96, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // CPU Socket Retention Plate (center-top)
+    ctx.fillStyle = "#171c25";
+    ctx.fillRect(142, 114, 106, 106);
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(146, 118, 98, 98);
+    // Socket corner mounting standoffs
+    for (const [sx, sy] of [
+      [134, 106],
+      [256, 106],
+      [134, 228],
+      [256, 228],
+    ] as const) {
+      ctx.fillStyle = "#cbd5e1";
+      ctx.beginPath();
+      ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4× DDR5 DIMM Slots (right of CPU socket)
+    for (let slot = 0; slot < 4; slot++) {
+      const dx = 316 + slot * 22;
+      ctx.fillStyle = slot % 2 === 0 ? "#1e2533" : "#262f40";
+      ctx.fillRect(dx, 76, 11, 174);
+      ctx.strokeStyle = "rgba(255,255,255,0.16)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(dx, 76, 11, 174);
+      // Latch clips top & bottom
+      ctx.fillStyle = "#64748b";
+      ctx.fillRect(dx - 1, 68, 13, 7);
+      ctx.fillRect(dx - 1, 251, 13, 7);
+    }
+
+    // 24-Pin ATX Power Header (far right)
+    ctx.fillStyle = "#141820";
+    ctx.fillRect(434, 104, 28, 128);
+    ctx.strokeStyle = "#475569";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(434, 104, 28, 128);
+    for (let r = 0; r < 12; r++) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillRect(439, 109 + r * 10, 6, 5);
+      ctx.fillRect(451, 109 + r * 10, 6, 5);
+    }
+
+    // M.2 NVMe Brushed Aluminum Heatsink Shield (above primary PCIe)
+    const m2Grad = ctx.createLinearGradient(88, 256, 304, 288);
+    m2Grad.addColorStop(0, "#242c3a");
+    m2Grad.addColorStop(0.5, "#333d50");
+    m2Grad.addColorStop(1, "#1a202c");
+    ctx.fillStyle = m2Grad;
+    ctx.beginPath();
+    ctx.roundRect(84, 258, 212, 34, 4);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.16)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(96, 272, 36, 4);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "700 11px monospace";
+    ctx.fillText("M.2 NVMe GEN5", 142, 278);
+
+    // Primary Steel-Reinforced PCIe ×16 Slot
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(66, 308, 246, 16);
+    ctx.fillStyle = "#090c12";
+    ctx.fillRect(72, 312, 234, 8);
+    ctx.fillStyle = "#d99f4e";
+    for (let px = 76; px < 300; px += 6) {
+      ctx.fillRect(px, 314, 3, 4);
+    }
+
+    // Secondary M.2 Shield + Lower PCIe Slot
+    ctx.fillStyle = "#1c222e";
+    ctx.beginPath();
+    ctx.roundRect(84, 340, 200, 30, 4);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.1)";
+    ctx.stroke();
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(66, 388, 224, 14);
+    ctx.fillStyle = "#090c12";
+    ctx.fillRect(72, 392, 212, 6);
+
+    // CMOS CR2032 Silver Coin Battery
+    const batGrad = ctx.createRadialGradient(132, 434, 2, 136, 438, 17);
+    batGrad.addColorStop(0, "#f1f5f9");
+    batGrad.addColorStop(0.7, "#94a3b8");
+    batGrad.addColorStop(1, "#475569");
+    ctx.fillStyle = batGrad;
+    ctx.beginPath();
+    ctx.arc(136, 438, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Chipset Heatsink (bottom-right)
+    const chipGrad = ctx.createLinearGradient(330, 310, 468, 456);
+    chipGrad.addColorStop(0, "#242b38");
+    chipGrad.addColorStop(0.5, "#323b4e");
+    chipGrad.addColorStop(1, "#161b24");
+    ctx.fillStyle = chipGrad;
+    ctx.beginPath();
+    ctx.moveTo(334, 326);
+    ctx.lineTo(458, 326);
+    ctx.lineTo(468, 444);
+    ctx.lineTo(352, 444);
+    ctx.lineTo(334, 424);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.16)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Accent geometric bar on chipset
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(354, 352, 86, 5);
+    ctx.fillStyle = "rgba(255,255,255,0.14)";
+    ctx.fillRect(354, 366, 56, 3);
+    ctx.fillRect(354, 376, 72, 3);
+
+    // Bottom I/O Pin Headers + Standoff Screw Holes
+    for (let hx = 44; hx < 460; hx += 36) {
+      ctx.fillStyle = "#161c26";
+      ctx.fillRect(hx, 474, 24, 16);
+      ctx.fillStyle = "#d99f4e";
+      for (let p = 0; p < 4; p++) {
+        ctx.fillRect(hx + 3 + p * 5, 478, 2, 2);
+        ctx.fillRect(hx + 3 + p * 5, 484, 2, 2);
+      }
+    }
+    for (const [mx, my] of [
+      [18, 18],
+      [294, 18],
+      [488, 18],
+      [18, 256],
+      [488, 256],
+      [18, 492],
+      [488, 492],
+    ] as const) {
+      ctx.fillStyle = "#cbd5e1";
+      ctx.beginPath();
+      ctx.arc(mx, my, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#090c12";
+      ctx.beginPath();
+      ctx.arc(mx, my, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getGpuShroudTexture(accentHex = "#38bdf8"): THREE.CanvasTexture {
+  const key = `pc:gpu:v1:${accentHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const W = 512;
+  const H = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    // Dark anodized aluminum shroud body
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#242b38");
+    bg.addColorStop(0.5, "#171c25");
+    bg.addColorStop(1, "#11151d");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Top metallic backplate lip
+    ctx.fillStyle = "#394254";
+    ctx.fillRect(0, 0, W, 12);
+
+    // Exposed silver aluminum heatsink fin stack (left & right cutouts)
+    const drawFinBay = (x0: number, bayW: number) => {
+      ctx.fillStyle = "#080b10";
+      ctx.fillRect(x0, 24, bayW, 82);
+      for (let x = x0 + 3; x < x0 + bayW - 3; x += 5) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillRect(x, 26, 2, 78);
+        ctx.fillStyle = "#475569";
+        ctx.fillRect(x + 2, 26, 1, 78);
+      }
+      // Copper/nickel heatpipe passing horizontally across fins
+      const hp = ctx.createLinearGradient(0, 58, 0, 74);
+      hp.addColorStop(0, "#e2e8f0");
+      hp.addColorStop(0.5, "#94a3b8");
+      hp.addColorStop(1, "#334155");
+      ctx.fillStyle = hp;
+      ctx.fillRect(x0, 60, bayW, 12);
+    };
+    drawFinBay(20, 142);
+    drawFinBay(346, 146);
+
+    // Center shroud bridge with beveled branding plate
+    ctx.fillStyle = "#1c222e";
+    ctx.beginPath();
+    ctx.roundRect(172, 18, 164, 92, 6);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.16)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Accent LED channel + crisp stenciled GPU lettering
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(184, 28, 140, 6);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 22px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("RTX · PRO", 254, 68);
+
+    // Power connector recess on top-right
+    ctx.fillStyle = "#090c12";
+    ctx.fillRect(368, 16, 46, 22);
+    ctx.strokeStyle = "#64748b";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(368, 16, 46, 22);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getCaseMeshTexture(
+  baseHex = "#1a1f28",
+  pattern: "honeycomb" | "dots" = "honeycomb",
+): THREE.CanvasTexture {
+  const key = `pc:mesh:v1:${baseHex}:${pattern}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const S = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, S, S);
+
+    if (pattern === "honeycomb") {
+      const r = 9;
+      const dx = r * 1.75;
+      const dy = r * 1.52;
+      for (let row = -1; row < S / dy + 2; row++) {
+        for (let col = -1; col < S / dx + 2; col++) {
+          const cx = col * dx + (row % 2 === 0 ? 0 : dx * 0.5);
+          const cy = row * dy;
+          ctx.beginPath();
+          for (let a = 0; a < 6; a++) {
+            const ang = (a * Math.PI) / 3 + Math.PI / 6;
+            const px = cx + Math.cos(ang) * (r * 0.78);
+            const py = cy + Math.sin(ang) * (r * 0.78);
+            if (a === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fillStyle = "#05070b";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.12)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+    } else {
+      const step = 12;
+      for (let y = 6; y < S; y += step) {
+        for (let x = 6; x < S; x += step) {
+          ctx.fillStyle = "#06080d";
+          ctx.beginPath();
+          ctx.arc(x, y, 3.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.13)";
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.arc(x, y, 3.1, 0.3, 2.0);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getPsuShroudTexture(accentHex = "#38bdf8"): THREE.CanvasTexture {
+  const key = `pc:psu:v1:${accentHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const W = 512;
+  const H = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = "#131720";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(2, 2, W - 4, H - 4);
+
+    // Recessed PSU badge window (left side)
+    ctx.fillStyle = "#090c12";
+    ctx.beginPath();
+    ctx.roundRect(26, 20, 196, 88, 6);
+    ctx.fill();
+    ctx.strokeStyle = "#2d3646";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(40, 34, 4, 60);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "700 26px monospace";
+    ctx.fillText("850W", 56, 62);
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 13px monospace";
+    ctx.fillText("80+ PLATINUM", 56, 86);
+
+    // Angled airflow louvers across right half
+    ctx.strokeStyle = "#06080c";
+    ctx.lineWidth = 6;
+    for (let x = 258; x < 476; x += 18) {
+      ctx.beginPath();
+      ctx.moveTo(x, 28);
+      ctx.lineTo(x + 14, 100);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getAioLcdTexture(accentHex = "#38bdf8"): THREE.CanvasTexture {
+  const key = `pc:aio:lcd:v1:${accentHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const S = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = "#05070b";
+    ctx.fillRect(0, 0, S, S);
+
+    // Subtle radial dial glow
+    const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 118);
+    grad.addColorStop(0, "rgba(56, 189, 248, 0.16)");
+    grad.addColorStop(1, "rgba(5, 7, 11, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, S, S);
+
+    // Background track ring
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.arc(128, 128, 96, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Active telemetry arc
+    ctx.strokeStyle = accentHex;
+    ctx.lineWidth = 12;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(128, 128, 96, -Math.PI * 0.75, Math.PI * 0.45);
+    ctx.stroke();
+
+    // Crisp temp readout
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 54px monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("42°", 130, 116);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "600 18px monospace";
+    ctx.fillText("CPU · AIO", 128, 164);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getSpeakerConeTexture(coneHex = "#d4a63a"): THREE.CanvasTexture {
+  const key = `audio:cone:v1:${coneHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const S = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = "#0a0c10";
+    ctx.fillRect(0, 0, S, S);
+    const surround = ctx.createRadialGradient(128, 128, 86, 128, 128, 126);
+    surround.addColorStop(0, "#1c212b");
+    surround.addColorStop(0.55, "#2b3240");
+    surround.addColorStop(1, "#090b0f");
+    ctx.fillStyle = surround;
+    ctx.beginPath();
+    ctx.arc(128, 128, 125, 0, Math.PI * 2);
+    ctx.fill();
+
+    const coneGrad = ctx.createRadialGradient(128, 128, 18, 128, 128, 96);
+    coneGrad.addColorStop(0, "#151820");
+    coneGrad.addColorStop(0.32, coneHex);
+    coneGrad.addColorStop(0.92, coneHex);
+    coneGrad.addColorStop(1, "#12151c");
+    ctx.fillStyle = coneGrad;
+    ctx.beginPath();
+    ctx.arc(128, 128, 94, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(128, 128, 92, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(0,0,0,0.28)";
+    ctx.lineWidth = 2;
+    for (let i = -256; i < 512; i += 8) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 256, 256);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(i + 256, 0);
+      ctx.lineTo(i, 256);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const capGrad = ctx.createRadialGradient(118, 118, 4, 128, 128, 30);
+    capGrad.addColorStop(0, "#3b4354");
+    capGrad.addColorStop(0.6, "#141820");
+    capGrad.addColorStop(1, "#07090d");
+    ctx.fillStyle = capGrad;
+    ctx.beginPath();
+    ctx.arc(128, 128, 28, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getMicMeshTexture(): THREE.CanvasTexture {
+  const key = "audio:mic_mesh:v1";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const S = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = "#11151d";
+    ctx.fillRect(0, 0, S, S);
+    ctx.strokeStyle = "#8a95a8";
+    ctx.lineWidth = 2.2;
+    for (let i = -S; i < S * 2; i += 8) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + S, S);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(i + S, 0);
+      ctx.lineTo(i, S);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getAudioMeterTexture(accentHex = "#38bdf8"): THREE.CanvasTexture {
+  const key = `audio:meter:v1:${accentHex}`;
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const W = 256;
+  const H = 96;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = "#06090e";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(2, 2, W - 4, H - 4);
+
+    const drawBar = (y: number, segsLit: number, label: string) => {
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "700 13px monospace";
+      ctx.fillText(label, 12, y + 14);
+      for (let i = 0; i < 16; i++) {
+        const x = 32 + i * 13;
+        const lit = i < segsLit;
+        const col = i >= 14 ? "#f43f5e" : i >= 11 ? "#f59e0b" : "#22c55e";
+        ctx.fillStyle = lit ? col : "#18202c";
+        ctx.fillRect(x, y, 9, 16);
+      }
+    };
+    drawBar(18, 12, "L");
+    drawBar(44, 10, "R");
+
+    ctx.fillStyle = accentHex;
+    ctx.font = "600 12px monospace";
+    ctx.fillText("48kHz · 24-BIT · +48V", 14, 82);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  cache.set(key, tex);
+  return tex;
+}
+
+export function getPeiBedTexture(): THREE.CanvasTexture {
+  const key = "printer3d:pei_bed:v1";
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const S = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext("2d");
+
+  if (ctx) {
+    ctx.fillStyle = "#1d222b";
+    ctx.fillRect(0, 0, S, S);
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.16)";
+    ctx.lineWidth = 1;
+    for (let i = 16; i < S; i += 24) {
+      ctx.beginPath();
+      ctx.moveTo(i, 12);
+      ctx.lineTo(i, S - 12);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(12, i);
+      ctx.lineTo(S - 12, i);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.55)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(12, 12, S - 24, S - 24);
+    ctx.fillStyle = "rgba(245, 158, 11, 0.72)";
+    ctx.font = "700 12px monospace";
+    ctx.fillText("PEI · 60°C", 18, S - 18);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   cache.set(key, tex);
   return tex;
 }

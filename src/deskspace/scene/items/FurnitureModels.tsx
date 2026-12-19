@@ -207,17 +207,45 @@ export function SideExtensionModel({ item, w, d, h }: { item: DeskItem; w: numbe
   const frameColor = item.accentColor ?? "#1d222b";
   const style = item.extensionStyle ?? "l_wing";
   const topT = 0.028;
+  const isFullTable = style === "full_table";
+  const legInset = isFullTable ? 0.04 : 0.03;
+  const legSize = isFullTable ? 0.036 : 0.032;
 
   return (
     <group>
       <mesh
         position={[0, h - topT / 2, 0]}
-        geometry={getRoundedBoxGeometry(w, topT, d, 0.004)}
+        geometry={getRoundedBoxGeometry(w, topT, d, isFullTable ? 0.003 : 0.004)}
         castShadow
         receiveShadow
       >
-        <meshPhysicalMaterial color={topColor} roughness={0.68} metalness={0.04} clearcoat={0.06} />
+        <meshPhysicalMaterial color={topColor} roughness={0.62} metalness={0.04} clearcoat={0.14} />
       </mesh>
+      {isFullTable && (
+        <group>
+          <mesh
+            position={[0, h - topT - 0.004, 0]}
+            geometry={getRoundedBoxGeometry(Math.max(0.16, w - 0.016), 0.008, Math.max(0.16, d - 0.016), 0.002, 1)}
+            castShadow
+          >
+            <meshStandardMaterial color="#0b0d12" roughness={0.62} metalness={0.2} />
+          </mesh>
+          {/* Rear crossbar for realistic table rigidity */}
+          <mesh position={[0, Math.min(0.22, h * 0.3), -d / 2 + legInset]} castShadow>
+            <boxGeometry args={[Math.max(0.1, w - legInset * 2), 0.024, 0.02]} />
+            <meshPhysicalMaterial color={frameColor} metalness={0.82} roughness={0.28} />
+          </mesh>
+          {/* Top under-apron rails */}
+          <mesh position={[0, h - topT - 0.018, -d / 2 + legInset]} castShadow>
+            <boxGeometry args={[Math.max(0.1, w - legInset * 2), 0.022, 0.022]} />
+            <meshPhysicalMaterial color={frameColor} metalness={0.82} roughness={0.28} />
+          </mesh>
+          <mesh position={[0, h - topT - 0.018, d / 2 - legInset]} castShadow>
+            <boxGeometry args={[Math.max(0.1, w - legInset * 2), 0.022, 0.022]} />
+            <meshPhysicalMaterial color={frameColor} metalness={0.82} roughness={0.28} />
+          </mesh>
+        </group>
+      )}
       {style === "open_shelf" && (
         <group>
           {[h * 0.22, h * 0.56].map((sy, i) => (
@@ -247,14 +275,14 @@ export function SideExtensionModel({ item, w, d, h }: { item: DeskItem; w: numbe
       )}
       {(
         [
-          [-w / 2 + 0.03, -d / 2 + 0.03],
-          [w / 2 - 0.03, -d / 2 + 0.03],
-          [-w / 2 + 0.03, d / 2 - 0.03],
-          [w / 2 - 0.03, d / 2 - 0.03],
+          [-w / 2 + legInset, -d / 2 + legInset],
+          [w / 2 - legInset, -d / 2 + legInset],
+          [-w / 2 + legInset, d / 2 - legInset],
+          [w / 2 - legInset, d / 2 - legInset],
         ] as const
       ).map(([lx, lz], i) => (
         <mesh key={i} position={[lx, (h - topT) / 2, lz]} castShadow receiveShadow>
-          <boxGeometry args={[0.032, h - topT, 0.032]} />
+          <boxGeometry args={[legSize, h - topT, legSize]} />
           <meshPhysicalMaterial color={frameColor} metalness={0.82} roughness={0.28} />
         </mesh>
       ))}
@@ -607,13 +635,14 @@ export function ChairModel({
                   metalness={0.05}
                   transparent
                   opacity={0.88}
+                  depthWrite={false}
                   side={THREE.DoubleSide}
                 />
               </mesh>
-              {/* Dynamic floating lumbar support pad */}
+              {/* Dynamic floating lumbar support pad (offset cleanly ahead of mesh to prevent z-fighting) */}
               <mesh
-                position={[0, -backH * 0.22, 0.016]}
-                geometry={getRoundedBoxGeometry(seatW * 0.68, 0.085, 0.024, 0.01, 2)}
+                position={[0, -backH * 0.22, 0.022]}
+                geometry={getRoundedBoxGeometry(seatW * 0.68, 0.085, 0.022, 0.009, 2)}
                 castShadow
               >
                 <meshPhysicalMaterial color={accentColor} roughness={0.5} metalness={0.22} />

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -33,12 +33,15 @@ import type {
 import { CableRoutingLayer } from "./CableRoutingLayer";
 import { ClearanceLayer } from "./ClearanceLayer";
 import { DeskItemMesh } from "./DeskItemMesh";
+import { FloatingItemActionPill } from "../components/FloatingItemActionPill";
 import {
   buildDimensionLabels,
   DeskRulers3D,
   DimensionsHtmlLayer,
   DimensionsProjectionBridge,
   FitPreviewGhostMesh,
+  ForearmReachArc3D,
+  type SelectedPillBoxSpec,
 } from "./DimensionsOverlay";
 import { FloatingShelfTrailingVine, GoldenHourWindowScenery } from "./GoldenHourWindowScenery";
 import {
@@ -46,6 +49,7 @@ import {
   getContactShadowTexture,
   getPatternedRugTexture,
   getPegboardTexture,
+  getRgbGlowTexture,
   getToonHalftoneTexture,
   getWoodGrainTexture,
   getWoodRoughnessTexture,
@@ -117,6 +121,9 @@ interface DeskStage3DProps {
   unit?: LengthUnit;
   previewGhost?: { item: DeskItem; fits: boolean } | null;
   externalDragActive?: boolean;
+  nudging?: boolean;
+  eyeHorizonCm?: number | null;
+  eyeHorizonRef?: RefObject<HTMLDivElement | null>;
   adjustments?: readonly AdjustmentSuggestion[];
   pulseItemId?: string | null;
   focusItemSignal?: { itemId: string; seq: number } | null;
@@ -135,6 +142,11 @@ interface DeskStage3DProps {
   onRenderNowReady?: (renderNow: () => void) => void;
   touchInteractionMode?: "orbit" | "move";
   onResetCamera?: () => void;
+  onRotateSelected?: () => void;
+  onDuplicateSelected?: () => void;
+  onFocusSelected?: () => void;
+  onToggleLockSelected?: () => void;
+  onDeleteSelected?: () => void;
 }
 
 const DESK_SURFACE_COLORS: Record<DeskSpec["material"], { color: string; roughness: number }> = {
@@ -170,7 +182,7 @@ function footprintWithinWing(passenger: DeskItem, wing: DeskItem): boolean {
 
 const freeCm = (v: number) => Math.round(v * 10) / 10;
 
-export function DeskStage3D({
+export const DeskStage3D = memo(function DeskStage3D({
   desk,
   items,
   fitReport,
@@ -196,6 +208,9 @@ export function DeskStage3D({
   unit = "cm",
   previewGhost = null,
   externalDragActive = false,
+  nudging = false,
+  eyeHorizonCm = null,
+  eyeHorizonRef,
   adjustments = [],
   pulseItemId = null,
   focusItemSignal = null,
@@ -214,6 +229,11 @@ export function DeskStage3D({
   onRenderNowReady,
   touchInteractionMode = "orbit",
   onResetCamera,
+  onRotateSelected,
+  onDuplicateSelected,
+  onFocusSelected,
+  onToggleLockSelected,
+  onDeleteSelected,
 }: DeskStage3DProps) {
   const lightingMood = roomTheme.mood;
   const [draggingTarget, setDraggingTarget] = useState<string | null>(null);
@@ -307,7 +327,28 @@ export function DeskStage3D({
     }
   }, [draggingTarget]);
 
-  const isCompact = typeof window !== "undefined" && window.innerWidth < 900;
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1280,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let rafId = 0;
+    const onResize = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        setViewportWidth(window.innerWidth);
+      });
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+    window.addEventListener("orientationchange", onResize, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("orientationchange", onResize);
+    };
+  }, []);
+  const isCompact = viewportWidth < 900;
   const isCoarsePointer =
     typeof window !== "undefined" &&
     typeof window.matchMedia === "function" &&
@@ -315,6 +356,7 @@ export function DeskStage3D({
   const isMobileUserAgent =
     typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const isMobileOptimized = isCompact || isCoarsePointer || isMobileUserAgent;
+  const [dprCapped, setDprCapped] = useState(false);
   const [perfDegraded, setPerfDegraded] = useState(false);
   const isLowEnd = liteMode || perfDegraded;
 
@@ -441,18 +483,63 @@ export function DeskStage3D({
   );
   const tightestCacheRef = useRef<ReturnType<typeof computeTightestMargin>>(null);
   const tightestMargin = useMemo(() => {
-    if (draggingTarget) return tightestCacheRef.current;
+    if (draggingTarget || nudging) return tightestCacheRef.current;
     const next = selectedItemObj
       ? computeTightestMargin(renderDesk, renderItems, selectedItemObj)
       : null;
     tightestCacheRef.current = next;
     return next;
-  }, [renderDesk, renderItems, selectedItemObj, draggingTarget]);
+  }, [renderDesk, renderItems, selectedItemObj, draggingTarget, nudging]);
+  const showFloatingPill = Boolean(
+    selectedItemObj &&
+      !draggingTarget &&
+      !snapshotMode &&
+      !hideItems &&
+      onRotateSelected,
+  );
+  const selectedBox = useMemo<SelectedPillBoxSpec | null>(() => {
+    if (!showFloatingPill || !selectedItemObj) return null;
+    const isPortraitMonitor =
+      selectedItemObj.kind === "monitor" && selectedItemObj.monitorOrientation === "portrait";
+    const visualHeightCm = isPortraitMonitor
+      ? Math.max(selectedItemObj.heightCm, selectedItemObj.widthCm * 0.72 + selectedItemObj.heightCm * 0.28)
+      : selectedItemObj.heightCm;
+    const visualWidthCm = isPortraitMonitor
+      ? Math.max(24, selectedItemObj.heightCm * 0.72)
+      : selectedItemObj.widthCm;
+
+    let yBottomCm = renderDesk.heightCm;
+    if (
+      selectedItemObj.placement === "under_desk" ||
+      selectedItemObj.kind === "chair" ||
+      selectedItemObj.kind === "drawer_unit"
+    ) {
+      yBottomCm = 0;
+    } else {
+      const standId = fitReport.items[selectedItemObj.id]?.onStandId;
+      const standH = standId ? (itemsById.get(standId)?.heightCm ?? 0) : 0;
+      yBottomCm = renderDesk.heightCm + standH;
+    }
+    return {
+      xCm: selectedItemObj.xCm,
+      yBottomCm,
+      yTopCm: yBottomCm + visualHeightCm,
+      zCm: selectedItemObj.zCm,
+      halfWCm: visualWidthCm * 0.5,
+      halfDCm: selectedItemObj.depthCm * 0.5,
+      rotDeg: selectedItemObj.rotationDeg,
+    };
+  }, [showFloatingPill, selectedItemObj, renderDesk.heightCm, fitReport.items, itemsById]);
+  const selectedPillRef = useRef<HTMLDivElement | null>(null);
+  const selectedItemFits = selectedItemObj
+    ? (fitReport.items[selectedItemObj.id]?.fits ?? true)
+    : true;
+
   const rulersVisible = Boolean((showDimensions || cameraMode === "top") && !snapshotMode);
   const dimLabelsCacheRef = useRef<ReturnType<typeof buildDimensionLabels> | null>(null);
   const dimLabels = useMemo(
     () => {
-      if (draggingTarget && dimLabelsCacheRef.current) return dimLabelsCacheRef.current;
+      if ((draggingTarget || nudging) && dimLabelsCacheRef.current) return dimLabelsCacheRef.current;
       const labels = buildDimensionLabels({
         desk: renderDesk,
         items: renderItems,
@@ -465,6 +552,7 @@ export function DeskStage3D({
         unit,
         showDimensions: rulersVisible,
         compact: isCompact,
+        suppressSelectedDims: showFloatingPill,
       });
       dimLabelsCacheRef.current = labels;
       return labels;
@@ -476,6 +564,7 @@ export function DeskStage3D({
       clearanceReport,
       hideItems,
       draggingTarget,
+      nudging,
       snapshotMode,
       selectedItemObj,
       hoveredItemObj,
@@ -484,6 +573,7 @@ export function DeskStage3D({
       unit,
       rulersVisible,
       isCompact,
+      showFloatingPill,
     ],
   );
   const dimLabelRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -690,6 +780,10 @@ export function DeskStage3D({
     () => renderItems.some((it) => it.kind === "pc_case" || it.kind === "laptop" || it.kind === "console"),
     [renderItems],
   );
+  const primaryMonitorId = useMemo(
+    () => renderItems.find((it) => it.kind === "monitor")?.id ?? null,
+    [renderItems],
+  );
   const screenSpanPlan = useMemo(
     () => computeScreenSpanPlan(renderItems, fitReport.items, renderDesk.heightCm, hasDisplaySource),
     [renderItems, fitReport.items, renderDesk.heightCm, hasDisplaySource],
@@ -719,22 +813,31 @@ export function DeskStage3D({
 
   const initialBgRef = useRef(bgColor);
   const lastMissedTapAtRef = useRef(0);
-  const demandFrameloop = isMobileOptimized && !draggingTarget && cameraMode !== "sweep";
+  const demandFrameloop =
+    (isMobileOptimized || isLowEnd || dprCapped) && !draggingTarget && cameraMode !== "sweep";
 
   return (
     <div style={{ touchAction: "none" }} className="relative h-full w-full select-none bg-[#07090d]">
       <Canvas
         frameloop={demandFrameloop ? "demand" : "always"}
         shadows={!liteMode}
-        dpr={liteMode ? 1.25 : isMobileOptimized ? [1, 1.5] : isLowEnd ? [1, 1.5] : [1, 1.75]}
+        dpr={
+          liteMode || perfDegraded
+            ? 1.15
+            : dprCapped
+              ? 1
+              : isMobileOptimized
+                ? [1, 1.5]
+                : [1, 1.75]
+        }
         camera={{
-          fov: typeof window !== "undefined" && window.innerWidth < 640 ? 42 : 36,
+          fov: viewportWidth < 640 ? 42 : 36,
           near: 0.05,
           far: 30,
           position: [1.32, 1.02, 1.62],
         }}
         gl={{
-          antialias: !liteMode && (isMobileOptimized || !isLowEnd),
+          antialias: isLowEnd && !liteMode,
           powerPreference: "high-performance",
           preserveDrawingBuffer: false,
           toneMapping:
@@ -798,7 +901,7 @@ export function DeskStage3D({
           isBlueprint={isBlueprint}
           bgColor={bgColor}
           desk={renderDesk}
-          shadowSize={isLowEnd || isMobileOptimized ? 512 : 1024}
+          shadowSize={isLowEnd ? 512 : isMobileOptimized || dprCapped ? 768 : 1024}
           isLowEnd={isLowEnd}
           reducedMotion={reducedMotion}
         />
@@ -830,9 +933,11 @@ export function DeskStage3D({
         ) : (
           <RenderNowBridge renderNowRef={renderNowRef} />
         )}
-        <ShadowFreezeDuringDrag active={!!draggingTarget || postDragSuspended} />
+        <ShadowFreezeDuringDrag active={!!draggingTarget || postDragSuspended || nudging} />
         {!isLowEnd && (
           <FpsGuardrail
+            active={!demandFrameloop}
+            onCapDpr={() => setDprCapped(true)}
             onDegrade={() => {
               setPerfDegraded(true);
               onPerfDegrade?.();
@@ -846,6 +951,10 @@ export function DeskStage3D({
           desk={renderDesk}
           labels={dimLabels}
           labelRefs={dimLabelRefs}
+          selectedBox={selectedBox}
+          selectedPillRef={selectedPillRef}
+          eyeHorizonCm={eyeHorizonCm}
+          eyeHorizonRef={eyeHorizonRef}
         />
 
         {/* Room Floor + Two Smoothly Polished Corner Walls */}
@@ -906,14 +1015,14 @@ export function DeskStage3D({
               desk={renderDesk}
               items={renderItems}
               fitReport={fitReport}
-              visible={showCables && !draggingTarget}
+              visible={showCables && !draggingTarget && !nudging}
               renderStyle={renderStyle}
               isLowEnd={isLowEnd}
             />
           )}
 
           {!hideItems && !snapshotMode && clearanceReport && (
-            <group visible={!draggingTarget}>
+            <group visible={!draggingTarget && !nudging}>
               <ClearanceLayer
                 clearance={clearanceReport}
                 selectedId={selectedId}
@@ -924,12 +1033,16 @@ export function DeskStage3D({
             </group>
           )}
 
+          {eyeHorizonCm !== null && !snapshotMode && !draggingTarget && !nudging && (
+            <ForearmReachArc3D desk={renderDesk} />
+          )}
+
           <DeskRulers3D
             desk={renderDesk}
             items={rulerItems}
             fitReport={fitReport}
             clearanceReport={clearanceReport}
-            showRulers={rulersVisible && !draggingTarget}
+            showRulers={rulersVisible && !draggingTarget && !nudging}
             selectedItem={
               hideItems || snapshotMode
                 ? null
@@ -984,6 +1097,7 @@ export function DeskStage3D({
                 selected={!snapshotMode && item.id === selectedId}
                 lightingMood={lightingMood}
                 renderStyle={renderStyle}
+                allowPointLight={item.kind === "monitor" && item.id === primaryMonitorId}
                 assembleRevision={assembleRevision}
                 itemIndex={idx}
                 reducedMotion={reducedMotion}
@@ -1173,6 +1287,19 @@ export function DeskStage3D({
         )}
       </Canvas>
       <DimensionsHtmlLayer labels={dimLabels} labelRefs={dimLabelRefs} />
+      {showFloatingPill && selectedItemObj && (
+        <FloatingItemActionPill
+          item={selectedItemObj}
+          unit={unit}
+          fits={selectedItemFits}
+          pillRef={selectedPillRef}
+          onRotate={() => onRotateSelected?.()}
+          onDuplicate={() => onDuplicateSelected?.()}
+          onFocus={() => onFocusSelected?.()}
+          onToggleLock={() => onToggleLockSelected?.()}
+          onDelete={() => onDeleteSelected?.()}
+        />
+      )}
       {contextLost && (
         <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[#07090d]/85 backdrop-blur-sm">
           <div className="rounded-2xl border border-amber-400/30 bg-[#10141c]/95 px-5 py-4 text-center shadow-2xl">
@@ -1183,7 +1310,7 @@ export function DeskStage3D({
       )}
     </div>
   );
-}
+});
 
 const MOOD_LIGHT_SPEC: Record<
   LightingMood,
@@ -1417,10 +1544,10 @@ function StudioLighting({
     const env = new RoomEnvironment();
     const rt = pmrem.fromScene(env, 0.04);
     scene.environment = rt.texture;
+    env.dispose();
+    pmrem.dispose();
     return () => {
       rt.dispose();
-      env.dispose();
-      pmrem.dispose();
     };
   }, [gl, scene]);
 
@@ -1671,23 +1798,12 @@ const RoomArchitecture = memo(function RoomArchitecture({
     <group ref={roomRootRef}>
       <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[18, 18]} />
-        {isLowEnd || isToon || isBlueprint ? (
-          <meshStandardMaterial
-            color={isToon || isBlueprint ? "#ffffff" : effectiveFloorColor}
-            map={toonFloorMap}
-            roughness={isToon || isBlueprint ? 0.92 : 0.6}
-            metalness={isToon || isBlueprint ? 0.04 : 0.1}
-          />
-        ) : (
-          <meshPhysicalMaterial
-            color={isToon || isBlueprint ? "#ffffff" : effectiveFloorColor}
-            map={toonFloorMap}
-            roughness={isToon || isBlueprint ? 0.92 : 0.55}
-            metalness={isToon || isBlueprint ? 0.04 : 0.12}
-            clearcoat={isToon || isBlueprint ? 0 : 0.25}
-            clearcoatRoughness={0.45}
-          />
-        )}
+        <meshStandardMaterial
+          color={isToon || isBlueprint ? "#ffffff" : effectiveFloorColor}
+          map={toonFloorMap}
+          roughness={isToon || isBlueprint ? 0.92 : 0.56}
+          metalness={isToon || isBlueprint ? 0.04 : 0.12}
+        />
       </mesh>
       <gridHelper
         visible={isToon || isBlueprint}
@@ -1701,24 +1817,12 @@ const RoomArchitecture = memo(function RoomArchitecture({
       />
       <mesh position={[0, wallH / 2, wallBackZ]} receiveShadow>
         <planeGeometry args={[wallLen, wallH]} />
-        {isLowEnd || isToon || isBlueprint ? (
-          <meshStandardMaterial
-            color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
-            map={toonWallMap ?? wallTex}
-            roughness={isToon || isBlueprint ? 0.92 : 0.56}
-            metalness={isToon || isBlueprint ? 0.02 : 0.04}
-          />
-        ) : (
-          <meshPhysicalMaterial
-            color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
-            map={toonWallMap ?? wallTex}
-            roughness={isToon || isBlueprint ? 0.92 : 0.56}
-            metalness={isToon || isBlueprint ? 0.02 : 0.04}
-            clearcoat={isToon || isBlueprint ? 0 : 0.05}
-            clearcoatRoughness={0.78}
-            reflectivity={0.28}
-          />
-        )}
+        <meshStandardMaterial
+          color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
+          map={toonWallMap ?? wallTex}
+          roughness={isToon || isBlueprint ? 0.92 : 0.56}
+          metalness={isToon || isBlueprint ? 0.02 : 0.04}
+        />
       </mesh>
       {causticStrength > 0.05 && (
         <group
@@ -1745,24 +1849,12 @@ const RoomArchitecture = memo(function RoomArchitecture({
       </mesh>
       <mesh position={[wallLeftX, wallH / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
         <planeGeometry args={[wallLen, wallH]} />
-        {isLowEnd || isToon || isBlueprint ? (
-          <meshStandardMaterial
-            color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
-            map={toonWallMap ?? wallTex}
-            roughness={isToon || isBlueprint ? 0.92 : 0.56}
-            metalness={isToon || isBlueprint ? 0.02 : 0.04}
-          />
-        ) : (
-          <meshPhysicalMaterial
-            color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
-            map={toonWallMap ?? wallTex}
-            roughness={isToon || isBlueprint ? 0.92 : 0.56}
-            metalness={isToon || isBlueprint ? 0.02 : 0.04}
-            clearcoat={isToon || isBlueprint ? 0 : 0.05}
-            clearcoatRoughness={0.78}
-            reflectivity={0.28}
-          />
-        )}
+        <meshStandardMaterial
+          color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
+          map={toonWallMap ?? wallTex}
+          roughness={isToon || isBlueprint ? 0.92 : 0.56}
+          metalness={isToon || isBlueprint ? 0.02 : 0.04}
+        />
       </mesh>
       <mesh position={[wallLeftX + 0.006, 0.035, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
         <boxGeometry args={[wallLen, 0.07, 0.012]} />
@@ -2529,6 +2621,7 @@ const DeskMesh = memo(function DeskMesh({
     return null;
   }, [desk.material]);
   const contactTex = useMemo(() => getContactShadowTexture(), []);
+  const rgbGlowTex = useMemo(() => getRgbGlowTexture(), []);
   const deskTopGeo = useMemo(() => getRoundedBoxGeometry(w, topThickness, d, 0.003, 1), [w, d]);
   const deskChamferGeo = useMemo(
     () => getRoundedBoxGeometry(Math.max(0.2, w - 0.016), 0.008, Math.max(0.2, d - 0.016), 0.002, 1),
@@ -2643,32 +2736,65 @@ const DeskMesh = memo(function DeskMesh({
           {/* Desk Mod: Under-Desk Ambient LED Strip */}
           {desk.underDeskLed && (
             <group>
-              <mesh position={[0, h - topThickness - 0.006, -d / 2 + 0.018]} userData={{ skipToon: true }}>
-                <boxGeometry args={[Math.max(0.4, w - 0.08), 0.005, 0.007]} />
+              {/* Sleek anodized aluminum channel + glowing LED diffuser tucked under rear edge */}
+              <mesh position={[0, h - topThickness - 0.004, -d / 2 + 0.012]}>
+                <boxGeometry args={[Math.max(0.4, w - 0.06), 0.006, 0.014]} />
+                <meshStandardMaterial color="#151922" roughness={0.45} metalness={0.65} />
+              </mesh>
+              <mesh position={[0, h - topThickness - 0.008, -d / 2 + 0.008]} userData={{ skipToon: true, skipOutline: true }}>
+                <boxGeometry args={[Math.max(0.4, w - 0.07), 0.005, 0.008]} />
                 <meshStandardMaterial
                   color={desk.ledColor ?? "#38bdf8"}
                   emissive={desk.ledColor ?? "#38bdf8"}
-                  emissiveIntensity={2.2}
+                  emissiveIntensity={2.6}
+                  roughness={0.2}
+                  toneMapped={false}
                 />
               </mesh>
-              {[-w / 2 + 0.018, w / 2 - 0.018].map((lx, idx) => (
-                <mesh key={idx} position={[lx, h - topThickness - 0.006, 0]} userData={{ skipToon: true }}>
-                  <boxGeometry args={[0.007, 0.005, Math.max(0.24, d - 0.08)]} />
+              {/* Left & right side under-edge diffuser strips (cleanly inset under desk lip) */}
+              {[-w / 2 + 0.012, w / 2 - 0.012].map((lx, idx) => (
+                <mesh key={idx} position={[lx, h - topThickness - 0.008, 0]} userData={{ skipToon: true, skipOutline: true }}>
+                  <boxGeometry args={[0.006, 0.005, Math.max(0.24, d - 0.06)]} />
                   <meshStandardMaterial
                     color={desk.ledColor ?? "#38bdf8"}
                     emissive={desk.ledColor ?? "#38bdf8"}
-                    emissiveIntensity={1.9}
+                    emissiveIntensity={2.4}
+                    roughness={0.2}
+                    toneMapped={false}
                   />
                 </mesh>
               ))}
-              {!isLowEnd && (
-                <pointLight
-                  position={[0, h - topThickness - 0.05, -d / 2 - 0.04]}
+              {/* Subtle under-desk floor glow spill tucked cleanly within desk footprint */}
+              <mesh position={[0, 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} userData={{ skipToon: true, skipOutline: true }}>
+                <planeGeometry args={[w * 1.04, d * 1.08]} />
+                <meshBasicMaterial
+                  map={rgbGlowTex}
                   color={desk.ledColor ?? "#38bdf8"}
-                  intensity={0.75}
-                  distance={2.1}
-                  decay={2}
+                  transparent
+                  opacity={0.18}
+                  blending={THREE.AdditiveBlending}
+                  depthWrite={false}
+                  toneMapped={false}
                 />
+              </mesh>
+              {/* Dual rear bias point lights for even real-light wash on the back wall & underside */}
+              {!isLowEnd && (
+                <>
+                  <pointLight
+                    position={[-w * 0.28, h - topThickness - 0.06, -d / 2 - 0.08]}
+                    color={desk.ledColor ?? "#38bdf8"}
+                    intensity={1.35}
+                    distance={2.6}
+                    decay={1.8}
+                  />
+                  <pointLight
+                    position={[w * 0.28, h - topThickness - 0.06, -d / 2 - 0.08]}
+                    color={desk.ledColor ?? "#38bdf8"}
+                    intensity={1.35}
+                    distance={2.6}
+                    decay={1.8}
+                  />
+                </>
               )}
             </group>
           )}
@@ -2775,12 +2901,13 @@ function PostEffects({
         isWebGL2 || Boolean(rawCtx?.getExtension?.("EXT_color_buffer_half_float"));
       composer = new EffectComposer(gl, {
         frameBufferType: supportsHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType,
-        multisampling: isMobileOptimized ? 0 : 2,
+        multisampling: isMobileOptimized || gl.getPixelRatio() >= 1.5 ? 0 : 2,
       });
       renderPass = new RenderPass(scene, camera);
 
       bloom = new BloomEffect({
         mipmapBlur: true,
+        resolutionScale: 0.5,
         luminanceThreshold: 1.04,
         luminanceSmoothing: 0.14,
         intensity: isBlueprint ? 0.08 : isToon ? 0.3 : 0.44,
@@ -2796,7 +2923,7 @@ function PostEffects({
       noise = new NoiseEffect({
         blendFunction: BlendFunction.SOFT_LIGHT,
       });
-      noise.blendMode.opacity.value = isToon || isBlueprint ? 0 : 0.018;
+      noise.blendMode.opacity.value = isMobileOptimized || isToon || isBlueprint ? 0 : 0.018;
 
       effectPass = new EffectPass(camera, bloom, toneMapping, vignette, noise);
       composer.addPass(renderPass);
@@ -2829,8 +2956,8 @@ function PostEffects({
     fx.bloom.intensity = isBlueprint ? 0.08 : isToon ? 0.3 : 0.44;
     fx.toneMapping.mode = isToon || isBlueprint ? ToneMappingMode.LINEAR : ToneMappingMode.ACES_FILMIC;
     fx.vignette.darkness = isBlueprint ? 0.14 : isToon ? 0.18 : 0.3;
-    fx.noise.blendMode.opacity.value = isToon || isBlueprint ? 0 : 0.018;
-  }, [isToon, isBlueprint]);
+    fx.noise.blendMode.opacity.value = isMobileOptimized || isToon || isBlueprint ? 0 : 0.018;
+  }, [isMobileOptimized, isToon, isBlueprint]);
 
   useEffect(() => {
     if (!renderNowRef) return;
@@ -2875,32 +3002,54 @@ function ShadowFreezeDuringDrag({ active }: { active: boolean }) {
   return null;
 }
 
-function FpsGuardrail({ onDegrade }: { onDegrade: () => void }) {
-  const sampleRef = useRef({ elapsed: 0, frames: 0, warmup: 0, lowWindows: 0, triggered: false });
+function FpsGuardrail({
+  active = true,
+  onCapDpr,
+  onDegrade,
+}: {
+  active?: boolean;
+  onCapDpr?: () => void;
+  onDegrade: () => void;
+}) {
+  const sampleRef = useRef({
+    elapsed: 0,
+    frames: 0,
+    warmup: 0,
+    lowWindows: 0,
+    dprCapped: false,
+    triggered: false,
+  });
 
   useFrame((_, delta) => {
     const st = sampleRef.current;
-    if (st.triggered) return;
+    if (!active || st.triggered) return;
     if (typeof document !== "undefined" && document.hidden) {
       st.elapsed = 0;
       st.frames = 0;
       st.lowWindows = 0;
       return;
     }
-    if (delta > 0.25) return;
-    if (st.warmup < 3.0) {
+    if (delta > 0.18) return;
+    if (st.warmup < 2.5) {
       st.warmup += delta;
       return;
     }
     st.elapsed += delta;
     st.frames += 1;
-    if (st.elapsed >= 1.5) {
+    if (st.elapsed >= 1.2) {
       const fps = st.frames / st.elapsed;
       st.elapsed = 0;
       st.frames = 0;
-      if (fps < 24) {
+      if (!st.dprCapped && fps < 34) {
         st.lowWindows += 1;
-        if (st.lowWindows >= 3) {
+        if (st.lowWindows >= 2) {
+          st.dprCapped = true;
+          st.lowWindows = 0;
+          onCapDpr?.();
+        }
+      } else if (st.dprCapped && fps < 22) {
+        st.lowWindows += 1;
+        if (st.lowWindows >= 2) {
           st.triggered = true;
           onDegrade();
         }

@@ -55,7 +55,7 @@ export function HeroLandingOverlay({
 
       {/* Top Bar: Geometric Mark + About/Contact Trust Links + Skip */}
       <div className="relative z-10 flex items-center justify-between gap-2 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-9 sm:pt-7">
-        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/12 bg-[#0d1017]/75 px-3.5 py-1.5 backdrop-blur-xl">
+        <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/12 bg-[#0d1017]/75 px-3.5 py-1.5 backdrop-blur-md">
           <svg viewBox="0 0 64 64" className="size-3.5 shrink-0 text-white" aria-hidden="true" fill="none">
             <path d="M10.41 10.41H50.41L10.41 50.41Z" fill="#e58f3c" />
             <path d="M53.59 13.59V53.59H13.59Z" fill="currentColor" />
@@ -68,13 +68,13 @@ export function HeroLandingOverlay({
         <nav aria-label="Site links" className="pointer-events-auto flex items-center gap-2">
           <a
             href="/about"
-            className="hidden rounded-full border border-white/12 bg-[#0d1017]/65 px-3 py-1.5 font-mono text-[10.5px] text-white/75 backdrop-blur-xl transition-colors hover:border-white/30 hover:text-white sm:inline-flex"
+            className="hidden rounded-full border border-white/12 bg-[#0d1017]/65 px-3 py-1.5 font-mono text-[10.5px] text-white/75 backdrop-blur-md transition-colors hover:border-white/30 hover:text-white sm:inline-flex"
           >
             About
           </a>
           <a
             href="mailto:hello@kerf.embarko.app"
-            className="hidden items-center gap-1.5 rounded-full border border-white/12 bg-[#0d1017]/65 px-3 py-1.5 font-mono text-[10.5px] text-white/75 backdrop-blur-xl transition-colors hover:border-white/30 hover:text-white md:inline-flex"
+            className="hidden items-center gap-1.5 rounded-full border border-white/12 bg-[#0d1017]/65 px-3 py-1.5 font-mono text-[10.5px] text-white/75 backdrop-blur-md transition-colors hover:border-white/30 hover:text-white md:inline-flex"
           >
             <Mail className="size-3 text-[#e58f3c]" aria-hidden="true" />
             <span>Contact</span>
@@ -82,7 +82,7 @@ export function HeroLandingOverlay({
           <button
             type="button"
             onClick={onEnterStudio}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0d1017]/70 px-3.5 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-white/80 backdrop-blur-xl transition-colors hover:border-white/35 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0d1017]/70 px-3.5 py-1.5 font-mono text-[10.5px] uppercase tracking-[0.14em] text-white/80 backdrop-blur-md transition-colors hover:border-white/35 hover:text-white"
           >
             <span>Skip to Studio</span>
             <ArrowRight className="size-3" aria-hidden="true" />
@@ -148,7 +148,7 @@ export function HeroLandingOverlay({
         </div>
 
         {/* Bottom Live 3D Morph Dock: Switch Setups & Render Modes right on the Hero */}
-        <div className="pointer-events-auto flex flex-col gap-2.5 rounded-2xl border border-white/14 bg-[#0b0e14]/80 p-2.5 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-between min-[900px]:rounded-full min-[900px]:px-3.5 min-[900px]:py-2">
+        <div className="pointer-events-auto flex flex-col gap-2.5 rounded-2xl border border-white/14 bg-[#0b0e14]/80 p-2.5 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md min-[900px]:flex-row min-[900px]:items-center min-[900px]:justify-between min-[900px]:rounded-full min-[900px]:px-3.5 min-[900px]:py-2">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 min-[900px]:pb-0">
             <span className="mr-1 inline-flex shrink-0 items-center gap-1.5 pl-1 font-mono text-[9.5px] uppercase tracking-[0.16em] text-white/50">
               <Layers className="size-3 text-[#e58f3c]" aria-hidden="true" />

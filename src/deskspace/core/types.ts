@@ -79,6 +79,27 @@ export type MonitorStyleKind =
   | "creator_hdr"
   | "office_minimal";
 
+export type PcCaseStyleKind =
+  | "fishtank"
+  | "airflow_mesh"
+  | "wood_nordic"
+  | "sff_itx"
+  | "workstation";
+
+export type SpeakerStyleKind = "studio_monitor" | "bookshelf_wood" | "rgb_compact" | "soundbar";
+export type MicStyleKind = "broadcast_dynamic" | "studio_condenser" | "usb_rgb" | "retro_ribbon";
+export type MicArmStyleKind = "low_profile" | "scissor_boom" | "studio_tube";
+export type AudioInterfaceStyleKind = "studio_2in" | "pro_4in" | "broadcast_mixer";
+export type LampStyleKind = "architect_arm" | "halo_bar" | "mushroom_dome" | "banker_task";
+export type LaptopStandStyleKind = "a_frame" | "z_arm" | "vertical_dock" | "walnut_steel";
+export type MousepadStyleKind = "fabric_stitched" | "rgb_edge" | "leather_felt" | "glass_speed";
+export type NotebookStyleKind = "hardcover" | "spiral_pad" | "open_spread" | "leather_folio";
+export type PianoStyleKind = "stage_piano" | "midi_synth" | "digital_console";
+export type ConsoleStyleKind = "tower_blade" | "monolith_cube" | "slim_media" | "handheld_dock";
+export type PrinterStyleKind = "laser_office" | "all_in_one" | "photo_pro";
+export type Printer3dStyleKind = "bedslinger" | "corexy_enclosed" | "resin_sla";
+export type ScannerStyleKind = "flatbed_slim" | "sheet_fed" | "photo_film";
+
 export interface ClearanceSpec {
   rearCm?: number;
   frontCm?: number;
@@ -146,21 +167,39 @@ export interface DeskItem {
   monitorOrientation?: "landscape" | "portrait"; // 0..100 curvature percentage
 
   /** PC Case & Console orientation / looks */
+  pcCaseStyle?: PcCaseStyleKind;
+  consoleStyle?: ConsoleStyleKind;
   orientation?: "upright" | "flat";
   panelLook?: "solid" | "smoked_glass";
   ventStyle?: "slots" | "dots" | "clean";
 
-  /** Lamp switch */
+  /** Lamp switch & style */
   lampOn?: boolean;
+  lampStyle?: LampStyleKind;
 
   /** Keyboard wrist rest */
   wristRest?: boolean;
 
   /** Headphone stand style */
-  standStyle?: "u_arch" | "post";
+  standStyle?: "u_arch" | "post" | "walnut_arch" | "rgb_tower";
 
-  /** Speaker pair toggle */
+  /** Audio gear styles */
+  speakerStyle?: SpeakerStyleKind;
   speakerPair?: boolean;
+  micStyle?: MicStyleKind;
+  micArmStyle?: MicArmStyleKind;
+  audioInterfaceStyle?: AudioInterfaceStyleKind;
+
+  /** Input / desk surface styles */
+  laptopStandStyle?: LaptopStandStyleKind;
+  mousepadStyle?: MousepadStyleKind;
+  notebookStyle?: NotebookStyleKind;
+  pianoStyle?: PianoStyleKind;
+
+  /** Office / maker hardware styles */
+  printerStyle?: PrinterStyleKind;
+  printer3dStyle?: Printer3dStyleKind;
+  scannerStyle?: ScannerStyleKind;
 
   /** Lightweight notebook note */
   noteTitle?: string;
@@ -183,8 +222,8 @@ export interface DeskItem {
   drawerStyle?: "3_drawer" | "2_drawer_file" | "under_tray";
   drawersOpen?: boolean;
 
-  /** Side extension / desk wing options */
-  extensionStyle?: "l_wing" | "open_shelf" | "peg_frame";
+  /** Side extension / extra table / desk wing options */
+  extensionStyle?: "l_wing" | "open_shelf" | "peg_frame" | "full_table";
 
   /** Chair & seating options */
   chairStyle?: "gaming" | "ergo" | "wooden" | "stool" | "accent";

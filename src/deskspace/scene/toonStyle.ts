@@ -233,6 +233,23 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
 
     if (obj.userData.skipOutline) return;
 
+    // Skip outline/hull generation on tiny decorative sub-meshes (screws, knobs, LEDs, keycaps)
+    // so multi-model Toon/Blueprint scenes don't double/triple draw calls on invisible details.
+    if (obj.geometry) {
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.boundingBox;
+      if (bb) {
+        const dx = bb.max.x - bb.min.x;
+        const dy = bb.max.y - bb.min.y;
+        const dz = bb.max.z - bb.min.z;
+        if (Math.max(dx, dy, dz) < 0.04) {
+          if (outline) outline.visible = false;
+          if (hull) hull.visible = false;
+          return;
+        }
+      }
+    }
+
     let edgeGeo = edgeGeoCache.get(obj.geometry);
     if (!edgeGeo) {
       const sharpSize = obj.geometry.userData?.sharpSize as [number, number, number] | undefined;
@@ -287,6 +304,58 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
       hull.visible = true;
     } else if (hull) {
       hull.visible = false;
+    }
+  });
+}
+
+/**
+ * Downgrades heavy MeshPhysicalMaterial shaders to MeshStandardMaterial on
+ * mobile/low-end/non-Studio styles and trims castShadow on tiny sub-meshes.
+ */
+export function optimizeGroupForPerformance(
+  root: THREE.Object3D | null,
+  downgradeMaterials: boolean,
+  trimSmallShadows: boolean,
+): void {
+  if (!root || (!downgradeMaterials && !trimSmallShadows)) return;
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (obj.userData.isToonHull || obj.userData.isHitProxy) return;
+
+    if (trimSmallShadows && obj.castShadow && obj.geometry) {
+      if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.boundingBox;
+      if (bb) {
+        const dx = bb.max.x - bb.min.x;
+        const dy = bb.max.y - bb.min.y;
+        const dz = bb.max.z - bb.min.z;
+        if (Math.max(dx, dy, dz) < 0.14) {
+          obj.castShadow = false;
+        }
+      }
+    }
+
+    if (
+      obj.material instanceof THREE.MeshPhysicalMaterial &&
+      !obj.material.transparent &&
+      (downgradeMaterials || obj.material.clearcoat < 0.35)
+    ) {
+      // Disable expensive physical extensions in place instead of replacing/disposing
+      // the R3F-managed material, so live mod edits (finish/accent/style) always update.
+      if (obj.material.userData._studioClearcoat === undefined) {
+        obj.material.userData._studioClearcoat = obj.material.clearcoat;
+      }
+      if (obj.material.userData._studioSheen === undefined) {
+        obj.material.userData._studioSheen = obj.material.sheen;
+      }
+      const hadClearcoat = obj.material.clearcoat > 0;
+      const hadSheen = obj.material.sheen > 0;
+      obj.material.clearcoat = 0;
+      obj.material.sheen = 0;
+      if (hadClearcoat || hadSheen) {
+        obj.material.needsUpdate = true;
+      }
     }
   });
 }

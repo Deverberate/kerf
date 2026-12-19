@@ -3,8 +3,8 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { SharedScreenSource, SpanSlice } from "../../core/screenSpan";
-import type { DeskItem, LightingMood } from "../../core/types";
-import { getKeyboardRgbGlowTexture, getKeyboardTexture, getRgbGlowTexture } from "../proceduralTextures";
+import type { DeskItem, LaptopStandStyleKind, LightingMood } from "../../core/types";
+import { getKeyboardRgbGlowTexture, getKeyboardTexture, getRgbGlowTexture, getWoodGrainTexture } from "../proceduralTextures";
 import { ScreenSurface } from "../ScreenSurface";
 import { getRoundedBoxGeometry } from "../roundedBoxCache";
 import { CM_TO_M, MarkPlane, SurfaceGlowPlane, WirelessDongle } from "./itemHelpers";
@@ -43,6 +43,7 @@ export function MonitorModel({
   deskWidthCm = 160,
   deskDepthCm = 80,
   isLowEnd = false,
+  allowPointLight = true,
 }: {
   item: DeskItem;
   w: number;
@@ -57,6 +58,7 @@ export function MonitorModel({
   deskWidthCm?: number;
   deskDepthCm?: number;
   isLowEnd?: boolean;
+  allowPointLight?: boolean;
 }) {
   const style = item.monitorStyle ?? (item.widthCm >= 74 ? "ultrawide" : "office_minimal");
   const panelW = item.widthCm * CM_TO_M;
@@ -811,7 +813,7 @@ export function MonitorModel({
       )}
 
       {/* Rear Wall-Wash Ambient Bias Light (RGB or Late-Night Warm) */}
-      {rgbOn && !isLowEnd && (
+      {rgbOn && allowPointLight && !isLowEnd && (
         <pointLight
           ref={rgbLightRef}
           position={[0, activePivotY, panelZ - 0.1]}
@@ -828,7 +830,7 @@ export function MonitorModel({
             <planeGeometry args={[w * 0.68, 0.016]} />
             <meshBasicMaterial color="#e58f3c" />
           </mesh>
-          {!isLowEnd && (
+          {allowPointLight && !isLowEnd && (
             <pointLight
               position={[0, activePivotY, panelZ - 0.09]}
               color="#ff9d4d"
@@ -1403,48 +1405,170 @@ export function LaptopModel({
 }
 
 export function LaptopStandModel({ item, w, d, h }: { item: DeskItem; w: number; d: number; h: number }) {
-  const color = item.finishColor ?? "#2c333f";
+  const style: LaptopStandStyleKind = item.laptopStandStyle ?? "a_frame";
+  const color = item.finishColor ?? (style === "vertical_dock" ? "#222731" : "#aeb6c2");
   const angleDeg = Math.max(0, Math.min(45, item.standAngleDeg ?? 18));
   const angle = (angleDeg * Math.PI) / 180;
-  const hingeY = h * 0.55;
-  const baseGeo = useMemo(() => getRoundedBoxGeometry(w * 0.92, 0.011, d * 0.9, 0.003, 2), [w, d]);
-  const armGeo = useMemo(() => getRoundedBoxGeometry(0.022, hingeY, 0.028, 0.003, 2), [hingeY]);
-  const plateGeo = useMemo(() => getRoundedBoxGeometry(w * 0.94, 0.01, d * 0.92, 0.003, 2), [w, d]);
-  const lipGeo = useMemo(() => getRoundedBoxGeometry(w * 0.72, 0.014, 0.02, 0.003, 2), [w]);
+  const hingeY = h * 0.58;
+  const walnutTex = useMemo(() => (style === "walnut_steel" ? getWoodGrainTexture("#785134", "#3d2514") : null), [style]);
 
+  if (style === "vertical_dock") {
+    const slotGap = Math.max(0.018, w * 0.24);
+    const archH = Math.max(0.052, h * 0.92);
+    return (
+      <group>
+        {/* Weighted CNC aluminum base slab */}
+        <mesh position={[0, 0.009, 0]} geometry={getRoundedBoxGeometry(w, 0.018, d, 0.004)} castShadow receiveShadow>
+          <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.22} clearcoat={0.24} />
+        </mesh>
+        {/* Twin sculpted vertical clamshell arch walls with felt inner liners */}
+        {([-1, 1] as const).map((side) => (
+          <group key={side} position={[side * (slotGap * 0.5 + w * 0.16), archH * 0.5 + 0.014, 0]}>
+            <mesh geometry={getRoundedBoxGeometry(w * 0.28, archH, d * 0.9, 0.005)} castShadow receiveShadow>
+              <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.22} clearcoat={0.24} />
+            </mesh>
+            <mesh position={[-side * (w * 0.142), 0, 0]}>
+              <boxGeometry args={[0.003, archH * 0.88, d * 0.84]} />
+              <meshStandardMaterial color="#13171f" roughness={0.94} metalness={0.02} />
+            </mesh>
+          </group>
+        ))}
+        {/* Recessed silicone floor channel */}
+        <mesh position={[0, 0.019, 0]}>
+          <boxGeometry args={[slotGap, 0.004, d * 0.86]} />
+          <meshStandardMaterial color="#11151c" roughness={0.92} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (style === "z_arm") {
+    return (
+      <group>
+        {/* Heavy flat weighted aluminum base */}
+        <mesh position={[0, 0.0055, 0]} geometry={getRoundedBoxGeometry(w * 0.86, 0.011, d * 0.88, 0.003)} castShadow receiveShadow>
+          <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.22} clearcoat={0.22} />
+        </mesh>
+        {/* Lower pivot barrel */}
+        <mesh position={[0, 0.016, d * 0.18]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.011, 0.011, w * 0.42, 16]} />
+          <meshPhysicalMaterial color="#1a202b" metalness={0.9} roughness={0.18} />
+        </mesh>
+        {/* Single heavy-duty swept Z-arm spine */}
+        <mesh position={[0, hingeY * 0.56, 0]} rotation={[-0.36, 0, 0]} geometry={getRoundedBoxGeometry(w * 0.34, hingeY * 1.08, 0.016, 0.003)} castShadow>
+          <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.22} />
+        </mesh>
+        {/* Upper pivot barrel */}
+        <mesh position={[0, hingeY, -d * 0.14]} rotation={[0, 0, Math.PI / 2]} castShadow>
+          <cylinderGeometry args={[0.012, 0.012, w * 0.46, 16]} />
+          <meshPhysicalMaterial color="#1a202b" metalness={0.9} roughness={0.18} />
+        </mesh>
+        {/* Ventilated tilting top tray */}
+        <group position={[0, hingeY, -d * 0.14]} rotation={[angle, 0, 0]}>
+          <mesh position={[0, 0, d * 0.18]} geometry={getRoundedBoxGeometry(w * 0.94, 0.009, d * 0.92, 0.003)} castShadow receiveShadow>
+            <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.22} clearcoat={0.22} />
+          </mesh>
+          {/* Cooling ventilation slots */}
+          {[-0.22, 0, 0.22].map((fx, idx) => (
+            <mesh key={idx} position={[w * fx, 0.0048, d * 0.14]}>
+              <boxGeometry args={[w * 0.14, 0.0012, d * 0.46]} />
+              <meshStandardMaterial color="#0f1319" roughness={0.8} />
+            </mesh>
+          ))}
+          {/* Twin silicone retention hooks */}
+          {([-w * 0.34, w * 0.34] as const).map((hx, idx) => (
+            <mesh key={idx} position={[hx, 0.012, d * 0.62]} geometry={getRoundedBoxGeometry(0.026, 0.016, 0.016, 0.003)} castShadow>
+              <meshStandardMaterial color="#151921" roughness={0.82} />
+            </mesh>
+          ))}
+        </group>
+      </group>
+    );
+  }
+
+  if (style === "walnut_steel") {
+    return (
+      <group>
+        {/* Bent brushed-steel rear spine & base runners */}
+        {([-w * 0.38, w * 0.38] as const).map((sx, idx) => (
+          <group key={idx} position={[sx, 0, 0]}>
+            <mesh position={[0, 0.005, 0]} geometry={getRoundedBoxGeometry(0.016, 0.01, d * 0.88, 0.002)} castShadow receiveShadow>
+              <meshPhysicalMaterial color="#1e232c" metalness={0.82} roughness={0.28} />
+            </mesh>
+            {/* Sculpted walnut wood side cheek */}
+            <mesh position={[0, hingeY * 0.56, -d * 0.04]} rotation={[angle * 0.8, 0, 0]} geometry={getRoundedBoxGeometry(0.018, hingeY * 0.92, d * 0.86, 0.004)} castShadow>
+              <meshPhysicalMaterial map={walnutTex ?? undefined} color="#b58355" roughness={0.52} metalness={0.05} clearcoat={0.22} />
+            </mesh>
+            {/* Brass side accent pin */}
+            <mesh position={[idx === 0 ? -0.0095 : 0.0095, hingeY * 0.65, -d * 0.14]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[0.0045, 0.0045, 0.002, 12]} />
+              <meshPhysicalMaterial color="#c8a26a" metalness={0.92} roughness={0.2} />
+            </mesh>
+          </group>
+        ))}
+        {/* Steel crossbar bridge */}
+        <mesh position={[0, hingeY * 0.48, -d * 0.18]} geometry={getRoundedBoxGeometry(w * 0.74, 0.014, 0.022, 0.002)} castShadow>
+          <meshPhysicalMaterial color="#1e232c" metalness={0.85} roughness={0.26} />
+        </mesh>
+        {/* Angled top steel + cork/felt pads */}
+        <group position={[0, hingeY, -d * 0.12]} rotation={[angle, 0, 0]}>
+          {([-w * 0.38, w * 0.38] as const).map((sx, idx) => (
+            <mesh key={idx} position={[sx, 0.004, d * 0.18]}>
+              <boxGeometry args={[0.019, 0.004, d * 0.76]} />
+              <meshStandardMaterial color="#2d241e" roughness={0.92} />
+            </mesh>
+          ))}
+          <mesh position={[0, 0.011, d * 0.56]} geometry={getRoundedBoxGeometry(w * 0.78, 0.014, 0.016, 0.003)} castShadow>
+            <meshPhysicalMaterial color="#1e232c" metalness={0.82} roughness={0.28} />
+          </mesh>
+        </group>
+      </group>
+    );
+  }
+
+  // Default: "a_frame" — ventilated CNC aluminum open A-frame
   return (
     <group>
-      {/* Beveled Base Foot */}
-      <mesh position={[0, 0.0055, 0]} geometry={baseGeo} castShadow receiveShadow>
-        <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.26} clearcoat={0.18} />
+      {/* Twin beveled base rails + rear tie bar */}
+      {([-w * 0.35, w * 0.35] as const).map((sx, idx) => (
+        <mesh key={`rail-${idx}`} position={[sx, 0.0055, 0]} geometry={getRoundedBoxGeometry(0.026, 0.011, d * 0.9, 0.003)} castShadow receiveShadow>
+          <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.24} clearcoat={0.2} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.0055, -d * 0.38]} geometry={getRoundedBoxGeometry(w * 0.72, 0.01, 0.024, 0.003)} castShadow>
+        <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.24} />
       </mesh>
-      {/* Beveled Support Arms */}
-      <mesh position={[-w * 0.32, hingeY * 0.5, -d * 0.05]} rotation={[-0.12, 0, 0]} geometry={armGeo} castShadow>
-        <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} />
-      </mesh>
-      <mesh position={[w * 0.32, hingeY * 0.5, -d * 0.05]} rotation={[-0.12, 0, 0]} geometry={armGeo} castShadow>
-        <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} />
-      </mesh>
+      {/* Angled A-frame support legs */}
+      {([-w * 0.35, w * 0.35] as const).map((sx, idx) => (
+        <mesh key={`arm-${idx}`} position={[sx, hingeY * 0.52, -d * 0.1]} rotation={[-0.22, 0, 0]} geometry={getRoundedBoxGeometry(0.022, hingeY * 1.02, 0.026, 0.003)} castShadow>
+          <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.22} />
+        </mesh>
+      ))}
       {/* Machined Hinge Barrel */}
-      <mesh position={[0, hingeY, -d * 0.12]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.011, 0.011, w * 0.74, 14]} />
+      <mesh position={[0, hingeY, -d * 0.14]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.01, 0.01, w * 0.76, 14]} />
         <meshPhysicalMaterial color="#181d26" metalness={0.9} roughness={0.2} />
       </mesh>
-      {/* Tilt platform (editable angle) */}
-      <group position={[0, hingeY, -d * 0.12]} rotation={[angle, 0, 0]}>
-        <mesh position={[0, 0, d * 0.18]} geometry={plateGeo} castShadow receiveShadow>
-          <meshPhysicalMaterial color={color} metalness={0.85} roughness={0.24} clearcoat={0.22} />
-        </mesh>
-        {/* Anti-slip silicone strips */}
-        {[-w * 0.34, w * 0.34].map((sx, idx) => (
-          <mesh key={idx} position={[sx, 0.0055, d * 0.18]}>
-            <boxGeometry args={[0.014, 0.0015, d * 0.68]} />
-            <meshStandardMaterial color="#11161d" roughness={0.92} metalness={0.04} />
-          </mesh>
+      {/* Open ventilated tilt cradle */}
+      <group position={[0, hingeY, -d * 0.14]} rotation={[angle, 0, 0]}>
+        {([-w * 0.35, w * 0.35] as const).map((sx, idx) => (
+          <group key={`tray-${idx}`} position={[sx, 0, d * 0.18]}>
+            <mesh geometry={getRoundedBoxGeometry(0.032, 0.009, d * 0.92, 0.003)} castShadow receiveShadow>
+              <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.22} clearcoat={0.22} />
+            </mesh>
+            <mesh position={[0, 0.0052, 0]}>
+              <boxGeometry args={[0.016, 0.0018, d * 0.74]} />
+              <meshStandardMaterial color="#11161d" roughness={0.92} />
+            </mesh>
+            {/* Curved front laptop catch hook */}
+            <mesh position={[0, 0.012, d * 0.45]} geometry={getRoundedBoxGeometry(0.028, 0.016, 0.016, 0.003)} castShadow>
+              <meshPhysicalMaterial color="#151921" metalness={0.4} roughness={0.55} />
+            </mesh>
+          </group>
         ))}
-        {/* Front lip */}
-        <mesh position={[0, 0.011, d * 0.6]} geometry={lipGeo} castShadow>
-          <meshPhysicalMaterial color="#11161d" metalness={0.35} roughness={0.45} />
+        {/* Center structural cross-brace */}
+        <mesh position={[0, 0, d * 0.14]} geometry={getRoundedBoxGeometry(w * 0.7, 0.008, 0.036, 0.002)} castShadow>
+          <meshPhysicalMaterial color={color} metalness={0.86} roughness={0.22} />
         </mesh>
       </group>
     </group>

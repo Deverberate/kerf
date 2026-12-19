@@ -273,6 +273,50 @@ export function evaluateDeskFit(desk: DeskSpec, items: readonly DeskItem[]): Des
     }
   }
 
+  // 2b. Check mousepads & any remaining on-desk items sitting on a side_extension / extra table
+  const sideExtensions = items.filter((it) => it.kind === "side_extension");
+  if (sideExtensions.length > 0) {
+    for (const item of items) {
+      if (item.placement !== "on_desk") continue;
+      const st = statuses[item.id];
+      if (!st || st.onStandId) continue;
+      for (const wing of sideExtensions) {
+        if (obbOverlapCm(item, wing) > 0.1) {
+          st.onStandId = wing.id;
+          st.overhangEdges = [];
+          st.overhangCm = 0;
+          if (st.overlapsWithIds.length === 0) st.fits = true;
+          break;
+        }
+      }
+    }
+  }
+
+  // 2c. Propagate extra-table/wing support through nested stacks (e.g. laptop -> stand -> table, monitor -> shelf -> table)
+  const itemsById = new Map(items.map((it) => [it.id, it]));
+  for (const item of items) {
+    const st = statuses[item.id];
+    if (!st || !st.onStandId) continue;
+    let curId: string | null = st.onStandId;
+    let depth = 0;
+    let supportedByWing = false;
+    while (curId && depth < 6) {
+      const sup = itemsById.get(curId);
+      if (!sup) break;
+      if (sup.kind === "side_extension") {
+        supportedByWing = true;
+        break;
+      }
+      curId = statuses[sup.id]?.onStandId ?? null;
+      depth++;
+    }
+    if (supportedByWing) {
+      st.overhangEdges = [];
+      st.overhangCm = 0;
+      if (st.overlapsWithIds.length === 0) st.fits = true;
+    }
+  }
+
   // 3. Free desk surface percentage
   const deskArea = Math.max(1, desk.widthCm * desk.depthCm);
   let usedArea = 0;

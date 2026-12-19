@@ -30,6 +30,7 @@ import {
   LID_MARK_OPTIONS,
   MARK_COLOR_OPTIONS,
   MONITOR_STYLE_DEFAULTS,
+  PC_CASE_STYLE_DEFAULTS,
   SCREEN_PATTERNS,
 } from "../core/presets";
 import type {
@@ -44,6 +45,7 @@ import type {
   ScreenPatternKind,
 } from "../core/types";
 import { cmToDisplay, displayToCm, formatDims, formatLen, type LengthUnit } from "../core/units";
+import { ComponentStylePicker, getPresetStylePatch } from "./ComponentStylePicker";
 import { ReplaceItemPicker } from "./ReplaceItemPicker";
 import { StepperNumberInput } from "./StepperNumberInput";
 
@@ -73,6 +75,7 @@ interface MobileInspectorSheetProps {
   onClearSelection: () => void;
   onLocalMediaSelected: (file: File) => void;
   onApplySuggestion: (itemId: string, xCm: number | null, zCm: number | null) => void;
+  onAddTable?: () => void;
 }
 
 export function MobileInspectorSheet({
@@ -101,6 +104,7 @@ export function MobileInspectorSheet({
   onClearSelection,
   onLocalMediaSelected,
   onApplySuggestion,
+  onAddTable,
 }: MobileInspectorSheetProps) {
   const [tab, setTab] = useState<"size" | "mods" | "mark">("size");
   const [nudgeStep, setNudgeStep] = useState<1 | 5>(1);
@@ -315,6 +319,25 @@ export function MobileInspectorSheet({
                 Center Desk in Room
               </button>
             )}
+
+            {onAddTable && (() => {
+              const extraTableCount = items.filter((it) => it.kind === "side_extension").length;
+              return (
+                <button
+                  type="button"
+                  onClick={onAddTable}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#e58f3c]/50 bg-[#e58f3c]/15 py-2 font-mono text-[10.5px] font-medium text-white active:bg-[#e58f3c]/30"
+                >
+                  <Plus className="size-3.5 text-[#e58f3c]" />
+                  <span>Add Extra Table</span>
+                  {extraTableCount > 0 && (
+                    <span className="rounded-full bg-[#e58f3c]/25 px-1.5 py-0.5 text-[9px] text-[#e58f3c]">
+                      {extraTableCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })()}
           </div>
         )}
       </div>
@@ -565,7 +588,14 @@ export function MobileInspectorSheet({
                                     p.id === "creator_hdr" ||
                                     p.id === "office_minimal")
                                 ? MONITOR_STYLE_DEFAULTS[p.id]
-                                : {}),
+                                : selectedItem.kind === "pc_case" &&
+                                    (p.id === "fishtank" ||
+                                      p.id === "airflow_mesh" ||
+                                      p.id === "wood_nordic" ||
+                                      p.id === "sff_itx" ||
+                                      p.id === "workstation")
+                                  ? PC_CASE_STYLE_DEFAULTS[p.id]
+                                  : getPresetStylePatch(selectedItem.kind, p.id)),
                       })
                     }
                     className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[10px] text-white/85"
@@ -710,6 +740,11 @@ export function MobileInspectorSheet({
 
           {activeTab === "mods" && (
             <div className="flex flex-col gap-2">
+              <ComponentStylePicker
+                selectedItem={selectedItem}
+                onUpdateSelected={onUpdateSelected}
+                compact
+              />
               {selectedItem.kind === "lamp" && (
                 <button
                   type="button"
@@ -1219,54 +1254,151 @@ export function MobileInspectorSheet({
                 </button>
               )}
 
-              {selectedItem.kind === "pc_case" && (
-                <div className="flex gap-1.5">
+              {selectedItem.kind === "side_extension" && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[9px] uppercase text-white/50">Table Type</span>
+                    <div className="flex flex-wrap justify-end gap-1">
+                      {(
+                        [
+                          { id: "full_table", label: "Table" },
+                          { id: "l_wing", label: "L-Wing" },
+                          { id: "open_shelf", label: "Shelf" },
+                          { id: "peg_frame", label: "Peg" },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => onUpdateSelected({ extensionStyle: st.id })}
+                          className={cx(
+                            "rounded-full border px-2.5 py-1 font-mono text-[9.5px]",
+                            (selectedItem.extensionStyle ?? "l_wing") === st.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/65",
+                          )}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
-                      const goingUnder = selectedItem.placement !== "under_desk";
+                      const deskColor =
+                        desk.material === "matte_black"
+                          ? "#14171c"
+                          : desk.material === "birch"
+                            ? "#8f7456"
+                            : "#2b1b12";
                       onUpdateSelected({
-                        placement: goingUnder ? "under_desk" : "on_desk",
-                        caseShelfEnabled: goingUnder,
-                        xCm:
-                          goingUnder && Math.abs(selectedItem.xCm) < 25
-                            ? Math.round(Math.max(30, desk.widthCm / 2 - 22))
-                            : selectedItem.xCm,
+                        heightCm: desk.heightCm,
+                        finishColor: deskColor,
                       });
                     }}
-                    className={cx(
-                      "flex-1 rounded-full border py-1.5 font-mono text-[10px]",
-                      selectedItem.placement === "under_desk"
-                        ? "border-[#38bdf8]/70 bg-[#38bdf8]/20 text-[#7dd3fc]"
-                        : "border-white/15 text-white/85",
-                    )}
+                    className="rounded-xl border border-white/15 bg-white/5 py-1.5 font-mono text-[10px] text-white/85"
                   >
-                    {selectedItem.placement === "under_desk" ? "Under-Desk Mount" : "Move Under Desk"}
+                    Match Main Desk Height &amp; Finish
                   </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUpdateSelected({
-                        panelLook: selectedItem.panelLook === "solid" ? "smoked_glass" : "solid",
-                      })
-                    }
-                    className="flex-1 rounded-full border border-white/15 py-1.5 font-mono text-[10px] text-white/85"
-                  >
-                    {selectedItem.panelLook === "solid" ? "Solid Panel" : "Glass Panel"}
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={Boolean(selectedItem.rgbEnabled)}
-                    onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
-                    className={cx(
-                      "flex-1 rounded-full border py-1.5 font-mono text-[10px]",
-                      selectedItem.rgbEnabled
-                        ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
-                        : "border-white/15 text-white/85",
-                    )}
-                  >
-                    RGB Lighting
-                  </button>
+                </div>
+              )}
+
+              {selectedItem.kind === "pc_case" && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-1.5">
+                    <span className="font-mono text-[9px] uppercase text-white/50">
+                      Chassis Style
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: "fishtank", label: "Panoramic" },
+                          { id: "airflow_mesh", label: "Airflow" },
+                          { id: "wood_nordic", label: "Nordic" },
+                          { id: "sff_itx", label: "SFF ITX" },
+                          { id: "workstation", label: "Pro Tower" },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => {
+                            const preset = CATEGORY_SIZE_PRESETS.pc_case.find(
+                              (p) => p.id === st.id,
+                            );
+                            onUpdateSelected({
+                              ...PC_CASE_STYLE_DEFAULTS[st.id],
+                              ...(preset
+                                ? {
+                                    label: preset.label,
+                                    widthCm: preset.widthCm,
+                                    depthCm: preset.depthCm,
+                                    heightCm: preset.heightCm,
+                                  }
+                                : {}),
+                            });
+                          }}
+                          className={cx(
+                            "rounded-full border px-2 py-1 font-mono text-[9.5px]",
+                            (selectedItem.pcCaseStyle ?? "fishtank") === st.id
+                              ? "border-[#e58f3c] bg-[#e58f3c]/20 text-white"
+                              : "border-white/15 text-white/65",
+                          )}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const goingUnder = selectedItem.placement !== "under_desk";
+                        onUpdateSelected({
+                          placement: goingUnder ? "under_desk" : "on_desk",
+                          caseShelfEnabled: goingUnder,
+                          xCm:
+                            goingUnder && Math.abs(selectedItem.xCm) < 25
+                              ? Math.round(Math.max(30, desk.widthCm / 2 - 22))
+                              : selectedItem.xCm,
+                        });
+                      }}
+                      className={cx(
+                        "flex-1 rounded-full border py-1.5 font-mono text-[10px]",
+                        selectedItem.placement === "under_desk"
+                          ? "border-[#38bdf8]/70 bg-[#38bdf8]/20 text-[#7dd3fc]"
+                          : "border-white/15 text-white/85",
+                      )}
+                    >
+                      {selectedItem.placement === "under_desk" ? "Under-Desk Mount" : "Move Under Desk"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateSelected({
+                          panelLook: selectedItem.panelLook === "solid" ? "smoked_glass" : "solid",
+                        })
+                      }
+                      className="flex-1 rounded-full border border-white/15 py-1.5 font-mono text-[10px] text-white/85"
+                    >
+                      {selectedItem.panelLook === "solid" ? "Solid Panel" : "Glass Panel"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={Boolean(selectedItem.rgbEnabled)}
+                      onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
+                      className={cx(
+                        "flex-1 rounded-full border py-1.5 font-mono text-[10px]",
+                        selectedItem.rgbEnabled
+                          ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
+                          : "border-white/15 text-white/85",
+                      )}
+                    >
+                      RGB Lighting
+                    </button>
+                  </div>
                 </div>
               )}
 

@@ -114,7 +114,7 @@ export function StudioSelect({
         role="listbox"
         aria-label={ariaLabel}
         className={cx(
-          "absolute left-0 right-0 top-full z-50 mt-1.5 flex max-h-60 origin-top flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#0d1118]/95 p-1.5 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "absolute left-0 right-0 top-full z-50 mt-1.5 flex max-h-60 origin-top flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#0d1118]/95 p-1.5 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
           open
             ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
             : "pointer-events-none -translate-y-1.5 scale-[0.97] opacity-0",

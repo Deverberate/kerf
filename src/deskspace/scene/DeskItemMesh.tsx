@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { useFrame, type ThreeEvent } from "@react-three/fiber";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { ItemClearanceStatus } from "../core/clearanceMath";
@@ -63,6 +63,7 @@ interface DeskItemMeshProps {
   reducedMotion?: boolean;
   hasPcCase?: boolean;
   hasDisplaySource?: boolean;
+  allowPointLight?: boolean;
   spanSlice?: SpanSlice;
   sharedScreen?: SharedScreenSource | null;
   onSelect: (id: string) => void;
@@ -155,6 +156,7 @@ function deskItemMeshPropsEqual(prev: DeskItemMeshProps, next: DeskItemMeshProps
     prev.reducedMotion === next.reducedMotion &&
     prev.hasPcCase === next.hasPcCase &&
     prev.hasDisplaySource === next.hasDisplaySource &&
+    prev.allowPointLight === next.allowPointLight &&
     shallowRecordEqual(prev.spanSlice, next.spanSlice) &&
     shallowRecordEqual(prev.sharedScreen, next.sharedScreen) &&
     prev.onSelect === next.onSelect &&
@@ -187,6 +189,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   reducedMotion = false,
   hasPcCase = true,
   hasDisplaySource = true,
+  allowPointLight = true,
   spanSlice,
   sharedScreen = null,
   onSelect,
@@ -195,6 +198,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   registerGroup,
   isDraggingRef,
 }: DeskItemMeshProps) {
+  const invalidate = useThree((s) => s.invalidate);
   const groupRef = useRef<THREE.Group>(null);
   const groupCbRef = useCallback(
     (g: THREE.Group | null) => {
@@ -258,18 +262,6 @@ export const DeskItemMesh = memo(function DeskItemMesh({
       });
     }
   }, [item.finishColor, item.accentColor, reducedMotion]);
-  useFrame(() => {
-    const list = colorTweensRef.current;
-    if (list.length === 0) return;
-    const now = performance.now();
-    colorTweensRef.current = list.filter((tw) => {
-      const t = Math.min(1, (now - tw.start) / 550);
-      const e = 1 - Math.pow(1 - t, 3);
-      tw.mat.color.lerpColors(tw.from, tw.to, e);
-      if (tw.tweenEmissive) tw.mat.emissive.lerpColors(tw.fromE, tw.toE, e);
-      return t < 1;
-    });
-  });
 
   const eff = effectiveBaseDimensions(item);
   const w = eff.w * CM_TO_M;
@@ -371,6 +363,19 @@ export const DeskItemMesh = memo(function DeskItemMesh({
   }, [targetY, reducedMotion]);
 
   useFrame((_, delta) => {
+    const list = colorTweensRef.current;
+    if (list.length > 0) {
+      const now = performance.now();
+      colorTweensRef.current = list.filter((tw) => {
+        const t = Math.min(1, (now - tw.start) / 550);
+        const e = 1 - Math.pow(1 - t, 3);
+        tw.mat.color.lerpColors(tw.from, tw.to, e);
+        if (tw.tweenEmissive) tw.mat.emissive.lerpColors(tw.fromE, tw.toE, e);
+        return t < 1;
+      });
+      if (colorTweensRef.current.length > 0) invalidate();
+    }
+
     const grp = groupRef.current;
     const st = animStateRef.current;
     if (!grp || st.settled) return;
@@ -407,6 +412,8 @@ export const DeskItemMesh = memo(function DeskItemMesh({
       grp.position.y = targetY;
       grp.scale.setScalar(1);
       grp.rotation.y = st.targetRotY;
+    } else {
+      invalidate();
     }
   });
 
@@ -427,6 +434,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
     renderStyle,
     item.kind,
     item.panelLook,
+    item.pcCaseStyle,
     item.rgbEnabled,
     item.monitorStyle,
     item.standType,
@@ -438,6 +446,33 @@ export const DeskItemMesh = memo(function DeskItemMesh({
     item.laptopStyle,
     item.orientation,
     item.mugStyle,
+    item.speakerStyle,
+    item.micStyle,
+    item.micArmStyle,
+    item.audioInterfaceStyle,
+    item.standStyle,
+    item.lampStyle,
+    item.laptopStandStyle,
+    item.mousepadStyle,
+    item.notebookStyle,
+    item.pianoStyle,
+    item.consoleStyle,
+    item.printerStyle,
+    item.printer3dStyle,
+    item.scannerStyle,
+    item.finishColor,
+    item.accentColor,
+    item.finishStyle,
+    item.bezelColor,
+    item.lampOn,
+    item.lidOpen,
+    item.extensionStyle,
+    item.drawerStyle,
+    item.shelfStyle,
+    item.speakerPair,
+    item.wristRest,
+    item.keyboardStyle,
+    item.mouseStyle,
     w,
     d,
     h,
@@ -553,6 +588,7 @@ export const DeskItemMesh = memo(function DeskItemMesh({
               deskWidthCm={deskWidthCm}
               deskDepthCm={deskDepthCm}
               isLowEnd={isLowEnd}
+              allowPointLight={allowPointLight}
             />
           )}
           {item.kind === "laptop" && (
@@ -673,15 +709,17 @@ export const DeskItemMesh = memo(function DeskItemMesh({
 
       {!isUnderTray && !isSuspendedPc && standElevationCm === 0 && <ContactShadowPlane w={w} d={d} />}
 
-      <LaserFootprintOverlay
-        w={w}
-        d={d}
-        y={isUnderTray ? h : 0.003}
-        kind={item.kind}
-        active={showOutline}
-        fits={fits}
-        color={highlightColor}
-      />
+      {showOutline && (
+        <LaserFootprintOverlay
+          w={w}
+          d={d}
+          y={isUnderTray ? h : 0.003}
+          kind={item.kind}
+          active={showOutline}
+          fits={fits}
+          color={highlightColor}
+        />
+      )}
     </group>
   );
 }, deskItemMeshPropsEqual);
@@ -703,13 +741,16 @@ function LaserFootprintOverlay({
   fits: boolean;
   color: string;
 }) {
+  const invalidate = useThree((s) => s.invalidate);
   const edgesRef = useRef<THREE.Group>(null);
   const arcRef = useRef<THREE.MeshBasicMaterial>(null);
   const edgeOpacityRef = useRef(0);
 
   useFrame((_, delta) => {
+    let animating = false;
     const targetOpacity = active ? (fits ? 0.85 : 0.95) : 0;
     if (Math.abs(edgeOpacityRef.current - targetOpacity) > 0.002) {
+      animating = true;
       edgeOpacityRef.current = THREE.MathUtils.damp(edgeOpacityRef.current, targetOpacity, 10, delta);
       if (Math.abs(edgeOpacityRef.current - targetOpacity) <= 0.002) {
         edgeOpacityRef.current = targetOpacity;
@@ -724,11 +765,13 @@ function LaserFootprintOverlay({
     }
     const targetArcOpacity = active ? 0.16 : 0;
     if (arcRef.current && Math.abs(arcRef.current.opacity - targetArcOpacity) > 0.002) {
+      animating = true;
       arcRef.current.opacity = THREE.MathUtils.damp(arcRef.current.opacity, targetArcOpacity, 8, delta);
       if (Math.abs(arcRef.current.opacity - targetArcOpacity) <= 0.002) {
         arcRef.current.opacity = targetArcOpacity;
       }
     }
+    if (animating) invalidate();
   });
 
   const padW = w + 0.012;

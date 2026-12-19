@@ -30,6 +30,7 @@ import { useReducedMotion } from "@/lib/useReducedMotion";
 
 import { APP_FILE_PREFIX, APP_WORDMARK } from "./brand";
 import { evaluateClearances, type ClearanceZoneResult } from "./core/clearanceMath";
+import { evaluateSeatedErgonomics } from "./core/ergonomicsMath";
 import { evaluateDeskFit, getAdjustmentSuggestions } from "./core/fitMath";
 import { findBestFitSpot, relocateItemToBestFit } from "./core/fitSolver";
 import { LAYOUT_TEMPLATES, type DeskLayoutTemplate } from "./core/layoutTemplates";
@@ -65,6 +66,7 @@ import { playBumpSound, playSnapSound, playWooshSound, unlockAudioFromGesture, u
 import { SlidingSegmentedControl } from "@/components/ui/SlidingSegmentedControl";
 import { BottomItemDock, DOCK_KIND_ICONS } from "./components/BottomItemDock";
 import { DesktopInspectorPanel } from "./components/DesktopInspectorPanel";
+import { ErgoSightlineHud } from "./components/ErgoSightlineHud";
 import type { FeedbackItem } from "./components/FeedbackModal";
 import { GUIDED_TOUR_STEPS, GuidedTourBar } from "./components/GuidedTourBar";
 import { HeroLandingOverlay } from "./components/HeroLandingOverlay";
@@ -264,6 +266,14 @@ export function DeskSpaceApp() {
   const [cameraMode, setCameraMode] = useState<CameraMode>(
     () => initial.initialView?.cameraMode ?? "hero",
   );
+  const [ergoHudDismissed, setErgoHudDismissed] = useState(false);
+  const [ergoHudManual, setErgoHudManual] = useState(false);
+  const eyeHorizonRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (cameraMode === "seated") {
+      setErgoHudDismissed(false);
+    }
+  }, [cameraMode]);
   const [roomTheme, setRoomTheme] = useState<RoomThemeSpec>(() => {
     if (initial.initialView?.mood) {
       const preset = ROOM_MOOD_PRESETS[initial.initialView.mood];
@@ -599,12 +609,22 @@ export function DeskSpaceApp() {
   );
   const deferredDeskForSuggestions = useDeferredValue(desk);
   const deferredItemsForSuggestions = useDeferredValue(items);
+  const deferredFitForSuggestions = useDeferredValue(fitReport);
   const adjustments = useMemo(
     () =>
-      fitReport.issueCount > 0 || clearanceReport.conflictCount > 0
-        ? getAdjustmentSuggestions(deferredDeskForSuggestions, deferredItemsForSuggestions, fitReport)
+      deferredFitForSuggestions.issueCount > 0 || clearanceReport.conflictCount > 0
+        ? getAdjustmentSuggestions(
+            deferredDeskForSuggestions,
+            deferredItemsForSuggestions,
+            deferredFitForSuggestions,
+          )
         : [],
-    [deferredDeskForSuggestions, deferredItemsForSuggestions, fitReport, clearanceReport.conflictCount],
+    [
+      deferredDeskForSuggestions,
+      deferredItemsForSuggestions,
+      deferredFitForSuggestions,
+      clearanceReport.conflictCount,
+    ],
   );
   const selectedItem = useMemo(
     () => items.find((it) => it.id === selectedId) ?? null,
@@ -758,6 +778,8 @@ export function DeskSpaceApp() {
   const nudgeStartSnapshotRef = useRef<{ desk: DeskSpec; items: DeskItem[] } | null>(null);
   const nudgePendingRef = useRef<{ id: string; dx: number; dz: number } | null>(null);
   const nudgeRafRef = useRef<number | null>(null);
+  const nudgeSettleTimerRef = useRef<number | null>(null);
+  const [nudging, setNudging] = useState(false);
 
   useEffect(() => {
     const flushNudge = () => {
@@ -773,6 +795,11 @@ export function DeskSpaceApp() {
     };
 
     const commitNudgeHistory = () => {
+      if (nudgeSettleTimerRef.current !== null) {
+        window.clearTimeout(nudgeSettleTimerRef.current);
+        nudgeSettleTimerRef.current = null;
+      }
+      setNudging(false);
       if (nudgeRafRef.current !== null) {
         cancelAnimationFrame(nudgeRafRef.current);
         flushNudge();
@@ -961,6 +988,25 @@ export function DeskSpaceApp() {
         return;
       }
 
+      if ((e.key === "e" || e.key === "E") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        playSnapSound(soundMuted);
+        if (cameraMode === "seated") {
+          setErgoHudDismissed((prev) => {
+            const nextOpen = prev;
+            triggerActionPopup(nextOpen ? "ERGO HUD ON" : "ERGO HUD OFF", "#38bdf8");
+            return !prev;
+          });
+        } else {
+          setErgoHudManual((prev) => {
+            const nextOpen = !prev;
+            triggerActionPopup(nextOpen ? "ERGO HUD ON" : "ERGO HUD OFF", "#38bdf8");
+            return nextOpen;
+          });
+        }
+        return;
+      }
+
       const activeId = selectedId;
       if (!activeId) return;
       const curItem = itemsRef.current.find((i) => i.id === activeId);
@@ -1016,6 +1062,14 @@ export function DeskSpaceApp() {
         if (!nudgeStartSnapshotRef.current) {
           nudgeStartSnapshotRef.current = { desk: deskRef.current, items: itemsRef.current };
         }
+        setNudging(true);
+        if (nudgeSettleTimerRef.current !== null) {
+          window.clearTimeout(nudgeSettleTimerRef.current);
+        }
+        nudgeSettleTimerRef.current = window.setTimeout(() => {
+          nudgeSettleTimerRef.current = null;
+          setNudging(false);
+        }, 140);
         const existing = nudgePendingRef.current;
         if (existing && existing.id === activeId) {
           existing.dx += dx;
@@ -1049,7 +1103,7 @@ export function DeskSpaceApp() {
       window.removeEventListener("blur", commitNudgeHistory);
       commitNudgeHistory();
     };
-  }, [selectedId, handleUndo, handleRedo, handleCopySelected, handlePasteItem, handleDuplicateSelected, setItems, runViewTransitionFromOrigin, triggerActionPopup]);
+  }, [selectedId, cameraMode, soundMuted, handleUndo, handleRedo, handleCopySelected, handlePasteItem, handleDuplicateSelected, setItems, runViewTransitionFromOrigin, triggerActionPopup]);
 
   const fitItemsRef = useRef(fitReport.items);
   fitItemsRef.current = fitReport.items;
@@ -1176,7 +1230,33 @@ export function DeskSpaceApp() {
     playWooshSound(soundMuted);
   }, [soundMuted]);
 
-  const handleRotateSelected = () => {
+  const handleFocusSelected = useCallback(() => {
+    if (!selectedItem) return;
+    playWooshSound(soundMuted);
+    setFocusItemSignal((prev) => ({ itemId: selectedItem.id, seq: (prev?.seq ?? 0) + 1 }));
+  }, [selectedItem, soundMuted]);
+
+  const handleToggleLockSelected = useCallback(() => {
+    if (!selectedItem) return;
+    const nextLocked = !selectedItem.locked;
+    setItems((prev) =>
+      prev.map((it) => (it.id === selectedItem.id ? { ...it, locked: nextLocked } : it)),
+    );
+    playSnapSound(soundMuted);
+    toast(nextLocked ? `Locked ${selectedItem.label}` : `Unlocked ${selectedItem.label}`);
+  }, [selectedItem, setItems, soundMuted]);
+
+  const ergoHudOpen = cameraMode === "seated" ? !ergoHudDismissed : ergoHudManual;
+  const ergoReport = useMemo(
+    () =>
+      evaluateSeatedErgonomics(
+        ergoHudOpen ? desk : deferredDeskForSuggestions,
+        ergoHudOpen ? items : deferredItemsForSuggestions,
+      ),
+    [ergoHudOpen, desk, items, deferredDeskForSuggestions, deferredItemsForSuggestions],
+  );
+
+  const handleRotateSelected = useCallback(() => {
     if (!selectedItem) return;
     if (selectedItem.locked) {
       toast("Item is locked — unlock to rotate");
@@ -1197,7 +1277,7 @@ export function DeskSpaceApp() {
         return it;
       }),
     );
-  };
+  }, [selectedItem, setItems]);
 
   const handleSetTiltDeg = (deg: number) => {
     if (!selectedItem || !Number.isFinite(deg)) return;
@@ -1308,6 +1388,62 @@ export function DeskSpaceApp() {
   };
 
 
+  const findNextTableXCm = useCallback(
+    (widthCm: number) => {
+      const rightEdges = [deskRef.current.widthCm / 2];
+      for (const it of itemsRef.current) {
+        if (it.kind === "side_extension") {
+          const rad = (it.rotationDeg * Math.PI) / 180;
+          const halfSpan =
+            (Math.abs(Math.cos(rad)) * it.widthCm + Math.abs(Math.sin(rad)) * it.depthCm) / 2;
+          rightEdges.push(it.xCm + halfSpan);
+        }
+      }
+      const maxRight = Math.max(...rightEdges);
+      return Math.round(maxRight + widthCm / 2 + 2);
+    },
+    [],
+  );
+
+  const handleAddTable = useCallback(() => {
+    const curDesk = deskRef.current;
+    const widthCm = 120;
+    const depthCm = 60;
+    const heightCm = curDesk.heightCm;
+    const existingCount = itemsRef.current.filter((it) => it.kind === "side_extension").length;
+    let id = `table-${Date.now().toString(36)}`;
+    while (itemsRef.current.some((it) => it.id === id)) {
+      id = `table-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 4)}`;
+    }
+    const finishColor =
+      curDesk.material === "matte_black"
+        ? "#14171c"
+        : curDesk.material === "birch"
+          ? "#8f7456"
+          : "#2b1b12";
+    const xCm = findNextTableXCm(widthCm);
+    const newTable: DeskItem = {
+      id,
+      kind: "side_extension",
+      label: `Table ${existingCount + 2}`,
+      widthCm,
+      depthCm,
+      heightCm,
+      xCm,
+      zCm: 0,
+      rotationDeg: 0,
+      placement: "under_desk",
+      extensionStyle: "full_table",
+      finishColor,
+    };
+    setItems((prev) => [...prev, newTable]);
+    setSelectedId(id);
+    playSnapSound(soundMuted);
+    triggerSnapBurst(xCm, 0, heightCm + 4, "#e58f3c");
+    triggerActionPopup(`ADDED ${newTable.label.toUpperCase()}`, "#e58f3c");
+    toast.success(`Added ${newTable.label} (${widthCm}×${depthCm} cm)`);
+  }, [findNextTableXCm, setItems, soundMuted, triggerActionPopup, triggerSnapBurst]);
+
   const handleAddItem = (kind: DeskItem["kind"]) => {
     const tpl = ITEM_TEMPLATES.find((t) => t.kind === kind);
     if (!tpl) return;
@@ -1320,7 +1456,7 @@ export function DeskSpaceApp() {
     // existing items (which used to add 3 conflicts per click).
     let xCm =
       kind === "side_extension"
-        ? Math.round(desk.widthCm / 2 + tpl.widthCm / 2 + 2)
+        ? findNextTableXCm(tpl.widthCm)
         : kind === "drawer_unit"
           ? Math.round(desk.widthCm / 2 - tpl.widthCm / 2 - 4)
           : 0;
@@ -1372,13 +1508,13 @@ export function DeskSpaceApp() {
     toast.success(`Added ${tpl.label}`);
   };
 
-  const handleDeleteSelected = () => {
+  const handleDeleteSelected = useCallback(() => {
     if (!selectedItem) return;
     const label = selectedItem.label;
     setItems((prev) => prev.filter((it) => it.id !== selectedItem.id));
     setSelectedId(null);
     toast(`Removed ${label}`);
-  };
+  }, [selectedItem, setItems]);
 
 
   const handleDockItemDragStart = useCallback(
@@ -1759,6 +1895,62 @@ export function DeskSpaceApp() {
 
   const dockMoved = Math.abs(dockOffset.x) > 8 || Math.abs(dockOffset.y) > 8;
 
+  const previewGhostProp = useMemo(
+    () =>
+      dockPreviewGhost ??
+      (fitSolverResult
+        ? { item: fitSolverResult.previewItem, fits: fitSolverResult.fits }
+        : null),
+    [dockPreviewGhost, fitSolverResult],
+  );
+  const handleResetCamera = useCallback(() => {
+    setCameraMode("hero");
+    setResetRevision((n) => n + 1);
+    triggerActionPopup("CAMERA RESET", "#38bdf8");
+  }, [triggerActionPopup]);
+  const handleCanvasReady = useCallback((el: HTMLCanvasElement) => {
+    canvasElementRef.current = el;
+    setStageReady((ready) => {
+      if (ready) return ready;
+      if (stageFadeTimerRef.current !== null) window.clearTimeout(stageFadeTimerRef.current);
+      stageFadeTimerRef.current = window.setTimeout(() => setStageReady(true), 180);
+      return ready;
+    });
+  }, []);
+  const handleRenderNowReady = useCallback((fn: () => void) => {
+    renderNowRef.current = fn;
+  }, []);
+  const handleProjectionReady = useCallback((handle: StageProjectionHandle) => {
+    stageProjectorRef.current = handle;
+  }, []);
+  const handleSelectItemStage = useCallback(
+    (id: string | null) => {
+      setSelectedId(id);
+      if (id && typeof window !== "undefined" && window.innerWidth < 900) {
+        setDockOpen(false);
+        if (touchInteractionMode === "orbit" && !orbitHintShownRef.current) {
+          orbitHintShownRef.current = true;
+          toast.info("Orbit mode active — tap Move below to drag items", { duration: 2800 });
+        }
+      }
+    },
+    [touchInteractionMode],
+  );
+  const handlePerfDegradeStage = useCallback(() => {
+    if (!perfDegradeWarnedRef.current) {
+      perfDegradeWarnedRef.current = true;
+      toast("Switched to Lite mode for smoother FPS");
+    }
+  }, []);
+  const handleAlignSnapStage = useCallback(() => {
+    playSnapSound(soundMuted);
+    navigator.vibrate?.(10);
+  }, [soundMuted]);
+  const handleEdgeBumpStage = useCallback(() => {
+    playBumpSound(soundMuted);
+    navigator.vibrate?.(10);
+  }, [soundMuted]);
+
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#07090d] text-[#edf1f5]" onPointerDown={() => unlockAudioFromGesture()}>
       <div className="relative h-full w-full overflow-hidden">
@@ -1782,7 +1974,7 @@ export function DeskSpaceApp() {
                     backgroundSize: "40px 40px",
                   }}
                 />
-                <div className="relative flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-[#0d1118]/80 px-6 py-5 backdrop-blur-xl">
+                <div className="relative flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-[#0d1118]/80 px-6 py-5 backdrop-blur-md">
                   <div className="h-10 w-24 animate-pulse rounded-lg border border-sky-400/40 bg-sky-400/10" />
                   <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-sky-200/80">
                     Preparing 3D Stage
@@ -1803,12 +1995,7 @@ export function DeskSpaceApp() {
               snapshotMode={snapshotMode}
               liteMode={liteMode}
               unit={unit}
-              previewGhost={
-                dockPreviewGhost ??
-                (fitSolverResult
-                  ? { item: fitSolverResult.previewItem, fits: fitSolverResult.fits }
-                  : null)
-              }
+              previewGhost={previewGhostProp}
               externalDragActive={Boolean(dockDrag)}
               adjustments={adjustments}
               pulseItemId={pulseItemId}
@@ -1820,60 +2007,34 @@ export function DeskSpaceApp() {
               resetRevision={resetRevision}
               renderStyle={renderStyle}
               hideItems={hideItems}
+              nudging={nudging}
+              eyeHorizonCm={ergoHudOpen ? ergoReport.eyeHeightCm : null}
+              eyeHorizonRef={eyeHorizonRef}
               hasSelection={Boolean(selectedId)}
               cameraKeyboardEnabled={!selectedId && !paletteOpen && !fitCheckOpen && !feedbackOpen && !shortcutsOpen && !heroOpen}
               touchInteractionMode={touchInteractionMode}
               assembleRevision={assembleRevision}
               reducedMotion={reducedMotion}
               snapBurst={snapBurst}
-              onResetCamera={() => {
-                setCameraMode("hero");
-                setResetRevision((n) => n + 1);
-                triggerActionPopup("CAMERA RESET", "#38bdf8");
-              }}
-              onCanvasReady={(el) => {
-                canvasElementRef.current = el;
-                if (!stageReady) {
-                  if (stageFadeTimerRef.current !== null) window.clearTimeout(stageFadeTimerRef.current);
-                  stageFadeTimerRef.current = window.setTimeout(() => setStageReady(true), 180);
-                }
-              }}
-              onRenderNowReady={(fn) => {
-                renderNowRef.current = fn;
-              }}
-              onProjectionReady={(handle) => {
-                stageProjectorRef.current = handle;
-              }}
-              onSelectItem={(id) => {
-                setSelectedId(id);
-                if (id && typeof window !== "undefined" && window.innerWidth < 900) {
-                  setDockOpen(false);
-                  if (touchInteractionMode === "orbit" && !orbitHintShownRef.current) {
-                    orbitHintShownRef.current = true;
-                    toast.info("Orbit mode active — tap Move below to drag items", { duration: 2800 });
-                  }
-                }
-              }}
+              onResetCamera={handleResetCamera}
+              onRotateSelected={handleRotateSelected}
+              onDuplicateSelected={handleDuplicateSelected}
+              onFocusSelected={handleFocusSelected}
+              onToggleLockSelected={handleToggleLockSelected}
+              onDeleteSelected={handleDeleteSelected}
+              onCanvasReady={handleCanvasReady}
+              onRenderNowReady={handleRenderNowReady}
+              onProjectionReady={handleProjectionReady}
+              onSelectItem={handleSelectItemStage}
               onMoveItem={handleMoveItem}
               onMoveItems={handleMoveItems}
               onMoveDesk={handleMoveDesk}
               onResizeItem={handleResizeItem}
               onResizeDesk={handleResizeDesk}
               onDragMotion={handleDragMotion}
-              onPerfDegrade={() => {
-                if (!perfDegradeWarnedRef.current) {
-                  perfDegradeWarnedRef.current = true;
-                  toast("Switched to Lite mode for smoother FPS");
-                }
-              }}
-              onAlignSnap={() => {
-                playSnapSound(soundMuted);
-                navigator.vibrate?.(10);
-              }}
-              onEdgeBump={() => {
-                playBumpSound(soundMuted);
-                navigator.vibrate?.(10);
-              }}
+              onPerfDegrade={handlePerfDegradeStage}
+              onAlignSnap={handleAlignSnapStage}
+              onEdgeBump={handleEdgeBumpStage}
             />
           </Suspense>
         </StageErrorBoundary>
@@ -1893,7 +2054,7 @@ export function DeskSpaceApp() {
               backgroundSize: "40px 40px",
             }}
           />
-          <div className="relative flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-[#0d1118]/80 px-6 py-5 backdrop-blur-xl">
+          <div className="relative flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-[#0d1118]/80 px-6 py-5 backdrop-blur-md">
             <div className="h-10 w-24 animate-pulse rounded-lg border border-sky-400/40 bg-sky-400/10" />
             <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-sky-200/80">
               Preparing 3D Stage
@@ -2200,13 +2361,13 @@ export function DeskSpaceApp() {
 
           </div>
 
-          {/* Center Floating Viewport Control Bar (Desktop >= 960px) */}
+          {/* Center Floating Camera Pill (Desktop >= 1080px) */}
           <div
             role="toolbar"
             aria-label="Viewport controls"
             className={cx(
               panelSurface,
-              "pointer-events-auto hidden items-center gap-1 rounded-full px-1.5 py-1 min-[960px]:flex",
+              "pointer-events-auto hidden items-center gap-1 rounded-full px-1.5 py-1 min-[1080px]:flex",
             )}
           >
             <SlidingSegmentedControl
@@ -2229,151 +2390,6 @@ export function DeskSpaceApp() {
               defaultActiveText="#090b0e"
               inactiveClassName="text-white/65 hover:text-white"
             />
-
-            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
-
-            <button
-              type="button"
-              aria-pressed={showDimensions}
-              onClick={() => {
-                playSnapSound(soundMuted);
-                setShowDimensions((v) => {
-                  const next = !v;
-                  triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
-                  return next;
-                });
-              }}
-              title="Toggle desk rulers"
-              style={{ "--pulse-color": "rgba(229, 143, 60, 0.55)" } as React.CSSProperties}
-              className={cx(
-                "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
-                showDimensions
-                  ? "toggle-pulse bg-[#e58f3c]/20 text-[#e58f3c] shadow-[0_0_16px_-4px_rgba(229,143,60,0.55)]"
-                  : "text-white/65 hover:bg-white/10 hover:text-white",
-              )}
-            >
-              <Ruler
-                className={cx(
-                  "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-12 group-hover:scale-110",
-                  showDimensions && "-rotate-12 scale-105",
-                )}
-                aria-hidden="true"
-              />
-              <span className="hidden min-[1560px]:inline">Rulers</span>
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={showClearances}
-              onClick={() => {
-                playSnapSound(soundMuted);
-                setShowClearances((v) => {
-                  const next = !v;
-                  triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
-                  return next;
-                });
-              }}
-              title="Toggle clearance envelopes"
-              style={{ "--pulse-color": "rgba(56, 189, 248, 0.55)" } as React.CSSProperties}
-              className={cx(
-                "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
-                showClearances
-                  ? "toggle-pulse bg-[#38bdf8]/20 text-[#7dd3fc] shadow-[0_0_16px_-4px_rgba(56,189,248,0.55)]"
-                  : "text-white/65 hover:bg-white/10 hover:text-white",
-              )}
-            >
-              <ShieldAlert
-                className={cx(
-                  "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-115",
-                  showClearances && "scale-105",
-                )}
-                aria-hidden="true"
-              />
-              <span className="hidden min-[1560px]:inline">Clearance</span>
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={showCables}
-              onClick={() => {
-                playSnapSound(soundMuted);
-                setShowCables((v) => {
-                  const next = !v;
-                  triggerActionPopup(next ? "WIRES ON" : "WIRES OFF", "#5ec79a");
-                  return next;
-                });
-              }}
-              title="Show or hide desk wires"
-              style={{ "--pulse-color": "rgba(94, 199, 154, 0.55)" } as React.CSSProperties}
-              className={cx(
-                "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
-                showCables
-                  ? "toggle-pulse bg-[#5ec79a]/20 text-[#8be0b8] shadow-[0_0_16px_-4px_rgba(94,199,154,0.55)]"
-                  : "text-white/65 hover:bg-white/10 hover:text-white",
-              )}
-            >
-              <Cable
-                className={cx(
-                  "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-12 group-hover:scale-110",
-                  showCables && "scale-105",
-                )}
-                aria-hidden="true"
-              />
-              <span className="hidden min-[1560px]:inline">Wires</span>
-            </button>
-
-            <button
-              type="button"
-              aria-pressed={showFitOverlay}
-              onClick={() => {
-                playSnapSound(soundMuted);
-                setShowFitOverlay((v) => {
-                  const next = !v;
-                  triggerActionPopup(next ? "FIT ZONES ON" : "FIT ZONES OFF", "#eb7366");
-                  return next;
-                });
-              }}
-              title="Show or hide fit zones & outlines (O)"
-              style={{ "--pulse-color": "rgba(235, 115, 102, 0.55)" } as React.CSSProperties}
-              className={cx(
-                "group spring-pill relative inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-all duration-200 active:scale-90",
-                showFitOverlay
-                  ? "toggle-pulse bg-[#eb7366]/20 text-[#f5988e] shadow-[0_0_16px_-4px_rgba(235,115,102,0.55)]"
-                  : "text-white/65 hover:bg-white/10 hover:text-white",
-              )}
-            >
-              <Radar
-                className={cx(
-                  "size-3.5 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-12 group-hover:scale-110",
-                  showFitOverlay ? "scale-105" : "opacity-80",
-                )}
-                aria-hidden="true"
-              />
-              <span className="hidden min-[1560px]:inline">Zones</span>
-            </button>
-
-            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
-
-            <button
-              type="button"
-              disabled={pastRef.current.length === 0}
-              onClick={handleUndo}
-              aria-label="Undo"
-              title="Undo (⌘Z)"
-              className="flex size-7 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
-            >
-              <Undo2 className="size-3.5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              disabled={futureRef.current.length === 0}
-              onClick={handleRedo}
-              aria-label="Redo"
-              title="Redo (⌘⇧Z)"
-              className="flex size-7 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
-            >
-              <Redo2 className="size-3.5" aria-hidden="true" />
-            </button>
 
             <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
 
@@ -2413,6 +2429,25 @@ export function DeskSpaceApp() {
                   <Redo2 className="size-3.5" aria-hidden="true" />
                 </button>
               </div>
+            )}
+
+            {!desktopRailOpen && !fitCheckOpen && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRightRailTab("inspector");
+                  setDesktopRailOpen(true);
+                }}
+                title={`Edit desk dimensions (${desk.widthCm}×${desk.depthCm} cm)`}
+                className={cx(
+                  panelSurface,
+                  "spring-pill hidden shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[10px] text-white/85 transition-colors hover:border-[#e58f3c]/50 hover:text-white min-[900px]:inline-flex",
+                )}
+              >
+                <SlidersHorizontal className="size-3 text-[#e58f3c]" aria-hidden="true" />
+                <span className="hidden min-[1280px]:inline">Desk · {desk.widthCm}×{desk.depthCm}</span>
+                <span className="min-[1280px]:hidden">Desk</span>
+              </button>
             )}
 
             <button
@@ -2497,7 +2532,7 @@ export function DeskSpaceApp() {
                 aria-hidden={!moreMenuOpen}
                 className={cx(
                   panelSurface,
-                  "absolute right-0 top-full z-40 mt-2 flex w-48 origin-top-right flex-col gap-1 rounded-2xl p-1.5 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-2xl transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+                  "absolute right-0 top-full z-40 mt-2 flex w-48 origin-top-right flex-col gap-1 rounded-2xl p-1.5 shadow-[0_22px_50px_-10px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
                   moreMenuOpen
                     ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
                     : "pointer-events-none -translate-y-1.5 scale-95 opacity-0",
@@ -2553,7 +2588,7 @@ export function DeskSpaceApp() {
         <div
           role="toolbar"
           aria-label="Mobile viewport quick controls"
-          className="pointer-events-none absolute inset-x-0 bottom-[calc(max(0.625rem,env(safe-area-inset-bottom))+4.35rem)] z-20 flex justify-center px-2.5 min-[960px]:hidden"
+          className="pointer-events-none absolute inset-x-0 bottom-[calc(max(0.625rem,env(safe-area-inset-bottom))+4.35rem)] z-20 flex justify-center px-2.5 min-[1080px]:hidden"
         >
           <div
             className={cx(
@@ -2735,22 +2770,131 @@ export function DeskSpaceApp() {
         </div>
         )}
 
-        {/* Contextual Trigger Chip when Desktop Right Inspector is Closed */}
-        {!zenMode && !heroOpen && !desktopRailOpen && !fitCheckOpen && (
-          <button
-            type="button"
-            onClick={() => {
-              setRightRailTab("inspector");
-              setDesktopRailOpen(true);
-            }}
+        {/* Bottom-Right Overlay & History Capsule (Desktop >= 1080px, mirrors Bottom-Left Style Switcher) */}
+        {!zenMode && !heroOpen && (
+          <div
+            role="toolbar"
+            aria-label="Overlay and history controls"
             className={cx(
               panelSurface,
-              "spring-pill pointer-events-auto absolute right-5 top-[4.85rem] z-20 hidden items-center gap-2 rounded-full px-3.5 py-1.5 font-mono text-[10px] text-white/85 transition-colors hover:border-[#e58f3c]/50 hover:text-white min-[900px]:inline-flex",
+              "pointer-events-auto absolute bottom-4 right-5 z-20 hidden items-center gap-0.5 rounded-full p-1 min-[1080px]:flex",
             )}
           >
-            <SlidersHorizontal className="size-3 text-[#e58f3c]" aria-hidden="true" />
-            <span>Edit Desk · {desk.widthCm}×{desk.depthCm}</span>
-          </button>
+            <button
+              type="button"
+              aria-pressed={showDimensions}
+              onClick={() => {
+                playSnapSound(soundMuted);
+                setShowDimensions((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
+                  return next;
+                });
+              }}
+              title="Toggle desk rulers (U)"
+              className={cx(
+                "spring-pill inline-flex items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-all duration-150 active:scale-95",
+                showDimensions
+                  ? "bg-white/14 text-[#fbbf77] ring-1 ring-[#e58f3c]/45"
+                  : "text-white/55 hover:bg-white/8 hover:text-white",
+              )}
+            >
+              <Ruler className="size-3" aria-hidden="true" />
+              <span className="hidden min-[1320px]:inline">Rulers</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={showClearances}
+              onClick={() => {
+                playSnapSound(soundMuted);
+                setShowClearances((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
+                  return next;
+                });
+              }}
+              title="Toggle clearance envelopes (C)"
+              className={cx(
+                "spring-pill inline-flex items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-all duration-150 active:scale-95",
+                showClearances
+                  ? "bg-white/14 text-[#7dd3fc] ring-1 ring-[#38bdf8]/45"
+                  : "text-white/55 hover:bg-white/8 hover:text-white",
+              )}
+            >
+              <ShieldAlert className="size-3" aria-hidden="true" />
+              <span className="hidden min-[1320px]:inline">Clear</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={showCables}
+              onClick={() => {
+                playSnapSound(soundMuted);
+                setShowCables((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "WIRES ON" : "WIRES OFF", "#5ec79a");
+                  return next;
+                });
+              }}
+              title="Show or hide desk wires (W)"
+              className={cx(
+                "spring-pill inline-flex items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-all duration-150 active:scale-95",
+                showCables
+                  ? "bg-white/14 text-[#8be0b8] ring-1 ring-[#5ec79a]/40"
+                  : "text-white/55 hover:bg-white/8 hover:text-white",
+              )}
+            >
+              <Cable className="size-3" aria-hidden="true" />
+              <span className="hidden min-[1320px]:inline">Wires</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={showFitOverlay}
+              onClick={() => {
+                playSnapSound(soundMuted);
+                setShowFitOverlay((v) => {
+                  const next = !v;
+                  triggerActionPopup(next ? "FIT ZONES ON" : "FIT ZONES OFF", "#eb7366");
+                  return next;
+                });
+              }}
+              title="Show or hide fit zones & outlines (O)"
+              className={cx(
+                "spring-pill inline-flex items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-all duration-150 active:scale-95",
+                showFitOverlay
+                  ? "bg-white/14 text-[#f5988e] ring-1 ring-[#eb7366]/40"
+                  : "text-white/55 hover:bg-white/8 hover:text-white",
+              )}
+            >
+              <Radar className="size-3" aria-hidden="true" />
+              <span className="hidden min-[1320px]:inline">Zones</span>
+            </button>
+
+            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/15" />
+
+            <button
+              type="button"
+              disabled={pastRef.current.length === 0}
+              onClick={handleUndo}
+              aria-label="Undo"
+              title="Undo (⌘Z)"
+              className="flex size-6 items-center justify-center rounded-full text-white/65 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
+            >
+              <Undo2 className="size-3" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              disabled={futureRef.current.length === 0}
+              onClick={handleRedo}
+              aria-label="Redo"
+              title="Redo (⌘⇧Z)"
+              className="flex size-6 items-center justify-center rounded-full text-white/65 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-30"
+            >
+              <Redo2 className="size-3" aria-hidden="true" />
+            </button>
+          </div>
         )}
 
         {/* Right Floating Unified Inspect / Modify HUD */}
@@ -2802,6 +2946,7 @@ export function DeskSpaceApp() {
             onDragMotion={handleDragMotion}
             onTriggerPopup={triggerActionPopup}
           onApplySuggestion={handleApplySuggestion}
+          onAddTable={handleAddTable}
         />
 
         <SceneMenuDrawer
@@ -2984,6 +3129,7 @@ export function DeskSpaceApp() {
             onClearSelection={() => setSelectedId(null)}
             onLocalMediaSelected={handleLocalMediaSelected}
             onApplySuggestion={handleApplySuggestion}
+            onAddTable={handleAddTable}
           />
         )}
 
@@ -3197,6 +3343,7 @@ export function DeskSpaceApp() {
                   ["⌘K / Ctrl+K", "Open Command Palette"],
                   ["1 / 2 / 3 / 4", "Camera: Hero / Top / Seated / Sweep"],
                   ["C / W / U / O", "Toggle Clearance / Wires / Rulers / Zones"],
+                  ["E", "Toggle Seated Ergonomics HUD"],
                   ["F", "Open Will it fit? solver"],
                   ["H", "Toggle Zen Mode (hide HUD)"],
                   ["T", "Cycle render style (Toon / Studio / Blueprint)"],
@@ -3223,6 +3370,19 @@ export function DeskSpaceApp() {
             </div>
           </div>
         )}
+
+        {/* Seated Ergonomics & Sightline HUD */}
+        <ErgoSightlineHud
+          open={!zenMode && !heroOpen && ergoHudOpen}
+          report={ergoReport}
+          unit={unit}
+          panelSurface={panelSurface}
+          eyeHorizonRef={eyeHorizonRef}
+          onClose={() => {
+            if (cameraMode === "seated") setErgoHudDismissed(true);
+            else setErgoHudManual(false);
+          }}
+        />
 
         {/* Draggable + Retractable Categorized Component Dock */}
         {!zenMode && !heroOpen && (

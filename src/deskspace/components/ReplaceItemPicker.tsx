@@ -118,7 +118,7 @@ export function ReplaceItemPicker({
           role="listbox"
           aria-label="Choose replacement item"
           className={cx(
-            "thin-scrollbar absolute right-0 top-full z-50 mt-1.5 flex flex-col gap-1.5 rounded-xl border border-white/15 bg-[#0b0f16]/95 p-2 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-xl",
+            "thin-scrollbar absolute right-0 top-full z-50 mt-1.5 flex flex-col gap-1.5 rounded-xl border border-white/15 bg-[#0b0f16]/95 p-2 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-md",
             compact ? "w-60" : "w-full min-w-[230px]",
           )}
         >

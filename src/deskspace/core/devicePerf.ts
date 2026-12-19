@@ -9,14 +9,16 @@ export interface DevicePerfSignals {
 }
 
 export function isLowEndSignals(signals: DevicePerfSignals): boolean {
-  if (signals.cores !== null && signals.cores <= 4) return true;
-  if (signals.deviceMemoryGb !== null && signals.deviceMemoryGb <= 4) return true;
-  // Modern phones/tablets (>4 cores) get full quality + FpsGuardrail fallback;
-  // only fall back immediately on mobile when hardware telemetry is unavailable.
+  // Only force Lite mode upfront on genuinely ultra-constrained hardware;
+  // 4-core laptops, phones, and tablets start in full quality with adaptive
+  // DPR + PostEffects optimization and only fall back if live FPS stays low.
+  if (signals.cores !== null && signals.cores <= 2) return true;
+  if (signals.deviceMemoryGb !== null && signals.deviceMemoryGb <= 1.5) return true;
   if (
-    (signals.coarsePointer || signals.mobileUserAgent) &&
-    signals.cores === null &&
-    signals.deviceMemoryGb === null
+    signals.cores !== null &&
+    signals.cores <= 4 &&
+    signals.deviceMemoryGb !== null &&
+    signals.deviceMemoryGb <= 2
   ) {
     return true;
   }
