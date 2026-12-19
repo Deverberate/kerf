@@ -63,7 +63,18 @@ import type {
   RotationDeg,
 } from "./core/types";
 import { copyTextWithFallback, downloadCanvasPng } from "./core/clipboard";
-import { playBumpSound, playSnapSound, playWooshSound, unlockAudioFromGesture, useTypewriterText } from "./core/typewriterAudio";
+import {
+  playBumpSound,
+  playDeleteSound,
+  playDropSound,
+  playLockSound,
+  playNudgeTick,
+  playRotateSound,
+  playSnapSound,
+  playWooshSound,
+  unlockAudioFromGesture,
+  useTypewriterText,
+} from "./core/typewriterAudio";
 import { SlidingSegmentedControl } from "@/components/ui/SlidingSegmentedControl";
 import { BottomItemDock, DOCK_KIND_ICONS } from "./components/BottomItemDock";
 import { DesktopInspectorPanel } from "./components/DesktopInspectorPanel";
@@ -977,6 +988,7 @@ export function DeskSpaceApp() {
           it.id === pending.id ? { ...it, xCm: it.xCm + pending.dx, zCm: it.zCm + pending.dz } : it,
         ),
       );
+      playNudgeTick(soundMuted, 0);
     };
 
     const commitNudgeHistory = () => {
@@ -1421,15 +1433,30 @@ export function DeskSpaceApp() {
     setFocusItemSignal((prev) => ({ itemId: selectedItem.id, seq: (prev?.seq ?? 0) + 1 }));
   }, [selectedItem, soundMuted]);
 
+  const handleSpanAllScreens = useCallback(
+    (enabled: boolean) => {
+      setItems((prev) =>
+        prev.map((it) =>
+          it.kind === "monitor" || (it.kind === "laptop" && (it.lidOpen ?? true))
+            ? { ...it, screenSpan: enabled }
+            : it,
+        ),
+      );
+      playSnapSound(soundMuted);
+      toast.success(enabled ? "Wallpaper stretched across all displays" : "Disabled screen span");
+    },
+    [setItems, soundMuted],
+  );
+
   const handleToggleLockSelected = useCallback(() => {
     if (!selectedItem) return;
     const nextLocked = !selectedItem.locked;
     setItems((prev) =>
       prev.map((it) => (it.id === selectedItem.id ? { ...it, locked: nextLocked } : it)),
     );
-    playSnapSound(soundMuted);
+    playLockSound(soundMuted, nextLocked, selectedItem.xCm / Math.max(40, desk.widthCm * 0.65));
     toast(nextLocked ? `Locked ${selectedItem.label}` : `Unlocked ${selectedItem.label}`);
-  }, [selectedItem, setItems, soundMuted]);
+  }, [selectedItem, setItems, soundMuted, desk.widthCm]);
 
   const ergoHudOpen = cameraMode === "seated" ? !ergoHudDismissed : ergoHudManual;
   const ergoReport = useMemo(
@@ -1448,6 +1475,7 @@ export function DeskSpaceApp() {
       return;
     }
     const nextRot = ((selectedItem.rotationDeg + 90) % 360) as RotationDeg;
+    playRotateSound(soundMuted, selectedItem.xCm / Math.max(40, desk.widthCm * 0.65));
     const fitItems = fitItemsRef.current;
     setItems((prev) =>
       prev.map((it) => {
@@ -1462,7 +1490,7 @@ export function DeskSpaceApp() {
         return it;
       }),
     );
-  }, [selectedItem, setItems]);
+  }, [selectedItem, setItems, soundMuted, desk.widthCm]);
 
   const handleSetTiltDeg = (deg: number) => {
     if (!selectedItem || !Number.isFinite(deg)) return;
@@ -1689,17 +1717,56 @@ export function DeskSpaceApp() {
       ...getCategoryItemDefaults(kind),
     };
     setItems((prev) => [...prev, newItem]);
+    playDropSound(soundMuted, desk.material, newItem.xCm / Math.max(40, desk.widthCm * 0.65));
     setSelectedId(id);
-    toast.success(`Added ${tpl.label}`);
+    if (kind === "monitor" || kind === "laptop") {
+      const nextItems = [...itemsRef.current, newItem];
+      const hasDisplaySource = nextItems.some(
+        (it) => it.kind === "pc_case" || it.kind === "laptop" || it.kind === "console",
+      );
+      const eligible = nextItems.filter(
+        (it) =>
+          (it.kind === "monitor" && hasDisplaySource) ||
+          (it.kind === "laptop" && (it.lidOpen ?? true)),
+      );
+      const displayCount = eligible.length;
+      const spannedCount = eligible.filter((it) => Boolean(it.screenSpan)).length;
+      if (displayCount >= 2 && spannedCount >= 2) {
+        toast(`Join ${tpl.label} to span? (${spannedCount} → ${spannedCount + 1})`, {
+          duration: 6000,
+          action: {
+            label: "Join",
+            onClick: () => {
+              setItems((prev) => prev.map((it) => (it.id === id ? { ...it, screenSpan: true } : it)));
+              playSnapSound(soundMuted);
+              toast.success(`Joined ${tpl.label} to span`);
+            },
+          },
+        });
+      } else if (displayCount >= 2 && spannedCount < 2) {
+        toast(`${displayCount} displays detected — span one wallpaper across all?`, {
+          duration: 6000,
+          action: {
+            label: `Span All (${displayCount})`,
+            onClick: () => handleSpanAllScreens(true),
+          },
+        });
+      } else {
+        toast.success(`Added ${tpl.label}`);
+      }
+    } else {
+      toast.success(`Added ${tpl.label}`);
+    }
   };
 
   const handleDeleteSelected = useCallback(() => {
     if (!selectedItem) return;
     const label = selectedItem.label;
+    playDeleteSound(soundMuted, selectedItem.xCm / Math.max(40, desk.widthCm * 0.65));
     setItems((prev) => prev.filter((it) => it.id !== selectedItem.id));
     setSelectedId(null);
     toast(`Removed ${label}`);
-  }, [selectedItem, setItems]);
+  }, [selectedItem, setItems, soundMuted, desk.widthCm]);
 
 
   const handleDockItemDragStart = useCallback(
@@ -3143,6 +3210,7 @@ export function DeskSpaceApp() {
             onTriggerPopup={triggerActionPopup}
           onApplySuggestion={handleApplySuggestion}
           onAddTable={handleAddTable}
+          onSpanAllScreens={handleSpanAllScreens}
         />
 
         <SceneMenuDrawer
@@ -3323,6 +3391,7 @@ export function DeskSpaceApp() {
             onSetTiltDeg={handleSetTiltDeg}
             onDeleteSelected={handleDeleteSelected}
             onClearSelection={() => setSelectedId(null)}
+          onSpanAllScreens={handleSpanAllScreens}
             onLocalMediaSelected={handleLocalMediaSelected}
             onApplySuggestion={handleApplySuggestion}
             onAddTable={handleAddTable}

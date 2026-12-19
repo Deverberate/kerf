@@ -287,7 +287,7 @@ export function MicrophoneModel({ item, w, d, h }: { item: DeskItem; w: number; 
               </mesh>
             </group>
           ))}
-          {/* Horizontal SM7B-style cylindrical dynamic body */}
+          {/* Horizontal broadcast-style cylindrical dynamic body */}
           <mesh position={[0, 0.038, -0.015]} rotation={[Math.PI / 2, 0, 0]} castShadow>
             <cylinderGeometry args={[0.025, 0.024, 0.11, 22]} />
             <meshPhysicalMaterial color={color} metalness={0.78} roughness={0.32} />
@@ -570,7 +570,7 @@ export function MicArmModel({ item, w, d, h }: { item: DeskItem; w: number; d: n
     );
   }
 
-  // Default: low_profile (Elgato Wave Mic Arm LP style)
+  // Default: low_profile (low-profile articulated arm style)
   return (
     <group>
       {/* Heavy C-clamp with anodized top cap */}
@@ -760,7 +760,7 @@ export function AudioInterfaceModel({ item, w, d, h }: { item: DeskItem; w: numb
     );
   }
 
-  // Default: studio_2in (Focusrite Scarlett style)
+  // Default: studio_2in (compact 2-input desktop interface style)
   return (
     <group>
       <mesh

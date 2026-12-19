@@ -62,8 +62,8 @@ export function AboutPage({ onOpenStudio }: AboutPageProps) {
               Exact Dimensions
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-white/65">
-              Every desk, monitor, stand, and peripheral is scaled in real centimetres with live
-              overhang and overlap checks.
+              Every desk, monitor, stand, and peripheral uses editable example dimensions in
+              centimetres with live overhang and overlap checks.
             </p>
           </div>
 

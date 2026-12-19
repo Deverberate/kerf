@@ -786,7 +786,7 @@ export function PcCaseModel({
               <planeGeometry args={[w * 0.86, bodyH * 0.88]} />
               <meshStandardMaterial color="#0c0e12" roughness={0.88} />
             </mesh>
-            {/* 7 vertical walnut wood slats (Fractal North aesthetic) */}
+            {/* 7 vertical walnut wood slats (Nordic wood-slat aesthetic) */}
             {[-3, -2, -1, 0, 1, 2, 3].map((slot) => (
               <mesh key={slot} position={[slot * (w * 0.115), 0, 0.0045]} castShadow>
                 <boxGeometry args={[w * 0.072, bodyH * 0.87, 0.008]} />

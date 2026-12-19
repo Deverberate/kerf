@@ -87,6 +87,7 @@ interface DesktopInspectorPanelProps {
   onTriggerPopup: (label: string, color?: string) => void;
   onApplySuggestion: (itemId: string, xCm: number | null, zCm: number | null) => void;
   onAddTable?: () => void;
+  onSpanAllScreens?: (enabled: boolean) => void;
 }
 
 export function DesktopInspectorPanel({
@@ -128,6 +129,7 @@ export function DesktopInspectorPanel({
   onTriggerPopup,
   onApplySuggestion,
   onAddTable,
+  onSpanAllScreens,
 }: DesktopInspectorPanelProps) {
   return (
     <aside
@@ -909,24 +911,73 @@ export function DesktopInspectorPanel({
                 </div>
               )}
 
-              {(selectedItem.kind === "monitor" || selectedItem.kind === "laptop") && (
+              {(selectedItem.kind === "monitor" || selectedItem.kind === "laptop") && (() => {
+                const hasDisplaySource = items.some(
+                  (it) => it.kind === "pc_case" || it.kind === "laptop" || it.kind === "console",
+                );
+                const eligibleDisplays = items.filter(
+                  (it) =>
+                    (it.kind === "monitor" && hasDisplaySource) ||
+                    (it.kind === "laptop" && (it.lidOpen ?? true)),
+                );
+                const spannedCount = eligibleDisplays.filter((it) => Boolean(it.screenSpan)).length;
+                const needsSource = selectedItem.kind === "monitor" && !hasDisplaySource;
+                const isWaiting = Boolean(selectedItem.screenSpan) && !needsSource && spannedCount < 2;
+                const isActive = Boolean(selectedItem.screenSpan) && !needsSource && spannedCount >= 2;
+                return (
                 <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-black/25 p-2.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="font-mono text-[9px] uppercase text-white/50">Screen Wallpaper</span>
-                    <button
-                      type="button"
-                      aria-pressed={Boolean(selectedItem.screenSpan)}
-                      onClick={() => onUpdateSelected({ screenSpan: !selectedItem.screenSpan })}
-                      className={cx(
-                        "rounded-full border px-2 py-0.5 font-mono text-[9px] transition-colors",
-                        selectedItem.screenSpan
-                          ? "border-[#5ec79a] bg-[#5ec79a]/20 text-[#5ec79a]"
-                          : "border-white/15 text-white/60 hover:text-white",
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        aria-pressed={Boolean(selectedItem.screenSpan)}
+                        title={
+                          needsSource
+                            ? "Add a PC, laptop, or console to power monitor screens"
+                            : isWaiting
+                              ? "Enable on a 2nd display (or click Span All) to stretch the wallpaper across screens"
+                              : "Stretch one wallpaper seamlessly across 2+ active displays"
+                        }
+                        onClick={() => onUpdateSelected({ screenSpan: !selectedItem.screenSpan })}
+                        className={cx(
+                          "rounded-full border px-2 py-0.5 font-mono text-[9px] transition-colors",
+                          isActive
+                            ? "border-[#5ec79a] bg-[#5ec79a]/20 text-[#5ec79a]"
+                            : isWaiting || (Boolean(selectedItem.screenSpan) && needsSource)
+                              ? "border-[#e58f3c]/70 bg-[#e58f3c]/20 text-[#fbbf77]"
+                              : "border-white/15 text-white/60 hover:text-white",
+                        )}
+                      >
+                        {isActive
+                          ? `Spanning (${spannedCount}/${eligibleDisplays.length})`
+                          : Boolean(selectedItem.screenSpan) && needsSource
+                            ? "Needs Source"
+                            : isWaiting
+                              ? `Waiting (${spannedCount}/${eligibleDisplays.length})`
+                              : "Span Displays"}
+                      </button>
+                      {onSpanAllScreens && eligibleDisplays.length >= 2 && spannedCount < eligibleDisplays.length && (
+                        <button
+                          type="button"
+                          onClick={() => onSpanAllScreens(true)}
+                          className="rounded-full border border-[#38bdf8]/60 bg-[#38bdf8]/15 px-2 py-0.5 font-mono text-[9px] font-medium text-[#7dd3fc] transition-colors hover:bg-[#38bdf8]/25"
+                        >
+                          {spannedCount >= 2 ? "Add All" : `Span All (${eligibleDisplays.length})`}
+                        </button>
                       )}
-                    >
-                      Span {selectedItem.screenSpan ? "ON" : "OFF"}
-                    </button>
+                    </div>
                   </div>
+                  {Boolean(selectedItem.screenSpan) && needsSource && (
+                    <p className="font-mono text-[9px] text-[#fbbf77]/80">
+                      Add a PC, laptop, or console to drive monitor screens.
+                    </p>
+                  )}
+                  {isActive && (
+                    <p className="font-mono text-[9px] text-[#8be0b8]/75">
+                      Source: leftmost joined screen (toggle per monitor to keep one separate)
+                    </p>
+                  )}
                   <div className="flex flex-wrap gap-1">
                     {(
                       [
@@ -1068,7 +1119,8 @@ export function DesktopInspectorPanel({
                     </div>
                   )}
                 </div>
-              )}
+                );
+              })()}
 
               {selectedItem.kind === "laptop_stand" && (
                 <label className="flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-wider text-white/60">
