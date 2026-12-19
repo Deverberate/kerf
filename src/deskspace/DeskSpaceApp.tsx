@@ -29,6 +29,7 @@ import { cx } from "@/lib/cx";
 import { useReducedMotion } from "@/lib/useReducedMotion";
 
 import { APP_FILE_PREFIX, APP_WORDMARK } from "./brand";
+import { isDirectorMode } from "./director";
 import { evaluateClearances, type ClearanceZoneResult } from "./core/clearanceMath";
 import { evaluateSeatedErgonomics } from "./core/ergonomicsMath";
 import { evaluateDeskFit, getAdjustmentSuggestions } from "./core/fitMath";
@@ -211,6 +212,8 @@ export function DeskSpaceApp() {
       if (resolvedDesk === curDesk && resolvedItems === curItems) return;
       pastRef.current = [...pastRef.current.slice(-39), { desk: curDesk, items: curItems }];
       futureRef.current = [];
+      deskRef.current = resolvedDesk;
+      itemsRef.current = resolvedItems;
       setDeskState(resolvedDesk);
       setItemsState(resolvedItems);
       setHistoryTick((t) => t + 1);
@@ -258,6 +261,22 @@ export function DeskSpaceApp() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
   const [touchInteractionMode, setTouchInteractionMode] = useState<"orbit" | "move">("orbit");
+  const [showMobileTouchHint, setShowMobileTouchHint] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return window.localStorage.getItem("deskspace.touchHint.v1") !== "1";
+    } catch {
+      return false;
+    }
+  });
+  const dismissMobileTouchHint = useCallback(() => {
+    setShowMobileTouchHint(false);
+    try {
+      window.localStorage.setItem("deskspace.touchHint.v1", "1");
+    } catch {
+      // Ignore private-mode storage errors
+    }
+  }, []);
   const [inspectorTab, setInspectorTab] = useState<"size" | "mods" | "mark">("size");
 
   useEffect(() => {
@@ -331,6 +350,172 @@ export function DeskSpaceApp() {
   const [fitQueryD, setFitQueryD] = useState(21);
   const [fitQueryH, setFitQueryH] = useState(44);
   const [tourStep, setTourStep] = useState<number | null>(null);
+  const savedExtraMonitorRef = useRef<DeskItem | null>(null);
+
+  useEffect(() => {
+    if (!isDirectorMode()) return;
+    const styleEl = document.createElement("style");
+    styleEl.id = "kerf-director-clean-css";
+    styleEl.textContent = `
+      html[data-director-clean] header,
+      html[data-director-clean] aside,
+      html[data-director-clean] nav,
+      html[data-director-clean] footer,
+      html[data-director-clean] button,
+      html[data-director-clean] [role="toolbar"],
+      html[data-director-clean] [role="tablist"],
+      html[data-director-clean] .spring-pill,
+      html[data-director-clean] .z-10:not(:has(canvas)),
+      html[data-director-clean] .z-20:not(:has(canvas)),
+      html[data-director-clean] .z-30:not(:has(canvas)),
+      html[data-director-clean] .z-40:not(:has(canvas)),
+      html[data-director-clean] .z-50:not(:has(canvas)) {
+        opacity: 0 !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+    `;
+    document.head.appendChild(styleEl);
+    window.__kerfDirector = {
+      ready: true,
+      enterStudio() {
+        setHeroOpen(false);
+        setTourStep(null);
+      },
+      setMode(mode) {
+        setRenderStyle(mode);
+      },
+      setMood(mood) {
+        setTimeOfDay(null);
+        setRoomTheme((prev) => ({ ...prev, mood }));
+      },
+      setTimeOfDay(hour) {
+        setTimeOfDay(hour);
+      },
+      setCameraMode(mode) {
+        window.__kerfDirectorCamera?.clear();
+        setCameraMode(mode);
+      },
+      setCamera(pos, target, fov) {
+        window.__kerfDirectorCamera?.set(pos, target, fov);
+      },
+      clearCamera() {
+        window.__kerfDirectorCamera?.clear();
+      },
+      getCamera() {
+        return window.__kerfDirectorCamera?.get() ?? null;
+      },
+      getDesk() {
+        return deskRef.current;
+      },
+      getItems() {
+        return itemsRef.current.map((it) => ({
+          id: it.id,
+          kind: it.kind,
+          label: it.label,
+          xCm: it.xCm,
+          zCm: it.zCm,
+          widthCm: it.widthCm,
+          depthCm: it.depthCm,
+          heightCm: it.heightCm,
+          placement: it.placement,
+        }));
+      },
+      setWallpaper(kind) {
+        setItems((prev) =>
+          prev.map((it) =>
+            it.kind === "monitor" || it.kind === "laptop"
+              ? { ...it, screenMode: "animated", animatedWallpaper: kind, lidOpen: true }
+              : it,
+          ),
+        );
+      },
+      setRgb(enabled, ledColor) {
+        setDesk((prev) => ({
+          ...prev,
+          underDeskLed: enabled,
+          ...(ledColor ? { ledColor } : {}),
+        }));
+        setItems((prev) =>
+          prev.map((it) =>
+            it.kind === "keyboard"
+              ? { ...it, rgbEnabled: enabled, ...(ledColor ? { rgbColor: ledColor } : {}) }
+              : it,
+          ),
+        );
+      },
+      setDeskMaterial(material) {
+        setDesk((prev) => ({ ...prev, material }));
+      },
+      setHud(opts) {
+        if (typeof opts.rulers === "boolean") setShowDimensions(opts.rulers);
+        if (typeof opts.clearance === "boolean") setShowClearances(opts.clearance);
+        if (typeof opts.clean === "boolean") {
+          setSnapshotMode(opts.clean);
+          document.documentElement.toggleAttribute("data-director-clean", opts.clean);
+        }
+      },
+      loadTemplate(id) {
+        const tpl = LAYOUT_TEMPLATES.find((t) => t.id === id);
+        if (!tpl) return false;
+        savedExtraMonitorRef.current = null;
+        commitLayout(
+          { ...tpl.desk },
+          tpl.items.map((it) => ({ ...it })),
+        );
+        setRoomTheme((prev) => ({ ...prev, mood: tpl.mood }));
+        setSelectedId(null);
+        return true;
+      },
+      setMonitorSetup(mode) {
+        const monitors = itemsRef.current.filter((it) => it.kind === "monitor");
+        if (mode === "single") {
+          if (monitors.length >= 2) {
+            const extra = monitors[monitors.length - 1]!;
+            savedExtraMonitorRef.current = extra;
+            setItems((prev) => prev.filter((it) => it.id !== extra.id));
+          }
+        } else {
+          if (monitors.length === 1) {
+            const restored = savedExtraMonitorRef.current ?? {
+              ...monitors[0]!,
+              id: `dir-mon-2-${Date.now()}`,
+              xCm: (monitors[0]!.xCm || -20) + 64,
+              zCm: monitors[0]!.zCm + 4,
+              rotationDeg: -14,
+            };
+            savedExtraMonitorRef.current = null;
+            setItems((prev) => [...prev, restored]);
+          }
+        }
+      },
+      selectItem(id) {
+        setSelectedId(id);
+      },
+      setPcCaseStyle(style) {
+        setItems((prev) =>
+          prev.map((it) => (it.kind === "pc_case" ? { ...it, pcCaseStyle: style } : it)),
+        );
+      },
+      removeChair() {
+        setItems((prev) => prev.filter((it) => it.kind !== "chair"));
+      },
+      patchItemsByKind(kind, patch) {
+        setItems((prev) => prev.map((it) => (it.kind === kind ? { ...it, ...patch } : it)));
+      },
+      setShowCables(enabled) {
+        setShowCables(enabled);
+      },
+      setHideItems(hidden) {
+        setHideItems(hidden);
+      },
+    };
+    return () => {
+      styleEl.remove();
+      delete window.__kerfDirector;
+      document.documentElement.removeAttribute("data-director-clean");
+    };
+  }, [commitLayout, setDesk, setItems]);
   const [liteMode, setLiteMode] = useState<boolean>(
     () => loadLiteModePreference() ?? detectLowEndDevice(),
   );
@@ -1927,6 +2112,7 @@ export function DeskSpaceApp() {
     (id: string | null) => {
       setSelectedId(id);
       if (id && typeof window !== "undefined" && window.innerWidth < 900) {
+        dismissMobileTouchHint();
         setDockOpen(false);
         if (touchInteractionMode === "orbit" && !orbitHintShownRef.current) {
           orbitHintShownRef.current = true;
@@ -2010,6 +2196,7 @@ export function DeskSpaceApp() {
               nudging={nudging}
               eyeHorizonCm={ergoHudOpen ? ergoReport.eyeHeightCm : null}
               eyeHorizonRef={eyeHorizonRef}
+              sheetOpenOffset={mobileSheetExpanded}
               hasSelection={Boolean(selectedId)}
               cameraKeyboardEnabled={!selectedId && !paletteOpen && !fitCheckOpen && !feedbackOpen && !shortcutsOpen && !heroOpen}
               touchInteractionMode={touchInteractionMode}
@@ -2171,7 +2358,7 @@ export function DeskSpaceApp() {
             )}
 
             {/* Interactive Fit Telemetry Pill + Animated Adjustments Dropdown */}
-            <div className="relative min-w-0">
+            <div className="relative hidden min-w-0 min-[360px]:block">
               <button
                 type="button"
                 aria-expanded={adjustmentsOpen}
@@ -2583,7 +2770,16 @@ export function DeskSpaceApp() {
         </header>
         )}
 
-        {/* Mobile Thumb-Zone Quick-Bar (< 960px): Touch Mode Toggle + 1-Tap Viewport Controls */}
+        {/* Mobile/Tablet Thumb-Zone Quick-Bar (< 1080px): Touch Mode Toggle + 1-Tap Viewport Controls */}
+        {showMobileTouchHint && !zenMode && !heroOpen && !dockOpen && !mobileSheetExpanded && (
+          <button
+            type="button"
+            onClick={dismissMobileTouchHint}
+            className="pointer-events-auto fixed left-1/2 top-[calc(max(0.625rem,env(safe-area-inset-top))+3.35rem)] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-sky-400/35 bg-[#080c13]/88 px-3 py-1 font-mono text-[9.5px] text-sky-200/90 shadow-lg backdrop-blur-md min-[900px]:hidden"
+          >
+            Tap item to select · Drag to move · 2 fingers to pan
+          </button>
+        )}
         {!zenMode && !heroOpen && !mobileSheetExpanded && !dockOpen && (
         <div
           role="toolbar"

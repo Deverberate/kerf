@@ -815,6 +815,21 @@
   transform: translateY(0) scale(0.97);
 }
 
+@media (max-width: 899px) {
+  input[type="range"] {
+    min-height: 36px;
+    touch-action: pan-x;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
+}
+
 @keyframes hud-pill-pop {
   0% {
     opacity: 0;

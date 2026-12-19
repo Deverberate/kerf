@@ -30,6 +30,7 @@ import type {
   RenderStyle,
   RoomThemeSpec,
 } from "../core/types";
+import { directorCameraOverride, isDirectorMode } from "../director";
 import { CableRoutingLayer } from "./CableRoutingLayer";
 import { ClearanceLayer } from "./ClearanceLayer";
 import { DeskItemMesh } from "./DeskItemMesh";
@@ -124,6 +125,8 @@ interface DeskStage3DProps {
   nudging?: boolean;
   eyeHorizonCm?: number | null;
   eyeHorizonRef?: RefObject<HTMLDivElement | null>;
+  /** Shifts camera target downward on mobile when the bottom inspector sheet is expanded. */
+  sheetOpenOffset?: boolean;
   adjustments?: readonly AdjustmentSuggestion[];
   pulseItemId?: string | null;
   focusItemSignal?: { itemId: string; seq: number } | null;
@@ -211,6 +214,7 @@ export const DeskStage3D = memo(function DeskStage3D({
   nudging = false,
   eyeHorizonCm = null,
   eyeHorizonRef,
+  sheetOpenOffset = false,
   adjustments = [],
   pulseItemId = null,
   focusItemSignal = null,
@@ -915,6 +919,7 @@ export const DeskStage3D = memo(function DeskStage3D({
           reducedMotion={reducedMotion}
           hasSelection={hasSelection && !hideItems && !snapshotMode}
           focusItemSignal={focusItemSignal}
+          sheetOpenOffset={sheetOpenOffset && !snapshotMode}
         />
         <StagePointerBridge
           itemPlane={itemPlane}
@@ -3115,6 +3120,7 @@ function CameraRig({
   reducedMotion,
   hasSelection,
   focusItemSignal,
+  sheetOpenOffset = false,
 }: {
   desk: DeskSpec;
   items: readonly DeskItem[];
@@ -3125,6 +3131,7 @@ function CameraRig({
   reducedMotion: boolean;
   hasSelection: boolean;
   focusItemSignal?: { itemId: string; seq: number } | null;
+  sheetOpenOffset?: boolean;
 }) {
   const { camera, gl, size, invalidate } = useThree();
   const controlsRef = useRef<OrbitControls | null>(null);
@@ -3134,6 +3141,14 @@ function CameraRig({
   const pressedArrowsRef = useRef(new Set<string>());
   const shiftHeldRef = useRef(false);
   const deskTopY = desk.heightCm * CM_TO_M;
+  const prevSheetOffsetRef = useRef(sheetOpenOffset);
+  useEffect(() => {
+    if (prevSheetOffsetRef.current !== sheetOpenOffset) {
+      prevSheetOffsetRef.current = sheetOpenOffset;
+      presetTransitionRef.current = true;
+      invalidate();
+    }
+  }, [sheetOpenOffset, invalidate]);
 
   useEffect(() => {
     if (!cameraKeyboardEnabled) {
@@ -3221,7 +3236,48 @@ function CameraRig({
     controls.addEventListener("start", onStart);
     controls.addEventListener("change", onChange);
     controlsRef.current = controls;
+
+    if (isDirectorMode()) {
+      window.__kerfDirectorCamera = {
+        set(pos, target, fov) {
+          directorCameraOverride.active = true;
+          directorCameraOverride.pos = [pos[0], pos[1], pos[2]];
+          directorCameraOverride.target = [target[0], target[1], target[2]];
+          directorCameraOverride.fov = fov;
+          presetTransitionRef.current = false;
+          focusItemIdRef.current = null;
+          camera.position.set(pos[0], pos[1], pos[2]);
+          controls.target.set(target[0], target[1], target[2]);
+          if (fov && camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - fov) > 0.01) {
+            camera.fov = fov;
+            camera.updateProjectionMatrix();
+          }
+          controls.update();
+          invalidate();
+        },
+        clear() {
+          directorCameraOverride.active = false;
+          directorCameraOverride.fov = undefined;
+          invalidate();
+        },
+        get() {
+          return {
+            pos: [camera.position.x, camera.position.y, camera.position.z],
+            target: [controls.target.x, controls.target.y, controls.target.z],
+            fov: camera instanceof THREE.PerspectiveCamera ? camera.fov : 36,
+          };
+        },
+        invalidate() {
+          invalidate();
+        },
+      };
+    }
+
     return () => {
+      if (isDirectorMode()) {
+        delete window.__kerfDirectorCamera;
+        directorCameraOverride.active = false;
+      }
       controls.removeEventListener("start", onStart);
       controls.removeEventListener("change", onChange);
       controls.dispose();
@@ -3243,6 +3299,23 @@ function CameraRig({
   useFrame((_, delta) => {
     const controls = controlsRef.current;
     if (!controls) return;
+
+    if (directorCameraOverride.active) {
+      const [px, py, pz] = directorCameraOverride.pos;
+      const [tx, ty, tz] = directorCameraOverride.target;
+      camera.position.set(px, py, pz);
+      controls.target.set(tx, ty, tz);
+      if (
+        directorCameraOverride.fov &&
+        camera instanceof THREE.PerspectiveCamera &&
+        Math.abs(camera.fov - directorCameraOverride.fov) > 0.01
+      ) {
+        camera.fov = directorCameraOverride.fov;
+        camera.updateProjectionMatrix();
+      }
+      controls.update();
+      return;
+    }
 
     const deskSpan = Math.max(desk.widthCm, desk.depthCm) * CM_TO_M;
     const cx = desk.xCm * CM_TO_M;
@@ -3347,6 +3420,12 @@ function CameraRig({
           );
           _targetLook.set(cx + 0.03, deskTopY + 0.11, cz + 0.04);
         }
+      }
+
+      // Shift look target downward on phones when the expanded sheet covers the bottom ~42dvh
+      // so the desk and selected item stay framed cleanly in the visible upper half.
+      if (sheetOpenOffset && size.width < 900 && cameraMode !== "top") {
+        _targetLook.y -= 0.28;
       }
 
       const dampSpeed =

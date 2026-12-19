@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowLeft,
@@ -108,31 +108,128 @@ export function MobileInspectorSheet({
 }: MobileInspectorSheetProps) {
   const [tab, setTab] = useState<"size" | "mods" | "mark">("size");
   const [nudgeStep, setNudgeStep] = useState<1 | 5>(1);
+  const [detent, setDetent] = useState<"half" | "full">("half");
+  const [dragOffsetY, setDragOffsetY] = useState(0);
+  const [isDraggingSheet, setIsDraggingSheet] = useState(false);
   const swipeStartYRef = useRef<number | null>(null);
+  const selectedItemRef = useRef(selectedItem);
+  selectedItemRef.current = selectedItem;
+  const nudgeDelayRef = useRef<number | null>(null);
+  const nudgeIntervalRef = useRef<number | null>(null);
   const activeTab = tab === "mark" && !markable ? "size" : tab;
+
+  const stopNudgeRepeat = useCallback(() => {
+    if (nudgeDelayRef.current !== null) {
+      window.clearTimeout(nudgeDelayRef.current);
+      nudgeDelayRef.current = null;
+    }
+    if (nudgeIntervalRef.current !== null) {
+      window.clearInterval(nudgeIntervalRef.current);
+      nudgeIntervalRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => stopNudgeRepeat, [stopNudgeRepeat]);
+
+  useEffect(() => {
+    if (dockOpen && expanded) {
+      onSetExpanded(false);
+    }
+  }, [dockOpen, expanded, onSetExpanded]);
+
+  useEffect(() => {
+    if (!expanded) setDetent("half");
+  }, [expanded]);
+
+  const applyNudgeTick = (axis: "x" | "z", dir: -1 | 1) => {
+    const cur = selectedItemRef.current;
+    if (!cur || cur.locked) return;
+    const delta = dir * nudgeStep;
+    const nextVal = Math.round(((axis === "x" ? cur.xCm : cur.zCm) + delta) * 10) / 10;
+    if (axis === "x") onUpdateSelected({ xCm: nextVal });
+    else onUpdateSelected({ zCm: nextVal });
+    try {
+      navigator.vibrate?.(8);
+    } catch {
+      // Ignore browsers without vibration permission
+    }
+  };
+
+  const startNudgeRepeat = (axis: "x" | "z", dir: -1 | 1) => {
+    stopNudgeRepeat();
+    applyNudgeTick(axis, dir);
+    nudgeDelayRef.current = window.setTimeout(() => {
+      nudgeIntervalRef.current = window.setInterval(() => applyNudgeTick(axis, dir), 80);
+    }, 280);
+  };
+
+  const handleNudgeKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, axis: "x" | "z", dir: -1 | 1) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      applyNudgeTick(axis, dir);
+    }
+  };
 
   const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("button, input, select")) return;
     swipeStartYRef.current = e.clientY;
+    setIsDraggingSheet(true);
+    setDragOffsetY(0);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors
+    }
+  };
+
+  const handleHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (swipeStartYRef.current === null) return;
+    const dy = e.clientY - swipeStartYRef.current;
+    const clamped = expanded ? Math.max(-180, Math.min(260, dy)) : Math.max(-220, Math.min(36, dy));
+    setDragOffsetY(clamped);
   };
 
   const handleHeaderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (swipeStartYRef.current === null) return;
     const dy = e.clientY - swipeStartYRef.current;
     swipeStartYRef.current = null;
-    if (dy > 32) onSetExpanded(false);
-    else if (dy < -32) onSetExpanded(true);
+    setIsDraggingSheet(false);
+    setDragOffsetY(0);
+    if (!expanded) {
+      if (dy < -110) {
+        setDetent("full");
+        onSetExpanded(true);
+      } else if (dy < -28) {
+        setDetent("half");
+        onSetExpanded(true);
+      }
+    } else if (detent === "half") {
+      if (dy < -48) setDetent("full");
+      else if (dy > 42) onSetExpanded(false);
+    } else {
+      if (dy > 140) {
+        setDetent("half");
+        onSetExpanded(false);
+      } else if (dy > 40) {
+        setDetent("half");
+      }
+    }
   };
 
   const handleHeaderPointerCancel = () => {
     swipeStartYRef.current = null;
+    setIsDraggingSheet(false);
+    setDragOffsetY(0);
   };
 
   // Compact Desk trigger + sheet when no item is selected on <900px viewports
   if (!selectedItem) {
-    void dockOpen;
     return (
       <div
+        style={{
+          transform: dragOffsetY !== 0 ? `translate3d(0, ${Math.round(dragOffsetY * 0.6)}px, 0)` : undefined,
+          transition: isDraggingSheet ? "none" : "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
         className={cx(
           panelSurface,
           "pointer-events-auto fixed inset-x-2.5 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl p-2 min-[900px]:hidden",
@@ -140,6 +237,7 @@ export function MobileInspectorSheet({
       >
         <div
           onPointerDown={handleHeaderPointerDown}
+          onPointerMove={handleHeaderPointerMove}
           onPointerUp={handleHeaderPointerUp}
           onPointerCancel={handleHeaderPointerCancel}
           className="touch-none flex flex-col gap-1"
@@ -346,6 +444,10 @@ export function MobileInspectorSheet({
 
   return (
     <div
+      style={{
+        transform: dragOffsetY !== 0 ? `translate3d(0, ${Math.round(dragOffsetY * 0.6)}px, 0)` : undefined,
+        transition: isDraggingSheet ? "none" : "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+      }}
       className={cx(
         panelSurface,
         "pointer-events-auto fixed inset-x-2.5 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl p-2.5 min-[900px]:hidden",
@@ -353,6 +455,7 @@ export function MobileInspectorSheet({
     >
       <div
         onPointerDown={handleHeaderPointerDown}
+        onPointerMove={handleHeaderPointerMove}
         onPointerUp={handleHeaderPointerUp}
         onPointerCancel={handleHeaderPointerCancel}
         className="touch-none flex flex-col gap-1"
@@ -393,19 +496,6 @@ export function MobileInspectorSheet({
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => onUpdateSelected({ locked: !selectedItem.locked })}
-              className={cx(
-                "flex min-h-10 min-w-10 items-center justify-center rounded-full border",
-                selectedItem.locked
-                  ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
-                  : "border-white/15 bg-white/5 text-white",
-              )}
-              aria-label={selectedItem.locked ? "Unlock item position" : "Lock item position"}
-            >
-              {selectedItem.locked ? <Lock className="size-4" /> : <Unlock className="size-4" />}
-            </button>
-            <button
-              type="button"
               onClick={onPlacePerfectly}
               disabled={selectedItem.locked}
               className="flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[#5ec79a]/50 bg-[#5ec79a]/15 text-[#5ec79a] disabled:opacity-40"
@@ -424,14 +514,6 @@ export function MobileInspectorSheet({
             </button>
             <button
               type="button"
-              onClick={onDeleteSelected}
-              className="group spring-pill flex min-h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#eb7366] hover:bg-[#eb7366]/15"
-              aria-label="Remove item"
-            >
-              <Trash2 className="icon-trash-hover size-4" />
-            </button>
-            <button
-              type="button"
               onClick={() => {
                 onSetExpanded(false);
                 onClearSelection();
@@ -446,7 +528,38 @@ export function MobileInspectorSheet({
       </div>
 
       {expanded && (
-        <div className="flex max-h-[50dvh] flex-col gap-2.5 overflow-y-auto overscroll-contain border-t border-white/10 pt-2">
+        <div
+          className={cx(
+            "flex flex-col gap-2.5 overflow-y-auto overscroll-contain border-t border-white/10 pt-2 transition-[max-height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            detent === "full" ? "max-h-[78dvh]" : "max-h-[42dvh]",
+          )}
+        >
+          {/* Secondary Item Controls moved out of collapsed header for breathing room */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onUpdateSelected({ locked: !selectedItem.locked })}
+              className={cx(
+                "inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-full border px-3 font-mono text-[10px]",
+                selectedItem.locked
+                  ? "border-[#22c55e] bg-[#22c55e]/20 text-[#4ade80]"
+                  : "border-white/15 bg-white/5 text-white/85",
+              )}
+              aria-label={selectedItem.locked ? "Unlock item position" : "Lock item position"}
+            >
+              {selectedItem.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
+              <span>{selectedItem.locked ? "Locked" : "Lock Position"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onDeleteSelected}
+              className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-[#eb7366]/35 bg-[#eb7366]/10 px-3 font-mono text-[10px] text-[#fca5a5] active:bg-[#eb7366]/25"
+              aria-label="Remove item"
+            >
+              <Trash2 className="size-3.5" />
+              <span>Remove</span>
+            </button>
+          </div>
           <p className="shrink-0 break-words rounded-xl border border-white/10 bg-black/25 px-2.5 py-1.5 font-mono text-[10px] leading-snug text-white/75">
             {typedPurpose}
           </p>
@@ -529,7 +642,7 @@ export function MobileInspectorSheet({
                     }
                   }}
                   placeholder="Item name"
-                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/35 px-2.5 py-1 text-xs font-medium text-white focus:border-[#e58f3c] focus:outline-none"
+                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-black/35 px-2.5 py-1.5 text-base font-medium text-white focus:border-[#e58f3c] focus:outline-none min-[900px]:py-1 min-[900px]:text-xs"
                 />
                 <ReplaceItemPicker
                   currentKind={selectedItem.kind}
@@ -657,7 +770,7 @@ export function MobileInspectorSheet({
                         type="button"
                         onClick={() => setNudgeStep(step)}
                         className={cx(
-                          "min-h-7 rounded-md px-2 font-mono text-[9.5px] transition-colors",
+                          "min-h-9 rounded-md px-2.5 font-mono text-[10px] transition-colors",
                           nudgeStep === step
                             ? "bg-white font-semibold text-[#090b0e]"
                             : "text-white/65 hover:text-white",
@@ -674,10 +787,12 @@ export function MobileInspectorSheet({
                     type="button"
                     disabled={selectedItem.locked}
                     aria-label="Nudge back"
-                    onClick={() =>
-                      onUpdateSelected({ zCm: Math.round((selectedItem.zCm - nudgeStep) * 10) / 10 })
-                    }
-                    className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
+                    onPointerDown={() => startNudgeRepeat("z", -1)}
+                    onKeyDown={(e) => handleNudgeKeyDown(e, "z", -1)}
+                    onPointerUp={stopNudgeRepeat}
+                    onPointerCancel={stopNudgeRepeat}
+                    onPointerLeave={stopNudgeRepeat}
+                    className="flex min-h-10 min-w-10 touch-none items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
                   >
                     <ArrowUp className="size-4" />
                   </button>
@@ -686,10 +801,12 @@ export function MobileInspectorSheet({
                     type="button"
                     disabled={selectedItem.locked}
                     aria-label="Nudge left"
-                    onClick={() =>
-                      onUpdateSelected({ xCm: Math.round((selectedItem.xCm - nudgeStep) * 10) / 10 })
-                    }
-                    className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
+                    onPointerDown={() => startNudgeRepeat("x", -1)}
+                    onKeyDown={(e) => handleNudgeKeyDown(e, "x", -1)}
+                    onPointerUp={stopNudgeRepeat}
+                    onPointerCancel={stopNudgeRepeat}
+                    onPointerLeave={stopNudgeRepeat}
+                    className="flex min-h-10 min-w-10 touch-none items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
                   >
                     <ArrowLeft className="size-4" />
                   </button>
@@ -697,10 +814,12 @@ export function MobileInspectorSheet({
                     type="button"
                     disabled={selectedItem.locked}
                     aria-label="Nudge forward"
-                    onClick={() =>
-                      onUpdateSelected({ zCm: Math.round((selectedItem.zCm + nudgeStep) * 10) / 10 })
-                    }
-                    className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
+                    onPointerDown={() => startNudgeRepeat("z", 1)}
+                    onKeyDown={(e) => handleNudgeKeyDown(e, "z", 1)}
+                    onPointerUp={stopNudgeRepeat}
+                    onPointerCancel={stopNudgeRepeat}
+                    onPointerLeave={stopNudgeRepeat}
+                    className="flex min-h-10 min-w-10 touch-none items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
                   >
                     <ArrowDown className="size-4" />
                   </button>
@@ -708,10 +827,12 @@ export function MobileInspectorSheet({
                     type="button"
                     disabled={selectedItem.locked}
                     aria-label="Nudge right"
-                    onClick={() =>
-                      onUpdateSelected({ xCm: Math.round((selectedItem.xCm + nudgeStep) * 10) / 10 })
-                    }
-                    className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
+                    onPointerDown={() => startNudgeRepeat("x", 1)}
+                    onKeyDown={(e) => handleNudgeKeyDown(e, "x", 1)}
+                    onPointerUp={stopNudgeRepeat}
+                    onPointerCancel={stopNudgeRepeat}
+                    onPointerLeave={stopNudgeRepeat}
+                    className="flex min-h-10 min-w-10 touch-none items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white active:bg-[#e58f3c]/30 disabled:opacity-35"
                   >
                     <ArrowRight className="size-4" />
                   </button>
@@ -1351,7 +1472,7 @@ export function MobileInspectorSheet({
                       ))}
                     </div>
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
@@ -1366,13 +1487,13 @@ export function MobileInspectorSheet({
                         });
                       }}
                       className={cx(
-                        "flex-1 rounded-full border py-1.5 font-mono text-[10px]",
+                        "min-h-9 rounded-full border px-3 py-1.5 font-mono text-[10px]",
                         selectedItem.placement === "under_desk"
                           ? "border-[#38bdf8]/70 bg-[#38bdf8]/20 text-[#7dd3fc]"
                           : "border-white/15 text-white/85",
                       )}
                     >
-                      {selectedItem.placement === "under_desk" ? "Under-Desk Mount" : "Move Under Desk"}
+                      {selectedItem.placement === "under_desk" ? "Under Desk ✓" : "Under Desk"}
                     </button>
                     <button
                       type="button"
@@ -1381,22 +1502,22 @@ export function MobileInspectorSheet({
                           panelLook: selectedItem.panelLook === "solid" ? "smoked_glass" : "solid",
                         })
                       }
-                      className="flex-1 rounded-full border border-white/15 py-1.5 font-mono text-[10px] text-white/85"
+                      className="min-h-9 rounded-full border border-white/15 px-3 py-1.5 font-mono text-[10px] text-white/85"
                     >
-                      {selectedItem.panelLook === "solid" ? "Solid Panel" : "Glass Panel"}
+                      {selectedItem.panelLook === "solid" ? "Solid" : "Glass"}
                     </button>
                     <button
                       type="button"
                       aria-pressed={Boolean(selectedItem.rgbEnabled)}
                       onClick={() => onUpdateSelected({ rgbEnabled: !selectedItem.rgbEnabled })}
                       className={cx(
-                        "flex-1 rounded-full border py-1.5 font-mono text-[10px]",
+                        "min-h-9 rounded-full border px-3 py-1.5 font-mono text-[10px]",
                         selectedItem.rgbEnabled
                           ? "border-fuchsia-400/70 bg-fuchsia-400/20 text-fuchsia-200"
                           : "border-white/15 text-white/85",
                       )}
                     >
-                      RGB Lighting
+                      RGB
                     </button>
                   </div>
                 </div>
@@ -1540,7 +1661,7 @@ export function MobileInspectorSheet({
                   placeholder="Initials (e.g. DS)"
                   value={selectedItem.markInitials ?? ""}
                   onChange={(e) => onUpdateSelected({ markInitials: e.target.value })}
-                  className="w-full rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 font-mono text-xs uppercase text-white"
+                  className="w-full rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 font-mono text-base uppercase text-white min-[900px]:text-xs"
                 />
               )}
               {(selectedItem.markShape ?? "none") !== "none" && (
