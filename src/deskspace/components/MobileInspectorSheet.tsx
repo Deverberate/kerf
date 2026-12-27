@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowLeft,
@@ -79,7 +79,7 @@ interface MobileInspectorSheetProps {
   onAddTable?: () => void;
 }
 
-export function MobileInspectorSheet({
+export const MobileInspectorSheet = memo(function MobileInspectorSheet({
   panelSurface,
   desk,
   items,
@@ -1746,4 +1746,4 @@ export function MobileInspectorSheet({
       )}
     </div>
   );
-}
+});

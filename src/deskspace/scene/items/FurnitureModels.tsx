@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { DeskItem } from "../../core/types";
@@ -82,10 +82,12 @@ export function DrawerUnitModel({
 
   const drawerRefs = useRef<Array<THREE.Group | null>>([]);
   const drawerOffsetsRef = useRef<number[]>([0, 0, 0]);
+  const invalidate = useThree((s) => s.invalidate);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     const clampScale = Math.max(0.08, Math.min(1, mechanismRatio));
+    let moving = false;
     for (let idx = 0; idx < drawerCount; idx++) {
       const grp = drawerRefs.current[idx];
       if (!grp) continue;
@@ -101,11 +103,14 @@ export function DrawerUnitModel({
         const next = THREE.MathUtils.damp(cur, targetZ, 9.5, dt);
         drawerOffsetsRef.current[idx] = next;
         grp.position.z = d / 2 + 0.005 + next;
+        moving = true;
       } else if (cur !== targetZ) {
         drawerOffsetsRef.current[idx] = targetZ;
         grp.position.z = d / 2 + 0.005 + targetZ;
+        moving = true;
       }
     }
+    if (moving) invalidate();
   });
 
   const boxDepth = d * 0.72;
@@ -318,13 +323,22 @@ export function ChairModel({
   const hasHeadrest = item.chairHeadrest ?? (style === "gaming" || style === "ergo");
   const baseType = item.chairBase ?? (style === "wooden" ? "wooden_legs" : "casters");
   const chairAnimRef = useRef<THREE.Group>(null);
+  const invalidate = useThree((s) => s.invalidate);
 
   useFrame((_, delta) => {
-    if (!chairAnimRef.current) return;
+    const grp = chairAnimRef.current;
+    if (!grp) return;
     const targetBackZ = selected ? -0.18 * mechanismRatio : 0;
-    chairAnimRef.current.position.z = reducedMotion
-      ? targetBackZ
-      : THREE.MathUtils.damp(chairAnimRef.current.position.z, targetBackZ, 7, Math.min(delta, 0.05));
+    const cur = grp.position.z;
+    if (reducedMotion) {
+      if (cur !== targetBackZ) grp.position.z = targetBackZ;
+    } else if (Math.abs(cur - targetBackZ) > 0.0004) {
+      grp.position.z = THREE.MathUtils.damp(cur, targetBackZ, 7, Math.min(delta, 0.05));
+      invalidate();
+    } else if (cur !== targetBackZ) {
+      grp.position.z = targetBackZ;
+      invalidate();
+    }
   });
 
   const seatY = style === "stool" ? h * 0.88 : Math.min(0.47, h * 0.43);

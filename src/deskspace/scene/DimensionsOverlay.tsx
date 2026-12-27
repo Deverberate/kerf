@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, type RefObject } from "react";
+import { useRef, memo, useEffect, useMemo, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
@@ -416,7 +416,18 @@ export function DimensionsProjectionBridge({
   const { camera, size } = useThree();
   const deskRotY = (-desk.rotationDeg * Math.PI) / 180;
 
+  const lastProjKeyRef = useRef("");
+  const cachedPillSizeRef = useRef<{ w: number; h: number }>({ w: 300, h: 56 });
+  const lastPillBoxRef = useRef<SelectedPillBoxSpec | null>(null);
+
   useFrame(() => {
+    // Fast dirty-check: skip all 3D->2D projections and DOM style writes when camera, desk, labels & selection are unchanged
+    const me = camera.matrixWorldInverse.elements;
+    const pe0 = camera.projectionMatrix.elements[0] ?? 0;
+    const projKey = `${me[0].toFixed(4)},${me[1].toFixed(4)},${me[2].toFixed(4)},${me[4].toFixed(4)},${me[5].toFixed(4)},${me[8].toFixed(4)},${me[12].toFixed(4)},${me[13].toFixed(4)},${me[14].toFixed(4)}|${pe0.toFixed(4)}|${size.width}x${size.height}|${desk.xCm},${desk.zCm},${deskRotY.toFixed(4)}|${labels.length}|${selectedBox ? `${selectedBox.xCm},${selectedBox.zCm},${selectedBox.yTopCm},${selectedBox.rotDeg}` : "none"}`;
+    if (projKey === lastProjKeyRef.current) return;
+    lastProjKeyRef.current = projKey;
+
     const refs = labelRefs.current;
     if (refs && labels.length > 0) {
       for (let i = 0; i < labels.length; i++) {
@@ -501,8 +512,16 @@ export function DimensionsProjectionBridge({
             : centerSx;
           const rawSy = minSy - 6;
 
-          const halfW = Math.max(110, (pillEl.offsetWidth || 300) * 0.5 + 10);
-          const pillH = Math.max(48, (pillEl.offsetHeight || 56) + 12);
+          // Measure pill dimensions only when selection changes — avoids per-frame forced layout reflow
+          if (lastPillBoxRef.current !== selectedBox) {
+            lastPillBoxRef.current = selectedBox;
+            const measuredW = pillEl.offsetWidth;
+            const measuredH = pillEl.offsetHeight;
+            if (measuredW > 0) cachedPillSizeRef.current.w = measuredW;
+            if (measuredH > 0) cachedPillSizeRef.current.h = measuredH;
+          }
+          const halfW = Math.max(110, cachedPillSizeRef.current.w * 0.5 + 10);
+          const pillH = Math.max(48, cachedPillSizeRef.current.h + 12);
           const minX = Math.min(halfW, size.width * 0.5);
           const maxX = Math.max(minX, size.width - halfW);
           const minY = Math.min(pillH + 46, size.height * 0.5);

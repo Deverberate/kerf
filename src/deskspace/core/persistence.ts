@@ -323,6 +323,44 @@ function sanitizeSceneView(raw: unknown): PersistedSceneView | undefined {
       wallColor: typeof rt.wallColor === "string" && /^#[0-9a-fA-F]{6}$/.test(rt.wallColor) ? rt.wallColor : fallback.wallColor,
       floorColor: typeof rt.floorColor === "string" && /^#[0-9a-fA-F]{6}$/.test(rt.floorColor) ? rt.floorColor : fallback.floorColor,
       accentColor: typeof rt.accentColor === "string" && /^#[0-9a-fA-F]{6}$/.test(rt.accentColor) ? rt.accentColor : fallback.accentColor,
+      ...(typeof rt.sceneMode === "string" ? { sceneMode: rt.sceneMode as RoomThemeSpec["sceneMode"] } : {}),
+      ...(rt.dimensions && typeof rt.dimensions === "object" && !Array.isArray(rt.dimensions)
+        ? {
+            dimensions: {
+              widthCm: clampFinite((rt.dimensions as Record<string, unknown>).widthCm, 480, 260, 900).value,
+              depthCm: clampFinite((rt.dimensions as Record<string, unknown>).depthCm, 360, 260, 900).value,
+              heightCm: clampFinite((rt.dimensions as Record<string, unknown>).heightCm, 280, 210, 420).value,
+            },
+          }
+        : {}),
+      ...(Array.isArray(rt.items)
+        ? {
+            items: rt.items
+              .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object" && !Array.isArray(x)))
+              .slice(0, 40)
+              .map((it, idx) => ({
+                id: typeof it.id === "string" && it.id.trim() ? it.id.slice(0, 64) : `room-item-${idx}`,
+                kind: (typeof it.kind === "string" ? it.kind : "plant") as NonNullable<RoomThemeSpec["items"]>[number]["kind"],
+                label: typeof it.label === "string" && it.label.trim() ? it.label.slice(0, 48) : "Room Item",
+                xCm: clampFinite(it.xCm, 0, -500, 500).value,
+                zCm: clampFinite(it.zCm, 0, -500, 500).value,
+                ...(isFiniteNum(it.yCm) ? { yCm: clampFinite(it.yCm, 120, 0, 350).value } : {}),
+                rotationDeg: clampFinite(it.rotationDeg, 0, -180, 180).value,
+                widthCm: clampFinite(it.widthCm, 60, 12, 450).value,
+                depthCm: clampFinite(it.depthCm, 40, 2, 350).value,
+                heightCm: clampFinite(it.heightCm, 80, 1, 350).value,
+                color: typeof it.color === "string" && /^#[0-9a-fA-F]{6}$/.test(it.color) ? it.color : "#4a3324",
+                accentColor: typeof it.accentColor === "string" && /^#[0-9a-fA-F]{6}$/.test(it.accentColor) ? it.accentColor : "#38bdf8",
+                mod: typeof it.mod === "string" && it.mod.trim() ? it.mod.slice(0, 32) : "standard",
+                ...(typeof it.wall === "string" && ["back", "left", "right", "front"].includes(it.wall)
+                  ? { wall: it.wall as NonNullable<RoomThemeSpec["items"]>[number]["wall"] }
+                  : {}),
+                ...(typeof it.curtains === "boolean" ? { curtains: it.curtains } : {}),
+                ...(typeof it.curtainsOpen === "boolean" ? { curtainsOpen: it.curtainsOpen } : {}),
+                ...(typeof it.doorOpen === "boolean" ? { doorOpen: it.doorOpen } : {}),
+              })),
+          }
+        : {}),
     };
   }
   if (r.timeOfDay === null) {

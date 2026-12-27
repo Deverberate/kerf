@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { memo, type RefObject } from "react";
 import { Check, Eye, X } from "lucide-react";
 
 import { cx } from "@/lib/cx";
@@ -21,7 +21,7 @@ const GRADE_STYLE: Record<ErgoGrade, string> = {
   C: "border-[#eb7366]/65 bg-[#eb7366]/20 text-[#fca5a5]",
 };
 
-export function ErgoSightlineHud({
+export const ErgoSightlineHud = memo(function ErgoSightlineHud({
   open,
   report,
   unit,
@@ -172,4 +172,4 @@ export function ErgoSightlineHud({
       </aside>
     </>
   );
-}
+});

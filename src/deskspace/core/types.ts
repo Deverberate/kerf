@@ -290,9 +290,64 @@ export type RenderStyle = "toon" | "studio" | "blueprint";
 
 export type LightingMood = "golden_hour" | "studio_overcast" | "late_night";
 
+export type RoomWall = "back" | "left" | "right" | "front";
+
+export type RoomItemKind =
+  | "bed"
+  | "door"
+  | "window"
+  | "nightstand"
+  | "wardrobe"
+  | "bookshelf"
+  | "lounge_chair"
+  | "floor_lamp"
+  | "mirror"
+  | "slat_panel"
+  | "plant"
+  | "credenza"
+  | "wall_art"
+  | "rug";
+
+export type RoomSceneMode =
+  | "dark_studio"
+  | "cozy_bedroom"
+  | "daylight_loft"
+  | "warm_minimal"
+  | "gaming_den"
+  | "home_library";
+
+export interface RoomDimensions {
+  widthCm: number;
+  depthCm: number;
+  heightCm: number;
+}
+
+export interface RoomItem {
+  id: string;
+  kind: RoomItemKind;
+  label: string;
+  xCm: number;
+  zCm: number;
+  yCm?: number;
+  rotationDeg: number;
+  widthCm: number;
+  depthCm: number;
+  heightCm: number;
+  color: string;
+  accentColor: string;
+  mod: string;
+  wall?: RoomWall;
+  curtains?: boolean;
+  curtainsOpen?: boolean;
+  doorOpen?: boolean;
+}
+
 export interface RoomThemeSpec {
   mood: LightingMood;
   wallColor: string;
   floorColor: string;
   accentColor: string;
+  sceneMode?: RoomSceneMode;
+  dimensions?: RoomDimensions;
+  items?: RoomItem[];
 }

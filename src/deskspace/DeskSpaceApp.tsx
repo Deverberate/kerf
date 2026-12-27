@@ -55,6 +55,7 @@ import {
   ITEM_TEMPLATES,
   ROOM_MOOD_PRESETS,
 } from "./core/presets";
+import { resolveRoomItems } from "./core/roomConfig";
 import type {
   CameraMode,
   DeskItem,
@@ -328,6 +329,26 @@ export function DeskSpaceApp() {
     };
   });
   const [roomPanelOpen, setRoomPanelOpen] = useState(false);
+  const [selectedRoomItemId, setSelectedRoomItemId] = useState<string | null>(null);
+  const handleSelectRoomItem = useCallback((roomItemId: string) => {
+    setSelectedId(null);
+    setSelectedRoomItemId(roomItemId);
+    setRightRailTab("scene");
+    setDesktopRailOpen(true);
+    setSceneMenuOpen(true);
+  }, []);
+  const handleMoveRoomItem = useCallback(
+    (id: string, patch: { xCm?: number; zCm?: number; yCm?: number }) => {
+      setRoomTheme((prev) => {
+        const nextItems = resolveRoomItems(prev);
+        return {
+          ...prev,
+          items: nextItems.map((it) => (it.id === id ? { ...it, ...patch } : it)),
+        };
+      });
+    },
+    [],
+  );
   const [sceneMenuOpen, setSceneMenuOpen] = useState(false);
   const [rightRailTab, setRightRailTab] = useState<"inspector" | "scene">("inspector");
   const [desktopRailOpen, setDesktopRailOpen] = useState(false);
@@ -2256,6 +2277,9 @@ export function DeskSpaceApp() {
               pulseItemId={pulseItemId}
               focusItemSignal={focusItemSignal}
               selectedId={selectedId}
+              selectedRoomItemId={selectedRoomItemId}
+              onSelectRoomItem={handleSelectRoomItem}
+              onMoveRoomItem={handleMoveRoomItem}
               cameraMode={cameraMode}
               roomTheme={roomTheme}
               timeOfDay={timeOfDay}
@@ -2268,6 +2292,7 @@ export function DeskSpaceApp() {
               sheetOpenOffset={mobileSheetExpanded}
               hasSelection={Boolean(selectedId)}
               cameraKeyboardEnabled={!selectedId && !paletteOpen && !fitCheckOpen && !feedbackOpen && !shortcutsOpen && !heroOpen}
+              cameraShortcutsEnabled={!paletteOpen && !fitCheckOpen && !feedbackOpen && !shortcutsOpen && !heroOpen}
               touchInteractionMode={touchInteractionMode}
               assembleRevision={assembleRevision}
               reducedMotion={reducedMotion}
@@ -3244,6 +3269,8 @@ export function DeskSpaceApp() {
             compareSlotId={compareSlotId}
             roomPanelOpen={roomPanelOpen}
             roomTheme={roomTheme}
+            selectedRoomItemId={selectedRoomItemId}
+            onSelectRoomItem={setSelectedRoomItemId}
             timeOfDay={timeOfDay}
             cameraMode={cameraMode}
             unit={unit}
@@ -3629,6 +3656,10 @@ export function DeskSpaceApp() {
                   ["T", "Cycle render style (Toon / Studio / Blueprint)"],
                   ["L", "Toggle Lite mode (performance)"],
                   ["M", "Mute / unmute sound"],
+                  ["V", "Focus / frame selected item (or desk)"],
+                  ["[ / ]", "Move camera down / up"],
+                  ["- / =", "Zoom camera out / in"],
+                  ["Right-Drag / Alt+Drag / Shift+Scroll", "Pan camera across room"],
                   ["Space", "Open / close selected laptop lid"],
                   ["R", "Rotate selected item 90°"],
                   ["Arrows", "Nudge item 1 cm / Move camera (none selected)"],

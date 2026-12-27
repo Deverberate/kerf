@@ -45,11 +45,11 @@ import {
   type SelectedPillBoxSpec,
 } from "./DimensionsOverlay";
 import { FloatingShelfTrailingVine, GoldenHourWindowScenery } from "./GoldenHourWindowScenery";
+import { resolveRoomDimensions, resolveRoomItems } from "../core/roomConfig";
+import { RoomItemsRenderer } from "./RoomEnvironments";
 import {
   getArchitecturalWallTexture,
   getContactShadowTexture,
-  getPatternedRugTexture,
-  getPegboardTexture,
   getRgbGlowTexture,
   getToonHalftoneTexture,
   getWoodGrainTexture,
@@ -99,6 +99,9 @@ interface DeskStage3DProps {
   items: readonly DeskItem[];
   fitReport: DeskFitReport;
   selectedId: string | null;
+  selectedRoomItemId?: string | null;
+  onSelectRoomItem?: (id: string) => void;
+  onMoveRoomItem?: (id: string, patch: { xCm?: number; zCm?: number; yCm?: number }) => void;
   cameraMode: CameraMode;
   roomTheme: RoomThemeSpec;
   timeOfDay?: number | null;
@@ -110,6 +113,7 @@ interface DeskStage3DProps {
   hideItems?: boolean;
   hasSelection?: boolean;
   cameraKeyboardEnabled?: boolean;
+  cameraShortcutsEnabled?: boolean;
   clearanceReport?: ClearanceEvaluation;
   showClearances?: boolean;
   showDimensions?: boolean;
@@ -201,6 +205,7 @@ export const DeskStage3D = memo(function DeskStage3D({
   hideItems = false,
   hasSelection = false,
   cameraKeyboardEnabled = false,
+  cameraShortcutsEnabled = true,
   clearanceReport,
   showClearances = false,
   showDimensions = false,
@@ -238,9 +243,41 @@ export const DeskStage3D = memo(function DeskStage3D({
   onFocusSelected,
   onToggleLockSelected,
   onDeleteSelected,
+  selectedRoomItemId = null,
+  onSelectRoomItem,
+  onMoveRoomItem,
 }: DeskStage3DProps) {
   const lightingMood = roomTheme.mood;
   const [draggingTarget, setDraggingTarget] = useState<string | null>(null);
+  const [draggingRoomItemId, setDraggingRoomItemId] = useState<string | null>(null);
+  const roomItemGroupsRef = useRef<Map<string, THREE.Group>>(new Map());
+  const roomDragRef = useRef<{
+    id: string;
+    isWallItem: boolean;
+    isDoor: boolean;
+    wall: "back" | "front" | "left" | "right";
+    inset: number;
+    startPos: [number, number, number];
+    offsetXCm: number;
+    offsetZCm: number;
+    offsetYCm: number;
+    halfWCm: number;
+    halfDCm: number;
+    heightCm: number;
+    roomBounds: {
+      wallBackZ: number;
+      wallLeftX: number;
+      wallRightX: number;
+      wallFrontZ: number;
+      roomCenterX: number;
+      roomCenterZ: number;
+      wallH: number;
+    };
+    finalPatch: { xCm?: number; zCm?: number; yCm?: number } | null;
+    pointerMoved: boolean;
+    startClientX: number;
+    startClientY: number;
+  } | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const draggingTargetRef = useRef<string | null>(null);
   draggingTargetRef.current = draggingTarget;
@@ -450,6 +487,134 @@ export const DeskStage3D = memo(function DeskStage3D({
       }
     };
   }, [draggingTarget]);
+
+  const endRoomDrag = useCallback((commit: boolean) => {
+    const drag = roomDragRef.current;
+    if (!drag) return;
+    roomDragRef.current = null;
+    document.body.style.cursor = "";
+    const group = roomItemGroupsRef.current.get(drag.id);
+    if (!commit && group) {
+      group.position.set(drag.startPos[0], drag.startPos[1], drag.startPos[2]);
+    }
+    setDraggingRoomItemId(null);
+    if (commit && drag.pointerMoved && drag.finalPatch && onMoveRoomItem) {
+      onMoveRoomItem(drag.id, drag.finalPatch);
+    }
+    if (commit) {
+      onSelectRoomItem?.(drag.id);
+    }
+  }, [onMoveRoomItem, onSelectRoomItem]);
+
+  const endRoomDragRef = useRef(endRoomDrag);
+  endRoomDragRef.current = endRoomDrag;
+
+  useEffect(() => {
+    if (!draggingRoomItemId) return;
+    const onPointerUp = () => endRoomDragRef.current(true);
+    const onPointerCancel = () => endRoomDragRef.current(false);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerCancel);
+    return () => {
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerCancel);
+    };
+  }, [draggingRoomItemId]);
+
+  const handleRoomItemDragStart = useCallback(
+    (id: string, e: ThreeEvent<PointerEvent>) => {
+      const items = resolveRoomItems(roomTheme);
+      const item = items.find((it) => it.id === id);
+      if (!item) return;
+      if (!onMoveRoomItem) {
+        onSelectRoomItem?.(id);
+        return;
+      }
+
+      const dims = resolveRoomDimensions(roomTheme, desk);
+      const roomW = dims.widthCm * CM_TO_M;
+      const roomD = dims.depthCm * CM_TO_M;
+      const wallH = dims.heightCm * CM_TO_M;
+      const deskHalfD = (desk.depthCm * CM_TO_M) / 2;
+      const wallBackZ = -Math.max(deskHalfD + 0.55, roomD * 0.42);
+      const wallFrontZ = wallBackZ + roomD;
+      const wallLeftX = -roomW / 2;
+      const wallRightX = roomW / 2;
+      const roomCenterX = (wallLeftX + wallRightX) / 2;
+      const roomCenterZ = (wallBackZ + wallFrontZ) / 2;
+      const roomBounds = {
+        wallBackZ,
+        wallLeftX,
+        wallRightX,
+        wallFrontZ,
+        roomCenterX,
+        roomCenterZ,
+        wallH,
+      };
+
+      const isWallItem =
+        item.kind === "door" ||
+        item.kind === "window" ||
+        item.kind === "mirror" ||
+        item.kind === "slat_panel" ||
+        item.kind === "wall_art";
+      const isDoor = item.kind === "door";
+      const wall: "back" | "front" | "left" | "right" = item.wall ?? "back";
+      const inset = item.kind === "slat_panel" ? 0.018 : 0.025;
+
+      const rotRad = (-item.rotationDeg * Math.PI) / 180;
+      const cosR = Math.abs(Math.cos(rotRad));
+      const sinR = Math.abs(Math.sin(rotRad));
+      const effW = isWallItem ? item.widthCm : item.widthCm * cosR + item.depthCm * sinR;
+      const effD = isWallItem ? item.depthCm : item.widthCm * sinR + item.depthCm * cosR;
+
+      const group = roomItemGroupsRef.current.get(id);
+      const startPos: [number, number, number] = group
+        ? [group.position.x, group.position.y, group.position.z]
+        : [item.xCm * CM_TO_M, 0, item.zCm * CM_TO_M];
+
+      const pt = e.point;
+      let offsetXCm = 0;
+      let offsetZCm = 0;
+      let offsetYCm = 0;
+      if (isWallItem) {
+        const alongCm =
+          wall === "left" || wall === "right"
+            ? (pt.z - roomCenterZ) / CM_TO_M
+            : (pt.x - roomCenterX) / CM_TO_M;
+        offsetXCm = item.xCm - alongCm;
+        const currentYCm = isDoor ? 0 : (item.yCm ?? (item.kind === "mirror" ? 84 : 142));
+        offsetYCm = currentYCm - pt.y / CM_TO_M;
+      } else {
+        offsetXCm = item.xCm - pt.x / CM_TO_M;
+        offsetZCm = item.zCm - pt.z / CM_TO_M;
+      }
+
+      document.body.style.cursor = "grabbing";
+      roomDragRef.current = {
+        id,
+        isWallItem,
+        isDoor,
+        wall,
+        inset,
+        startPos,
+        offsetXCm,
+        offsetZCm,
+        offsetYCm,
+        halfWCm: effW / 2,
+        halfDCm: effD / 2,
+        heightCm: item.heightCm,
+        roomBounds,
+        finalPatch: null,
+        pointerMoved: false,
+        startClientX: e.nativeEvent.clientX,
+        startClientY: e.nativeEvent.clientY,
+      };
+      setDraggingRoomItemId(id);
+    },
+    [roomTheme, desk, onSelectRoomItem, onMoveRoomItem],
+  );
+
   const itemPlane = useMemo(
     () => new THREE.Plane(new THREE.Vector3(0, 1, 0), -(desk.heightCm * CM_TO_M)),
     [desk.heightCm],
@@ -817,12 +982,23 @@ export const DeskStage3D = memo(function DeskStage3D({
 
   const initialBgRef = useRef(bgColor);
   const lastMissedTapAtRef = useRef(0);
+  const hasAmbientAnimation = useMemo(() => {
+    if (reducedMotion || snapshotMode) return false;
+    if (lightingMood === "golden_hour" || timeOfDay !== null) return true;
+    return renderItems.some(
+      (it) =>
+        it.rgbEnabled === true ||
+        it.kind === "pc_case" ||
+        it.kind === "mug",
+    );
+  }, [reducedMotion, snapshotMode, lightingMood, timeOfDay, renderItems]);
   const demandFrameloop =
-    (isMobileOptimized || isLowEnd || dprCapped) && !draggingTarget && cameraMode !== "sweep";
+    !draggingTarget && !draggingRoomItemId && cameraMode !== "sweep";
 
   return (
     <div style={{ touchAction: "none" }} className="relative h-full w-full select-none bg-[#07090d]">
       <Canvas
+        style={draggingRoomItemId ? { pointerEvents: "none" } : undefined}
         frameloop={demandFrameloop ? "demand" : "always"}
         shadows={!liteMode}
         dpr={
@@ -896,7 +1072,7 @@ export const DeskStage3D = memo(function DeskStage3D({
           ]}
         />
         <color attach="background" args={[initialBgRef.current]} />
-        <fog attach="fog" args={[initialBgRef.current, 3.4, 7.6]} />
+        <fog attach="fog" args={[initialBgRef.current, 9.5, 20]} />
         <LiteModeSync liteMode={liteMode} isLowEnd={isLowEnd} isMobileOptimized={isMobileOptimized} renderStyle={renderStyle} />
 
         <StudioLighting
@@ -912,12 +1088,16 @@ export const DeskStage3D = memo(function DeskStage3D({
         <CameraRig
           desk={renderDesk}
           items={renderItems}
+          roomTheme={roomTheme}
           cameraMode={cameraMode}
           resetRevision={resetRevision}
-          controlsEnabled={!draggingTarget && !externalDragActive}
+          controlsEnabled={!draggingTarget && !draggingRoomItemId && !externalDragActive}
           cameraKeyboardEnabled={cameraKeyboardEnabled}
+          cameraShortcutsEnabled={cameraShortcutsEnabled}
           reducedMotion={reducedMotion}
           hasSelection={hasSelection && !hideItems && !snapshotMode}
+          selectedId={selectedId}
+          selectedRoomItemId={selectedRoomItemId}
           focusItemSignal={focusItemSignal}
           sheetOpenOffset={sheetOpenOffset && !snapshotMode}
         />
@@ -938,7 +1118,11 @@ export const DeskStage3D = memo(function DeskStage3D({
         ) : (
           <RenderNowBridge renderNowRef={renderNowRef} />
         )}
-        <ShadowFreezeDuringDrag active={!!draggingTarget || postDragSuspended || nudging} />
+        <SmartShadowBaker
+          frozen={Boolean(draggingTarget || draggingRoomItemId || postDragSuspended || nudging)}
+          bakeDeps={[desk, items, roomTheme, timeOfDay, renderStyle, liteMode, hideItems]}
+        />
+        <AmbientAnimationTicker active={demandFrameloop && hasAmbientAnimation} />
         {!isLowEnd && (
           <FpsGuardrail
             active={!demandFrameloop}
@@ -971,6 +1155,11 @@ export const DeskStage3D = memo(function DeskStage3D({
           renderStyle={renderStyle}
           isLowEnd={isLowEnd}
           reducedMotion={reducedMotion}
+          selectedRoomItemId={selectedRoomItemId}
+          onSelectRoomItem={onSelectRoomItem}
+          draggingRoomItemId={draggingRoomItemId}
+          onDragRoomItemStart={handleRoomItemDragStart}
+          roomItemGroupsRef={roomItemGroupsRef}
         />
 
         {/* Movable Desk Group — dragging or rotating moves all desk items together */}
@@ -1289,6 +1478,12 @@ export const DeskStage3D = memo(function DeskStage3D({
             <planeGeometry args={[16, 16]} />
             <meshBasicMaterial transparent opacity={0} depthWrite={false} />
           </mesh>
+        )}
+        {draggingRoomItemId && (
+          <RoomDragController
+            roomDragRef={roomDragRef}
+            roomItemGroupsRef={roomItemGroupsRef}
+          />
         )}
       </Canvas>
       <DimensionsHtmlLayer labels={dimLabels} labelRefs={dimLabelRefs} />
@@ -1620,6 +1815,7 @@ function StudioLighting({
       scene.fog.color.lerp(_targetColorF, alpha);
     }
 
+    gl.shadowMap.needsUpdate = true;
     if (
       reducedMotion ||
       (keyRef.current &&
@@ -1686,6 +1882,11 @@ const RoomArchitecture = memo(function RoomArchitecture({
   renderStyle,
   isLowEnd,
   reducedMotion,
+  selectedRoomItemId = null,
+  onSelectRoomItem,
+  draggingRoomItemId = null,
+  onDragRoomItemStart,
+  roomItemGroupsRef,
 }: {
   desk: DeskSpec;
   roomTheme: RoomThemeSpec;
@@ -1694,15 +1895,56 @@ const RoomArchitecture = memo(function RoomArchitecture({
   renderStyle: RenderStyle;
   isLowEnd: boolean;
   reducedMotion: boolean;
+  selectedRoomItemId?: string | null;
+  onSelectRoomItem?: (id: string) => void;
+  draggingRoomItemId?: string | null;
+  onDragRoomItemStart?: (id: string, e: ThreeEvent<PointerEvent>) => void;
+  roomItemGroupsRef?: React.MutableRefObject<Map<string, THREE.Group>>;
 }) {
-  const wallBackZ = -(desk.depthCm * CM_TO_M) / 2 - 0.55;
-  const wallLeftX = -(desk.widthCm * CM_TO_M) / 2 - 0.72;
-  const wallH = 2.8;
-  const wallLen = 8;
+  const roomDims = resolveRoomDimensions(roomTheme, desk);
+  const roomItems = useMemo(() => resolveRoomItems(roomTheme), [roomTheme]);
+  const roomW = roomDims.widthCm * CM_TO_M;
+  const roomD = roomDims.depthCm * CM_TO_M;
+  const wallH = roomDims.heightCm * CM_TO_M;
+  const deskHalfD = (desk.depthCm * CM_TO_M) / 2;
+  const wallBackZ = -Math.max(deskHalfD + 0.55, roomD * 0.42);
+  const wallFrontZ = wallBackZ + roomD;
+  const wallLeftX = -roomW / 2;
+  const wallRightX = roomW / 2;
+  const roomCenterX = (wallLeftX + wallRightX) / 2;
+  const roomCenterZ = (wallBackZ + wallFrontZ) / 2;
+  const roomBoundsMemo = useMemo(
+    () => ({
+      wallBackZ,
+      wallLeftX,
+      wallRightX,
+      wallFrontZ,
+      roomCenterX,
+      roomCenterZ,
+      wallH,
+    }),
+    [wallBackZ, wallLeftX, wallRightX, wallFrontZ, roomCenterX, roomCenterZ, wallH],
+  );
+  const roomItemsStyleKey = useMemo(
+    () => roomItems.map((it) => `${it.id}:${it.kind}:${it.mod ?? ""}:${it.color}:${it.accentColor}`).join("|"),
+    [roomItems],
+  );
+  const isCozyBedroomScene =
+    roomTheme.sceneMode === "cozy_bedroom" ||
+    (!roomTheme.sceneMode && roomTheme.mood === "golden_hour");
   const roomRootRef = useRef<THREE.Group>(null);
   const propsGroupRef = useRef<THREE.Group>(null);
   useLayoutEffect(() => {
+    const isInsideSelectableRoomItem = (node: THREE.Object3D): boolean => {
+      let cur: THREE.Object3D | null = node;
+      while (cur && cur !== roomRootRef.current) {
+        if (cur.userData?.isSelectableRoomItem) return true;
+        cur = cur.parent;
+      }
+      return false;
+    };
     roomRootRef.current?.traverse((obj) => {
+      if (isInsideSelectableRoomItem(obj)) return;
       if (
         obj instanceof THREE.Mesh ||
         obj instanceof THREE.Line ||
@@ -1712,7 +1954,7 @@ const RoomArchitecture = memo(function RoomArchitecture({
         obj.raycast = NOOP_RAYCAST;
       }
     });
-  }, [roomTheme.mood, renderStyle]);
+  }, [roomTheme.mood, roomTheme.sceneMode, roomTheme.items, renderStyle]);
   const leafARef = useRef<THREE.Mesh>(null);
   const leafBRef = useRef<THREE.Mesh>(null);
   const causticsGroupRef = useRef<THREE.Group>(null);
@@ -1738,24 +1980,14 @@ const RoomArchitecture = memo(function RoomArchitecture({
     if (isToon) return getToonHalftoneTexture(effectiveWallColor, "rgba(8, 12, 20, 0.32)");
     return null;
   }, [isBlueprint, isToon, effectiveWallColor]);
-  const rugMap = useMemo(() => {
-    if (roomTheme.mood === "golden_hour") {
-      return getPatternedRugTexture("#543123", "#6a4030", "#7d513e");
-    }
-    if (roomTheme.mood === "studio_overcast") {
-      return getPatternedRugTexture("#363e4d", "#444d5f", "#535d70");
-    }
-    return getPatternedRugTexture("#1b202b", "#242a38", "#303849");
-  }, [roomTheme.mood]);
   const wallTex = useMemo(
     () => (!isToon ? getArchitecturalWallTexture(roomTheme.wallColor) : null),
     [isToon, roomTheme.wallColor],
   );
-  const pegTex = useMemo(() => getPegboardTexture("#1f2530"), []);
 
   useLayoutEffect(() => {
     applyRenderStyleToGroup(propsGroupRef.current, renderStyle);
-  }, [renderStyle, roomTheme.mood]);
+  }, [renderStyle, roomTheme.mood, roomTheme.sceneMode, roomItemsStyleKey]);
 
   useEffect(() => {
     glowSettledRef.current = false;
@@ -1799,10 +2031,14 @@ const RoomArchitecture = memo(function RoomArchitecture({
     }
   });
 
+  const trimColor = isBlueprint ? "#164e8f" : isToon ? "#1a2230" : roomTheme.mood === "golden_hour" ? "#2a1d17" : roomTheme.mood === "studio_overcast" ? "#27303f" : "#141820";
+  const ceilingColor = isBlueprint ? "#071c3f" : roomTheme.mood === "golden_hour" ? "#2f231e" : roomTheme.mood === "studio_overcast" ? "#394254" : "#141a26";
+
   return (
     <group ref={roomRootRef}>
-      <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[18, 18]} />
+      {/* Finite boxed floor */}
+      <mesh position={[roomCenterX, 0, roomCenterZ]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[roomW, roomD]} />
         <meshStandardMaterial
           color={isToon || isBlueprint ? "#ffffff" : effectiveFloorColor}
           map={toonFloorMap}
@@ -1811,17 +2047,13 @@ const RoomArchitecture = memo(function RoomArchitecture({
         />
       </mesh>
       <gridHelper
-        visible={isToon || isBlueprint}
-        args={[
-          4.8,
-          24,
-          isBlueprint ? "#38bdf8" : roomTheme.mood === "studio_overcast" ? "#b6c0ce" : "#283244",
-          isBlueprint ? "#133b76" : roomTheme.mood === "studio_overcast" ? "#cfd7e2" : "#181e29",
-        ]}
-        position={[0, 0.001, 0]}
+        visible={isBlueprint}
+        args={[Math.max(roomW, roomD), Math.round(Math.max(roomW, roomD) * 5), "#38bdf8", "#133b76"]}
+        position={[roomCenterX, 0.001, roomCenterZ]}
       />
-      <mesh position={[0, wallH / 2, wallBackZ]} receiveShadow>
-        <planeGeometry args={[wallLen, wallH]} />
+      {/* Back wall (faces +Z into room; auto-culls when orbiting behind) */}
+      <mesh position={[roomCenterX, wallH / 2, wallBackZ]} receiveShadow>
+        <planeGeometry args={[roomW, wallH]} />
         <meshStandardMaterial
           color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
           map={toonWallMap ?? wallTex}
@@ -1848,12 +2080,17 @@ const RoomArchitecture = memo(function RoomArchitecture({
           ))}
         </group>
       )}
-      <mesh position={[0, 0.035, wallBackZ + 0.006]} receiveShadow>
-        <boxGeometry args={[wallLen, 0.07, 0.012]} />
-        <meshStandardMaterial color="#141820" roughness={0.35} metalness={0.5} />
+      <mesh position={[roomCenterX, 0.035, wallBackZ + 0.006]} receiveShadow>
+        <boxGeometry args={[roomW, 0.07, 0.012]} />
+        <meshStandardMaterial color={trimColor} roughness={0.4} metalness={0.35} />
       </mesh>
-      <mesh position={[wallLeftX, wallH / 2, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
-        <planeGeometry args={[wallLen, wallH]} />
+      <mesh position={[roomCenterX, wallH - 0.03, wallBackZ + 0.008]}>
+        <boxGeometry args={[roomW, 0.06, 0.016]} />
+        <meshStandardMaterial color={trimColor} roughness={0.45} metalness={0.25} />
+      </mesh>
+      {/* Left wall (faces +X into room; auto-culls when orbiting left) */}
+      <mesh position={[wallLeftX, wallH / 2, roomCenterZ]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[roomD, wallH]} />
         <meshStandardMaterial
           color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
           map={toonWallMap ?? wallTex}
@@ -1861,37 +2098,75 @@ const RoomArchitecture = memo(function RoomArchitecture({
           metalness={isToon || isBlueprint ? 0.02 : 0.04}
         />
       </mesh>
-      <mesh position={[wallLeftX + 0.006, 0.035, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
-        <boxGeometry args={[wallLen, 0.07, 0.012]} />
-        <meshStandardMaterial color="#141820" roughness={0.35} metalness={0.5} />
+      <mesh position={[wallLeftX + 0.006, 0.035, roomCenterZ]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+        <boxGeometry args={[roomD, 0.07, 0.012]} />
+        <meshStandardMaterial color={trimColor} roughness={0.4} metalness={0.35} />
       </mesh>
-      <mesh visible={isToon} position={[wallLeftX + 0.008, wallH / 2, wallBackZ + 0.008]}>
-        <boxGeometry args={[0.014, wallH, 0.014]} />
-        <meshBasicMaterial color="#090b10" />
+      <mesh position={[wallLeftX + 0.008, wallH - 0.03, roomCenterZ]} rotation={[0, Math.PI / 2, 0]}>
+        <boxGeometry args={[roomD, 0.06, 0.016]} />
+        <meshStandardMaterial color={trimColor} roughness={0.45} metalness={0.25} />
       </mesh>
+      {/* Right wall (faces -X into room; auto-culls when orbiting right) */}
+      <mesh position={[wallRightX, wallH / 2, roomCenterZ]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+        <planeGeometry args={[roomD, wallH]} />
+        <meshStandardMaterial
+          color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
+          map={toonWallMap ?? wallTex}
+          roughness={isToon || isBlueprint ? 0.92 : 0.56}
+          metalness={isToon || isBlueprint ? 0.02 : 0.04}
+        />
+      </mesh>
+      <mesh position={[wallRightX - 0.006, 0.035, roomCenterZ]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+        <boxGeometry args={[roomD, 0.07, 0.012]} />
+        <meshStandardMaterial color={trimColor} roughness={0.4} metalness={0.35} />
+      </mesh>
+      <mesh position={[wallRightX - 0.008, wallH - 0.03, roomCenterZ]} rotation={[0, -Math.PI / 2, 0]}>
+        <boxGeometry args={[roomD, 0.06, 0.016]} />
+        <meshStandardMaterial color={trimColor} roughness={0.45} metalness={0.25} />
+      </mesh>
+      {/* Front wall (faces -Z into room; auto-culls from normal hero/orbit view) */}
+      <mesh position={[roomCenterX, wallH / 2, wallFrontZ]} rotation={[0, Math.PI, 0]} receiveShadow>
+        <planeGeometry args={[roomW, wallH]} />
+        <meshStandardMaterial
+          color={isToon || isBlueprint ? "#ffffff" : effectiveWallColor}
+          map={toonWallMap ?? wallTex}
+          roughness={isToon || isBlueprint ? 0.92 : 0.56}
+          metalness={isToon || isBlueprint ? 0.02 : 0.04}
+        />
+      </mesh>
+      <mesh position={[roomCenterX, 0.035, wallFrontZ - 0.006]} rotation={[0, Math.PI, 0]} receiveShadow>
+        <boxGeometry args={[roomW, 0.07, 0.012]} />
+        <meshStandardMaterial color={trimColor} roughness={0.4} metalness={0.35} />
+      </mesh>
+      <mesh position={[roomCenterX, wallH - 0.03, wallFrontZ - 0.008]} rotation={[0, Math.PI, 0]}>
+        <boxGeometry args={[roomW, 0.06, 0.016]} />
+        <meshStandardMaterial color={trimColor} roughness={0.45} metalness={0.25} />
+      </mesh>
+      {/* Ceiling (faces -Y into room; auto-culls when viewing from above) */}
+      <mesh position={[roomCenterX, wallH, roomCenterZ]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[roomW, roomD]} />
+        <meshStandardMaterial
+          color={ceilingColor}
+          roughness={0.94}
+          metalness={0.02}
+        />
+      </mesh>
+      {/* Crisp vertical corner seams (Toon ink / Blueprint CAD) */}
+      {(isToon || isBlueprint) && ([
+        [wallLeftX + 0.008, wallBackZ + 0.008],
+        [wallRightX - 0.008, wallBackZ + 0.008],
+        [wallLeftX + 0.008, wallFrontZ - 0.008],
+        [wallRightX - 0.008, wallFrontZ - 0.008],
+      ] as [number, number][]).map(([cx, cz], idx) => (
+        <mesh key={idx} position={[cx, wallH / 2, cz]}>
+          <boxGeometry args={[0.014, wallH, 0.014]} />
+          <meshBasicMaterial color={isBlueprint ? "#38bdf8" : "#090b10"} />
+        </mesh>
+      ))}
       {/* Procedural Room Props (Area Rug, Back-Wall Shelf + Planter/Books, Pegboard, Framed Prints) */}
       <group ref={propsGroupRef}>
-        {/* Under-Desk Woven Patterned Area Rug */}
-        <mesh position={[0.08, 0.0025, 0.24]} receiveShadow>
-          <boxGeometry args={[2.35, 0.005, 1.72]} />
-          <meshStandardMaterial
-            color={roomTheme.mood === "golden_hour" ? "#543225" : roomTheme.mood === "studio_overcast" ? "#323947" : "#151a24"}
-            roughness={0.94}
-            metalness={0.02}
-          />
-        </mesh>
-        <mesh position={[0.08, 0.0055, 0.24]} receiveShadow>
-          <boxGeometry args={[2.22, 0.002, 1.58]} />
-          <meshStandardMaterial
-            map={rugMap}
-            color="#ffffff"
-            roughness={0.95}
-            metalness={0.02}
-          />
-        </mesh>
-
-        {/* Cozy Bedroom In-Frame Back-Wall Window Diorama, Sunbeams, Curtains, Fairy Lights & Bedside Lamp */}
-        {roomTheme.mood === "golden_hour" && (
+        {/* Cozy Bedroom In-Frame Back-Wall Window Diorama */}
+        {isCozyBedroomScene && (
           <GoldenHourWindowScenery
             wallBackZ={wallBackZ}
             wallLeftX={wallLeftX}
@@ -1902,88 +2177,78 @@ const RoomArchitecture = memo(function RoomArchitecture({
           />
         )}
 
-        {/* Right Back-Wall Warm Framed Art (matte paper so it never blooms) */}
-        <group position={[1.04, 1.42, wallBackZ + 0.018]}>
-          <mesh castShadow userData={{ skipOutline: true }}>
-            <boxGeometry args={[0.44, 0.54, 0.022]} />
-            <meshStandardMaterial color="#181c24" roughness={0.5} />
-          </mesh>
-          <mesh position={[0, 0, 0.013]} userData={{ skipOutline: true }}>
-            <planeGeometry args={[0.37, 0.47]} />
-            <meshStandardMaterial color="#c7c1b4" roughness={0.97} />
-          </mesh>
-          <mesh position={[0, 0.05, 0.016]} userData={{ skipOutline: true }}>
-            <circleGeometry args={[0.09, 24]} />
-            <meshStandardMaterial color="#d98236" roughness={0.7} />
-          </mesh>
-          <mesh position={[0, -0.1, 0.016]} userData={{ skipOutline: true }}>
-            <planeGeometry args={[0.24, 0.09]} />
-            <meshStandardMaterial color="#2a3548" roughness={0.75} />
-          </mesh>
-        </group>
+        {/* User-editable dynamic room furniture, doors, windows, curtains & decor */}
+        <RoomItemsRenderer
+          items={roomItems}
+          bounds={roomBoundsMemo}
+          renderStyle={renderStyle}
+          isLowEnd={isLowEnd}
+          selectedRoomItemId={selectedRoomItemId}
+          onSelectRoomItem={onSelectRoomItem}
+          draggingRoomItemId={draggingRoomItemId}
+          onDragRoomItemStart={onDragRoomItemStart}
+          itemGroupsRef={roomItemGroupsRef}
+        />
 
-        {/* Back-Wall Floating Shelf + Books + Geometric Planter */}
-        <group position={[0.24, 1.46, wallBackZ + 0.11]}>
-          <mesh castShadow receiveShadow>
-            <boxGeometry args={[0.92, 0.028, 0.2]} />
-            <meshStandardMaterial color="#3c2a1e" roughness={0.68} />
-          </mesh>
-          {/* 3 Leaning Books */}
-          <mesh position={[-0.3, 0.11, 0]} castShadow>
-            <boxGeometry args={[0.04, 0.19, 0.14]} />
-            <meshStandardMaterial color="#d98236" roughness={0.7} />
-          </mesh>
-          <mesh position={[-0.25, 0.1, 0]} castShadow>
-            <boxGeometry args={[0.036, 0.17, 0.14]} />
-            <meshStandardMaterial color="#3f6e8c" roughness={0.7} />
-          </mesh>
-          <mesh position={[-0.19, 0.095, 0]} rotation={[0, 0, -0.18]} castShadow>
-            <boxGeometry args={[0.034, 0.16, 0.13]} />
-            <meshStandardMaterial color="#4e9b78" roughness={0.7} />
-          </mesh>
-          {/* Geometric Planter */}
-          <group position={[0.28, 0.065, 0]}>
-            <mesh castShadow>
-              <cylinderGeometry args={[0.055, 0.042, 0.1, 8]} />
-              <meshStandardMaterial color="#c4ccd6" roughness={0.65} />
+        {/* Right Back-Wall Warm Framed Art (Bedroom only — avoids colliding with slat/window walls) */}
+        {roomTheme.mood === "golden_hour" && (
+          <group position={[1.04, 1.42, wallBackZ + 0.018]}>
+            <mesh castShadow userData={{ skipOutline: true }}>
+              <boxGeometry args={[0.44, 0.54, 0.022]} />
+              <meshStandardMaterial color="#181c24" roughness={0.5} />
             </mesh>
-            <mesh ref={leafARef} position={[0, 0.085, 0]} rotation={[0.2, 0.4, 0.25]} castShadow>
-              <coneGeometry args={[0.045, 0.11, 5]} />
-              <meshStandardMaterial color="#42b883" roughness={0.65} />
+            <mesh position={[0, 0, 0.013]} userData={{ skipOutline: true }}>
+              <planeGeometry args={[0.37, 0.47]} />
+              <meshStandardMaterial color="#c7c1b4" roughness={0.97} />
             </mesh>
-            <mesh ref={leafBRef} position={[-0.03, 0.075, 0.015]} rotation={[-0.25, 0, 0.48]} castShadow>
-              <coneGeometry args={[0.035, 0.09, 5]} />
-              <meshStandardMaterial color="#5ec79a" roughness={0.65} />
+            <mesh position={[0, 0.05, 0.016]} userData={{ skipOutline: true }}>
+              <circleGeometry args={[0.09, 24]} />
+              <meshStandardMaterial color="#d98236" roughness={0.7} />
+            </mesh>
+            <mesh position={[0, -0.1, 0.016]} userData={{ skipOutline: true }}>
+              <planeGeometry args={[0.24, 0.09]} />
+              <meshStandardMaterial color="#2a3548" roughness={0.75} />
             </mesh>
           </group>
-          {/* Trailing hanging vine cascading off the left edge toward the cozy window */}
-          {roomTheme.mood === "golden_hour" && (
-            <FloatingShelfTrailingVine reducedMotion={reducedMotion} />
-          )}
-        </group>
+        )}
 
-        {/* Back-Wall Perforated Steel Pegboard (hidden in golden_hour where cozy window sits) */}
-        {roomTheme.mood !== "golden_hour" && (
-          <group position={[-0.78, 1.24, wallBackZ + 0.02]}>
+        {/* Back-Wall Floating Shelf + Books + Geometric Planter (Bedroom only) */}
+        {roomTheme.mood === "golden_hour" && (
+          <group position={[0.24, 1.46, wallBackZ + 0.11]}>
             <mesh castShadow receiveShadow>
-              <boxGeometry args={[0.52, 0.4, 0.018]} />
-              <meshStandardMaterial map={pegTex} color="#ffffff" roughness={0.55} metalness={0.35} />
+              <boxGeometry args={[0.92, 0.028, 0.2]} />
+              <meshStandardMaterial color="#3c2a1e" roughness={0.68} />
             </mesh>
-            <mesh position={[-0.1, 0.07, 0.042]} castShadow>
-              <boxGeometry args={[0.18, 0.018, 0.07]} />
-              <meshStandardMaterial color="#2c3442" roughness={0.45} metalness={0.5} />
+            {/* 3 Leaning Books */}
+            <mesh position={[-0.3, 0.11, 0]} castShadow>
+              <boxGeometry args={[0.04, 0.19, 0.14]} />
+              <meshStandardMaterial color="#d98236" roughness={0.7} />
             </mesh>
-            <mesh position={[0.12, -0.06, 0.042]} castShadow>
-              <boxGeometry args={[0.14, 0.018, 0.07]} />
-              <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.5} />
+            <mesh position={[-0.25, 0.1, 0]} castShadow>
+              <boxGeometry args={[0.036, 0.17, 0.14]} />
+              <meshStandardMaterial color="#3f6e8c" roughness={0.7} />
             </mesh>
-            {/* Hanging accessory peg hooks */}
-            {[-0.16, 0.04, 0.14].map((hx, idx) => (
-              <mesh key={idx} position={[hx, -0.02, 0.02]} rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[0.004, 0.004, 0.03, 8]} />
-                <meshStandardMaterial color="#8b95a5" metalness={0.8} roughness={0.3} />
+            <mesh position={[-0.19, 0.095, 0]} rotation={[0, 0, -0.18]} castShadow>
+              <boxGeometry args={[0.034, 0.16, 0.13]} />
+              <meshStandardMaterial color="#4e9b78" roughness={0.7} />
+            </mesh>
+            {/* Geometric Planter */}
+            <group position={[0.28, 0.065, 0]}>
+              <mesh castShadow>
+                <cylinderGeometry args={[0.055, 0.042, 0.1, 8]} />
+                <meshStandardMaterial color="#c4ccd6" roughness={0.65} />
               </mesh>
-            ))}
+              <mesh ref={leafARef} position={[0, 0.085, 0]} rotation={[0.2, 0.4, 0.25]} castShadow>
+                <coneGeometry args={[0.045, 0.11, 5]} />
+                <meshStandardMaterial color="#42b883" roughness={0.65} />
+              </mesh>
+              <mesh ref={leafBRef} position={[-0.03, 0.075, 0.015]} rotation={[-0.25, 0, 0.48]} castShadow>
+                <coneGeometry args={[0.035, 0.09, 5]} />
+                <meshStandardMaterial color="#5ec79a" roughness={0.65} />
+              </mesh>
+            </group>
+            {/* Trailing hanging vine cascading off the left edge toward the cozy window */}
+            <FloatingShelfTrailingVine reducedMotion={reducedMotion} />
           </group>
         )}
 
@@ -2983,8 +3248,8 @@ function PostEffects({
   useFrame((_, delta) => {
     const composer = composerRef.current;
     if (!composer) return;
-    // During drags, skip the fullscreen post chain (Bloom etc.) — plain render
-    // keeps pointer tracking at display rate on weaker GPUs.
+    // During drags, skip the fullscreen post chain (Bloom/Vignette/Noise) — plain render
+    // with matched tone-mapping keeps pointer tracking at full display refresh rate.
     if (suspended) {
       gl.render(scene, camera);
       return;
@@ -2995,15 +3260,72 @@ function PostEffects({
   return null;
 }
 
-function ShadowFreezeDuringDrag({ active }: { active: boolean }) {
-  const gl = useThree((s) => s.gl);
+function AmbientAnimationTicker({ active }: { active: boolean }) {
+  const invalidate = useThree((s) => s.invalidate);
   useEffect(() => {
-    gl.shadowMap.autoUpdate = !active;
-    if (!active) gl.shadowMap.needsUpdate = true;
+    if (!active) return;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      if (timer || document.hidden) return;
+      timer = setInterval(() => {
+        if (!document.hidden) invalidate();
+      }, 50);
+    };
+    const stop = () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    };
+    const onVis = () => {
+      if (document.hidden) stop();
+      else {
+        invalidate();
+        start();
+      }
+    };
+    start();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [active, invalidate]);
+  return null;
+}
+
+function SmartShadowBaker({
+  frozen,
+  bakeDeps,
+}: {
+  frozen: boolean;
+  bakeDeps: readonly unknown[];
+}) {
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
+
+  useEffect(() => {
+    // Directional/spot shadows are view-independent: never re-render shadow maps
+    // on camera orbit or idle frames — only bake when geometry or lighting changes.
+    gl.shadowMap.autoUpdate = false;
     return () => {
       gl.shadowMap.autoUpdate = true;
     };
-  }, [gl, active]);
+  }, [gl]);
+
+  useEffect(() => {
+    if (frozen) return;
+    gl.shadowMap.needsUpdate = true;
+    invalidate();
+    // Follow-up bake next frame to catch newly mounted async/memoized meshes
+    const raf = requestAnimationFrame(() => {
+      gl.shadowMap.needsUpdate = true;
+      invalidate();
+    });
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gl, invalidate, frozen, ...bakeDeps]);
+
   return null;
 }
 
@@ -3113,23 +3435,31 @@ function DemandInvalidator({ deps }: { deps: readonly unknown[] }) {
 function CameraRig({
   desk,
   items,
+  roomTheme,
   cameraMode,
   resetRevision,
   controlsEnabled,
   cameraKeyboardEnabled = false,
+  cameraShortcutsEnabled = true,
   reducedMotion,
   hasSelection,
+  selectedId = null,
+  selectedRoomItemId = null,
   focusItemSignal,
   sheetOpenOffset = false,
 }: {
   desk: DeskSpec;
   items: readonly DeskItem[];
+  roomTheme: RoomThemeSpec;
   cameraMode: CameraMode;
   resetRevision: number;
   controlsEnabled: boolean;
   cameraKeyboardEnabled?: boolean;
+  cameraShortcutsEnabled?: boolean;
   reducedMotion: boolean;
   hasSelection: boolean;
+  selectedId?: string | null;
+  selectedRoomItemId?: string | null;
   focusItemSignal?: { itemId: string; seq: number } | null;
   sheetOpenOffset?: boolean;
 }) {
@@ -3137,11 +3467,27 @@ function CameraRig({
   const controlsRef = useRef<OrbitControls | null>(null);
   const presetTransitionRef = useRef(true);
   const focusItemIdRef = useRef<string | null>(null);
+  const focusRoomItemIdRef = useRef<string | null>(null);
   const sweepPhaseRef = useRef(0);
-  const pressedArrowsRef = useRef(new Set<string>());
+  const pressedKeysRef = useRef(new Set<string>());
   const shiftHeldRef = useRef(false);
+  const altPanRef = useRef(false);
+  const wheelPanPendingRef = useRef(new THREE.Vector3());
   const deskTopY = desk.heightCm * CM_TO_M;
   const prevSheetOffsetRef = useRef(sheetOpenOffset);
+
+  const roomDims = useMemo(() => resolveRoomDimensions(roomTheme, desk), [roomTheme, desk]);
+  const roomW = roomDims.widthCm * CM_TO_M;
+  const roomD = roomDims.depthCm * CM_TO_M;
+  const wallH = roomDims.heightCm * CM_TO_M;
+  const deskHalfD = (desk.depthCm * CM_TO_M) / 2;
+  const wallBackZ = -Math.max(deskHalfD + 0.55, roomD * 0.42);
+  const wallFrontZ = wallBackZ + roomD;
+  const wallLeftX = -roomW / 2;
+  const wallRightX = roomW / 2;
+  const roomCenterX = (wallLeftX + wallRightX) / 2;
+  const roomCenterZ = (wallBackZ + wallFrontZ) / 2;
+
   useEffect(() => {
     if (prevSheetOffsetRef.current !== sheetOpenOffset) {
       prevSheetOffsetRef.current = sheetOpenOffset;
@@ -3150,50 +3496,130 @@ function CameraRig({
     }
   }, [sheetOpenOffset, invalidate]);
 
+  // Sync dynamic maxDistance and floor-plane vs top-down panning
   useEffect(() => {
-    if (!cameraKeyboardEnabled) {
-      pressedArrowsRef.current.clear();
-      shiftHeldRef.current = false;
-      return;
-    }
+    const controls = controlsRef.current;
+    if (!controls) return;
+    controls.maxDistance = Math.max(8.5, Math.hypot(roomW, roomD) * 1.55);
+    controls.screenSpacePanning = cameraMode === "top";
+  }, [roomW, roomD, cameraMode]);
+
+  useEffect(() => {
+    const isInputFocused = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      return Boolean(
+        el &&
+          (el.tagName === "INPUT" ||
+            el.tagName === "TEXTAREA" ||
+            el.tagName === "SELECT" ||
+            el.isContentEditable),
+      );
+    };
     const isArrow = (key: string) =>
       key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown";
+    const isDedicatedCamKey = (code: string) =>
+      code === "BracketLeft" ||
+      code === "BracketRight" ||
+      code === "Minus" ||
+      code === "Equal";
+
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isInputFocused(e.target)) return;
       if (e.key === "Shift") {
         shiftHeldRef.current = true;
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey || !isArrow(e.key)) return;
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
+
+      // Alt/Option + Left-Drag pans without overlapping Space (laptop lid)
+      if (e.key === "Alt" && !e.repeat && cameraShortcutsEnabled) {
+        altPanRef.current = true;
+        const controls = controlsRef.current;
+        if (controls) {
+          controls.mouseButtons.LEFT = THREE.MOUSE.PAN;
+        }
+        document.body.style.cursor = "grab";
         return;
       }
-      e.preventDefault();
-      shiftHeldRef.current = e.shiftKey;
-      pressedArrowsRef.current.add(e.key);
-      presetTransitionRef.current = false;
-      focusItemIdRef.current = null;
-      invalidate();
+
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!cameraShortcutsEnabled) return;
+
+      // V focuses currently selected desk item or room item (or frames desk)
+      if (e.code === "KeyV" && !e.repeat) {
+        e.preventDefault();
+        if (selectedId) {
+          focusItemIdRef.current = selectedId;
+          focusRoomItemIdRef.current = null;
+        } else if (selectedRoomItemId) {
+          focusRoomItemIdRef.current = selectedRoomItemId;
+          focusItemIdRef.current = null;
+        } else {
+          focusItemIdRef.current = null;
+          focusRoomItemIdRef.current = null;
+        }
+        presetTransitionRef.current = true;
+        invalidate();
+        return;
+      }
+
+      // Dedicated non-overlapping camera elevation ([ / ]) and zoom (- / =)
+      if (isDedicatedCamKey(e.code)) {
+        e.preventDefault();
+        shiftHeldRef.current = e.shiftKey;
+        pressedKeysRef.current.add(e.code);
+        presetTransitionRef.current = false;
+        focusItemIdRef.current = null;
+        focusRoomItemIdRef.current = null;
+        invalidate();
+        return;
+      }
+
+      if (cameraKeyboardEnabled && isArrow(e.key)) {
+        e.preventDefault();
+        shiftHeldRef.current = e.shiftKey;
+        pressedKeysRef.current.add(e.key);
+        presetTransitionRef.current = false;
+        focusItemIdRef.current = null;
+        focusRoomItemIdRef.current = null;
+        invalidate();
+      }
     };
+
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === "Shift") {
         shiftHeldRef.current = false;
         return;
       }
+      if (e.key === "Alt") {
+        if (altPanRef.current) {
+          altPanRef.current = false;
+          const controls = controlsRef.current;
+          if (controls) {
+            controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+          }
+          document.body.style.cursor = "";
+        }
+        return;
+      }
+      if (isDedicatedCamKey(e.code)) {
+        pressedKeysRef.current.delete(e.code);
+      }
       if (isArrow(e.key)) {
-        pressedArrowsRef.current.delete(e.key);
+        pressedKeysRef.current.delete(e.key);
       }
     };
+
     const onBlur = () => {
-      pressedArrowsRef.current.clear();
+      pressedKeysRef.current.clear();
       shiftHeldRef.current = false;
+      if (altPanRef.current) {
+        altPanRef.current = false;
+        const controls = controlsRef.current;
+        if (controls) controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+        document.body.style.cursor = "";
+      }
     };
+
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
@@ -3201,41 +3627,119 @@ function CameraRig({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
-      pressedArrowsRef.current.clear();
+      pressedKeysRef.current.clear();
       shiftHeldRef.current = false;
+      if (altPanRef.current) {
+        altPanRef.current = false;
+        const controls = controlsRef.current;
+        if (controls) controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+        document.body.style.cursor = "";
+      }
     };
-  }, [cameraKeyboardEnabled, invalidate]);
+  }, [cameraKeyboardEnabled, cameraShortcutsEnabled, selectedId, selectedRoomItemId, invalidate]);
 
   useEffect(() => {
     if (!focusItemSignal) return;
     focusItemIdRef.current = focusItemSignal.itemId;
+    focusRoomItemIdRef.current = null;
     presetTransitionRef.current = true;
   }, [focusItemSignal]);
 
   useEffect(() => {
     if (!camera || !gl?.domElement) return;
-    const controls = new OrbitControls(camera, gl.domElement);
+    const domEl = gl.domElement;
+    const controls = new OrbitControls(camera, domEl);
     controls.enableRotate = true;
     controls.enableDamping = true;
-    controls.dampingFactor = 0.055;
-    controls.rotateSpeed = 0.72;
-    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.dampingFactor = 0.14;
+    controls.rotateSpeed = 0.85;
+    controls.maxPolarAngle = Math.PI / 2 - 0.02;
+    controls.minPolarAngle = 0.05;
     controls.enablePan = true;
-    controls.screenSpacePanning = true;
-    controls.panSpeed = 0.62;
+    controls.screenSpacePanning = cameraMode === "top";
+    controls.panSpeed = 1.25;
     controls.enableZoom = true;
-    controls.zoomSpeed = 0.68;
-    controls.minDistance = 0.6;
-    controls.maxDistance = 7.5;
+    controls.zoomSpeed = 1.05;
+    controls.zoomToCursor = true;
+    controls.minDistance = 0.38;
+    controls.maxDistance = Math.max(8.5, Math.hypot(roomW, roomD) * 1.55);
 
     const onStart = () => {
       presetTransitionRef.current = false;
       focusItemIdRef.current = null;
+      focusRoomItemIdRef.current = null;
+      wheelPanPendingRef.current.set(0, 0, 0);
     };
     const onChange = () => invalidate();
     controls.addEventListener("start", onStart);
     controls.addEventListener("change", onChange);
     controlsRef.current = controls;
+
+    // Capture-phase wheel handler for smooth trackpad pinch-zoom + 2-finger / Shift+scroll floor panning
+    const onWheelCapture = (e: WheelEvent) => {
+      if (!controls.enabled) return;
+
+      // Trackpad pinch-to-zoom (ctrlKey): smooth exponential zoom anchored to cursor
+      if (e.ctrlKey) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        presetTransitionRef.current = false;
+        focusItemIdRef.current = null;
+        focusRoomItemIdRef.current = null;
+        _camOffset.copy(camera.position).sub(controls.target);
+        const currentDist = _camOffset.length();
+        if (currentDist > 1e-4) {
+          const factor = Math.exp(THREE.MathUtils.clamp(e.deltaY, -60, 60) * 0.0085);
+          const nextDist = THREE.MathUtils.clamp(currentDist * factor, controls.minDistance, controls.maxDistance);
+          const ratio = nextDist / currentDist;
+          const rect = domEl.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            _bridgeNdc.set(
+              ((e.clientX - rect.left) / rect.width) * 2 - 1,
+              -((e.clientY - rect.top) / rect.height) * 2 + 1,
+            );
+            _bridgeRaycaster.setFromCamera(_bridgeNdc, camera);
+            camera.getWorldDirection(_roomDragNormal);
+            _roomDragPlane.setFromNormalAndCoplanarPoint(_roomDragNormal, controls.target);
+            if (_bridgeRaycaster.ray.intersectPlane(_roomDragPlane, _bridgeHit)) {
+              controls.target.lerpVectors(_bridgeHit, controls.target, ratio);
+              camera.position.lerpVectors(_bridgeHit, camera.position, ratio);
+              invalidate();
+              return;
+            }
+          }
+          _camOffset.multiplyScalar(ratio);
+          camera.position.copy(controls.target).add(_camOffset);
+          invalidate();
+        }
+        return;
+      }
+
+      // Two-finger swipe with horizontal component or Shift+scroll: smooth floor-plane pan
+      if (e.shiftKey || Math.abs(e.deltaX) > 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        presetTransitionRef.current = false;
+        focusItemIdRef.current = null;
+        focusRoomItemIdRef.current = null;
+        const dist = camera.position.distanceTo(controls.target);
+        const scale = Math.max(0.0012, dist * 0.00135);
+        _camRight.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+        if (controls.screenSpacePanning) {
+          _camForward.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+        } else {
+          camera.getWorldDirection(_camForward);
+          _camForward.y = 0;
+          if (_camForward.lengthSq() < 1e-4) _camForward.set(0, 0, -1);
+          else _camForward.normalize();
+        }
+        wheelPanPendingRef.current
+          .addScaledVector(_camRight, e.deltaX * scale)
+          .addScaledVector(_camForward, -e.deltaY * scale);
+        invalidate();
+      }
+    };
+    domEl.addEventListener("wheel", onWheelCapture, { passive: false, capture: true });
 
     if (isDirectorMode()) {
       window.__kerfDirectorCamera = {
@@ -3246,6 +3750,7 @@ function CameraRig({
           directorCameraOverride.fov = fov;
           presetTransitionRef.current = false;
           focusItemIdRef.current = null;
+          focusRoomItemIdRef.current = null;
           camera.position.set(pos[0], pos[1], pos[2]);
           controls.target.set(target[0], target[1], target[2]);
           if (fov && camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - fov) > 0.01) {
@@ -3274,6 +3779,7 @@ function CameraRig({
     }
 
     return () => {
+      domEl.removeEventListener("wheel", onWheelCapture, true);
       if (isDirectorMode()) {
         delete window.__kerfDirectorCamera;
         directorCameraOverride.active = false;
@@ -3282,11 +3788,13 @@ function CameraRig({
       controls.removeEventListener("change", onChange);
       controls.dispose();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [camera, gl, invalidate]);
 
   useEffect(() => {
     presetTransitionRef.current = true;
     focusItemIdRef.current = null;
+    focusRoomItemIdRef.current = null;
     sweepPhaseRef.current = 0;
   }, [cameraMode, resetRevision]);
 
@@ -3325,17 +3833,69 @@ function CameraRig({
       const focusedItem = focusItemIdRef.current
         ? items.find((it) => it.id === focusItemIdRef.current)
         : undefined;
+      const focusedRoomItem = focusRoomItemIdRef.current
+        ? resolveRoomItems(roomTheme).find((it) => it.id === focusRoomItemIdRef.current)
+        : undefined;
       _targetLook.set(cx, deskTopY + 0.12, cz);
 
       if (focusedItem) {
         const ix = (desk.xCm + focusedItem.xCm) * CM_TO_M;
         const iz = (desk.zCm + focusedItem.zCm) * CM_TO_M;
         const iy = focusedItem.placement === "under_desk" ? 0.36 : deskTopY + 0.12;
-        _targetPos.set(ix + 0.72, iy + 0.56, iz + 0.92);
+        _targetPos.set(ix + 0.72, iy + 0.54, iz + 0.88);
         _targetLook.set(ix, iy, iz);
+      } else if (focusedRoomItem) {
+        const isWall =
+          focusedRoomItem.kind === "door" ||
+          focusedRoomItem.kind === "window" ||
+          focusedRoomItem.kind === "mirror" ||
+          focusedRoomItem.kind === "slat_panel" ||
+          focusedRoomItem.kind === "wall_art";
+        const span = Math.max(focusedRoomItem.widthCm, focusedRoomItem.heightCm, focusedRoomItem.depthCm) * CM_TO_M;
+        const dist = THREE.MathUtils.clamp(span * 1.45, 1.1, 3.2);
+        let lx = focusedRoomItem.xCm * CM_TO_M;
+        let ly = (focusedRoomItem.heightCm * CM_TO_M) * 0.5;
+        let lz = focusedRoomItem.zCm * CM_TO_M;
+        let px = lx + dist * 0.6;
+        let py = ly + dist * 0.48;
+        let pz = lz + dist * 0.78;
+        if (isWall && focusedRoomItem.wall) {
+          const along = focusedRoomItem.xCm * CM_TO_M;
+          ly = focusedRoomItem.kind === "door"
+            ? (focusedRoomItem.heightCm * CM_TO_M) * 0.5
+            : (focusedRoomItem.yCm ?? 140) * CM_TO_M;
+          if (focusedRoomItem.wall === "left") {
+            lx = wallLeftX + 0.05;
+            lz = roomCenterZ + along;
+            px = lx + dist;
+            py = ly + 0.25;
+            pz = lz + dist * 0.22;
+          } else if (focusedRoomItem.wall === "right") {
+            lx = wallRightX - 0.05;
+            lz = roomCenterZ + along;
+            px = lx - dist;
+            py = ly + 0.25;
+            pz = lz + dist * 0.22;
+          } else if (focusedRoomItem.wall === "front") {
+            lx = roomCenterX + along;
+            lz = wallFrontZ - 0.05;
+            px = lx + dist * 0.22;
+            py = ly + 0.25;
+            pz = lz - dist;
+          } else {
+            lx = roomCenterX + along;
+            lz = wallBackZ + 0.05;
+            px = lx + dist * 0.22;
+            py = ly + 0.25;
+            pz = lz + dist;
+          }
+        }
+        _targetPos.set(px, THREE.MathUtils.clamp(py, 0.5, wallH - 0.2), pz);
+        _targetLook.set(lx, THREE.MathUtils.clamp(ly, 0.12, wallH - 0.25), lz);
       } else if (cameraMode === "top") {
-        _targetPos.set(cx, deskTopY + Math.max(2.8, deskSpan * 2.75), cz + 0.005);
-        _targetLook.set(cx, deskTopY, cz);
+        const topHeight = Math.max(2.8, deskSpan * 2.5, Math.max(roomW, roomD) * 1.25);
+        _targetPos.set(roomCenterX, deskTopY + topHeight, roomCenterZ + 0.005);
+        _targetLook.set(roomCenterX, deskTopY, roomCenterZ);
       } else if (cameraMode === "seated") {
         const chair = items.find((it) => it.kind === "chair");
         const primaryScreen =
@@ -3378,8 +3938,6 @@ function CameraRig({
         const isPortrait = aspect < 0.95;
 
         if (isPortrait) {
-          // Fit the desk AND everything on/around it (chair, side wing, pedestal)
-          // to the narrow portrait frustum, so no wing or monitor gets sliced.
           let minX = -desk.widthCm / 2;
           let maxX = desk.widthCm / 2;
           let minZ = -desk.depthCm / 2;
@@ -3398,7 +3956,6 @@ function CameraRig({
           const centerZ = ((minZ + maxZ) / 2) * CM_TO_M;
           const dirX = 0.56;
           const dirZ = 0.83;
-          // Project full layout span perpendicular to view ray so wings stay framed without over-zooming out.
           const projectedHalfW =
             dirZ * (((maxX - minX) * 0.5) * CM_TO_M) +
             dirX * (((maxZ - minZ) * 0.5) * CM_TO_M);
@@ -3422,14 +3979,16 @@ function CameraRig({
         }
       }
 
-      // Shift look target downward on phones when the expanded sheet covers the bottom ~42dvh
-      // so the desk and selected item stay framed cleanly in the visible upper half.
       if (sheetOpenOffset && size.width < 900 && cameraMode !== "top") {
         _targetLook.y -= 0.28;
       }
 
       const dampSpeed =
-        cameraMode === "top" ? 4.5 : cameraMode === "sweep" && !reducedMotion ? 3.0 : 2.8;
+        focusedItem || focusedRoomItem || cameraMode === "top"
+          ? 6.8
+          : cameraMode === "sweep" && !reducedMotion
+            ? 3.2
+            : 5.8;
       if (cameraMode === "top") _targetUp.set(0, 0, -1);
       else _targetUp.set(0, 1, 0);
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetPos.x, dampSpeed, delta);
@@ -3455,68 +4014,127 @@ function CameraRig({
       const aspect = Math.max(0.4, size.width / Math.max(1, size.height));
       const baseFov = cameraMode === "top" ? 20 : aspect < 0.85 ? 46 : 36;
       const targetFov = cameraMode === "top" ? 20 : hasSelection ? baseFov - 1.5 : baseFov;
-      const nextFov = reducedMotion ? targetFov : THREE.MathUtils.damp(camera.fov, targetFov, 6, delta);
+      const nextFov = reducedMotion ? targetFov : THREE.MathUtils.damp(camera.fov, targetFov, 7, delta);
       if (Math.abs(camera.fov - nextFov) > 0.01) {
         camera.fov = nextFov;
         camera.updateProjectionMatrix();
       }
     }
 
-    const keys = pressedArrowsRef.current;
-    let arrowMoved = false;
-    if (cameraKeyboardEnabled && controlsEnabled && keys.size > 0) {
+    // Dynamic room-interior clamping so expanded rooms & corner furniture are always reachable
+    const minTargetX = Math.min(cx - 1.8, wallLeftX + 0.15);
+    const maxTargetX = Math.max(cx + 1.8, wallRightX - 0.15);
+    const minTargetZ = Math.min(cz - 1.5, wallBackZ + 0.15);
+    const maxTargetZ = Math.max(cz + 1.5, wallFrontZ - 0.15);
+    const maxTargetY = Math.max(1.5, wallH - 0.2);
+
+    const keys = pressedKeysRef.current;
+    let keyMoved = false;
+    if (controlsEnabled && keys.size > 0) {
       const dt = Math.min(delta, 0.05);
-      const rightInput = (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0);
-      const forwardInput = (keys.has("ArrowUp") ? 1 : 0) - (keys.has("ArrowDown") ? 1 : 0);
-      if (rightInput !== 0 || forwardInput !== 0) {
-        if (shiftHeldRef.current) {
-          const rotSpeed = 1.55 * dt;
-          _camOffset.copy(camera.position).sub(controls.target);
-          _camSpherical.setFromVector3(_camOffset);
-          _camSpherical.theta -= rightInput * rotSpeed;
-          _camSpherical.phi = THREE.MathUtils.clamp(
-            _camSpherical.phi - forwardInput * rotSpeed,
-            0.08,
-            controls.maxPolarAngle,
-          );
-          _camOffset.setFromSpherical(_camSpherical);
-          camera.position.copy(controls.target).add(_camOffset);
-          camera.lookAt(controls.target);
-        } else {
-          camera.getWorldDirection(_camForward);
+      const arrowRight = (keys.has("ArrowRight") ? 1 : 0) - (keys.has("ArrowLeft") ? 1 : 0);
+      const arrowForward = (keys.has("ArrowUp") ? 1 : 0) - (keys.has("ArrowDown") ? 1 : 0);
+      const vertInput = (keys.has("BracketRight") ? 1 : 0) - (keys.has("BracketLeft") ? 1 : 0);
+      const zoomInput = (keys.has("Minus") ? 1 : 0) - (keys.has("Equal") ? 1 : 0);
+
+      if (shiftHeldRef.current && (arrowRight !== 0 || arrowForward !== 0)) {
+        const rotSpeed = 1.8 * dt;
+        _camOffset.copy(camera.position).sub(controls.target);
+        _camSpherical.setFromVector3(_camOffset);
+        _camSpherical.theta -= arrowRight * rotSpeed;
+        _camSpherical.phi = THREE.MathUtils.clamp(
+          _camSpherical.phi - arrowForward * rotSpeed,
+          0.08,
+          controls.maxPolarAngle,
+        );
+        _camOffset.setFromSpherical(_camSpherical);
+        camera.position.copy(controls.target).add(_camOffset);
+        camera.lookAt(controls.target);
+        keyMoved = true;
+      } else if (arrowRight !== 0 || arrowForward !== 0 || vertInput !== 0) {
+        camera.getWorldDirection(_camForward);
+        _camForward.y = 0;
+        if (_camForward.lengthSq() < 1e-4) {
+          _camForward.copy(camera.up);
           _camForward.y = 0;
-          if (_camForward.lengthSq() < 1e-4) {
-            _camForward.copy(camera.up);
-            _camForward.y = 0;
-            if (_camForward.lengthSq() < 1e-4) _camForward.set(0, 0, -1);
-          }
-          _camForward.normalize();
-          _camRight.crossVectors(_camForward, THREE.Object3D.DEFAULT_UP).normalize();
-          const dist = camera.position.distanceTo(controls.target);
-          const panSpeed = Math.max(0.85, dist * 0.65) * dt;
-          _camMove
-            .set(0, 0, 0)
-            .addScaledVector(_camRight, rightInput * panSpeed)
-            .addScaledVector(_camForward, forwardInput * panSpeed);
-          const prevX = controls.target.x;
-          const prevZ = controls.target.z;
-          const nextX = THREE.MathUtils.clamp(prevX + _camMove.x, cx - 1.8, cx + 1.8);
-          const nextZ = THREE.MathUtils.clamp(prevZ + _camMove.z, cz - 1.5, cz + 1.5);
-          controls.target.x = nextX;
-          controls.target.z = nextZ;
-          camera.position.x += nextX - prevX;
-          camera.position.z += nextZ - prevZ;
+          if (_camForward.lengthSq() < 1e-4) _camForward.set(0, 0, -1);
         }
-        arrowMoved = true;
+        _camForward.normalize();
+        _camRight.crossVectors(_camForward, THREE.Object3D.DEFAULT_UP).normalize();
+        const dist = camera.position.distanceTo(controls.target);
+        const boost = shiftHeldRef.current ? 2.0 : 1.0;
+        const panSpeed = Math.max(1.2, dist * 0.85) * boost * dt;
+        _camMove
+          .set(0, vertInput * panSpeed * 0.75, 0)
+          .addScaledVector(_camRight, arrowRight * panSpeed)
+          .addScaledVector(_camForward, arrowForward * panSpeed);
+        const prevX = controls.target.x;
+        const prevY = controls.target.y;
+        const prevZ = controls.target.z;
+        const nextX = THREE.MathUtils.clamp(prevX + _camMove.x, minTargetX, maxTargetX);
+        const nextY = THREE.MathUtils.clamp(prevY + _camMove.y, 0.08, maxTargetY);
+        const nextZ = THREE.MathUtils.clamp(prevZ + _camMove.z, minTargetZ, maxTargetZ);
+        controls.target.set(nextX, nextY, nextZ);
+        camera.position.x += nextX - prevX;
+        camera.position.y += nextY - prevY;
+        camera.position.z += nextZ - prevZ;
+        keyMoved = true;
+      }
+
+      if (zoomInput !== 0) {
+        _camOffset.copy(camera.position).sub(controls.target);
+        const currentDist = _camOffset.length();
+        const zoomFactor = Math.exp(zoomInput * 1.45 * dt);
+        const nextDist = THREE.MathUtils.clamp(currentDist * zoomFactor, controls.minDistance, controls.maxDistance);
+        if (currentDist > 1e-4) {
+          _camOffset.multiplyScalar(nextDist / currentDist);
+          camera.position.copy(controls.target).add(_camOffset);
+          keyMoved = true;
+        }
       }
     }
 
-    controls.target.x = THREE.MathUtils.clamp(controls.target.x, cx - 1.8, cx + 1.8);
-    controls.target.y = THREE.MathUtils.clamp(controls.target.y, 0.1, 1.5);
-    controls.target.z = THREE.MathUtils.clamp(controls.target.z, cz - 1.5, cz + 1.5);
+    // Smoothly drain pending trackpad/Shift+scroll wheel pan into both target and camera
+    let wheelPanned = false;
+    const pendingPan = wheelPanPendingRef.current;
+    if (pendingPan.lengthSq() > 1e-7) {
+      const alpha = reducedMotion ? 1 : 1 - Math.exp(-18 * Math.min(delta, 0.05));
+      const stepX = pendingPan.x * alpha;
+      const stepY = pendingPan.y * alpha;
+      const stepZ = pendingPan.z * alpha;
+      controls.target.x += stepX;
+      controls.target.y += stepY;
+      controls.target.z += stepZ;
+      camera.position.x += stepX;
+      camera.position.y += stepY;
+      camera.position.z += stepZ;
+      pendingPan.x -= stepX;
+      pendingPan.y -= stepY;
+      pendingPan.z -= stepZ;
+      if (pendingPan.lengthSq() <= 1e-7) pendingPan.set(0, 0, 0);
+      wheelPanned = true;
+    }
 
     const moved = controls.update();
-    if (presetTransitionRef.current || moved || arrowMoved) {
+
+    // Coupled clamp: shift BOTH target and camera by the exact same delta so hitting room bounds never tilts/drifts
+    const clampedX = THREE.MathUtils.clamp(controls.target.x, minTargetX, maxTargetX);
+    const clampedY = THREE.MathUtils.clamp(controls.target.y, 0.05, maxTargetY);
+    const clampedZ = THREE.MathUtils.clamp(controls.target.z, minTargetZ, maxTargetZ);
+    const clampDx = clampedX - controls.target.x;
+    const clampDy = clampedY - controls.target.y;
+    const clampDz = clampedZ - controls.target.z;
+    if (clampDx !== 0 || clampDy !== 0 || clampDz !== 0) {
+      controls.target.set(clampedX, clampedY, clampedZ);
+      camera.position.x += clampDx;
+      camera.position.y += clampDy;
+      camera.position.z += clampDz;
+    }
+    if (camera.position.y < 0.14) {
+      camera.position.y = 0.14;
+    }
+
+    if (presetTransitionRef.current || moved || keyMoved || wheelPanned) {
       invalidate();
     }
   });
@@ -3527,6 +4145,156 @@ function CameraRig({
 const _bridgeRaycaster = new THREE.Raycaster();
 const _bridgeNdc = new THREE.Vector2();
 const _bridgeHit = new THREE.Vector3();
+
+const _roomDragPlane = new THREE.Plane();
+const _roomDragNormal = new THREE.Vector3();
+const _roomDragPoint = new THREE.Vector3();
+const _roomDragHit = new THREE.Vector3();
+
+function RoomDragController({
+  roomDragRef,
+  roomItemGroupsRef,
+}: {
+  roomDragRef: React.MutableRefObject<{
+    id: string;
+    isWallItem: boolean;
+    isDoor: boolean;
+    wall: "back" | "front" | "left" | "right";
+    inset: number;
+    startPos: [number, number, number];
+    offsetXCm: number;
+    offsetZCm: number;
+    offsetYCm: number;
+    halfWCm: number;
+    halfDCm: number;
+    heightCm: number;
+    roomBounds: {
+      wallBackZ: number;
+      wallLeftX: number;
+      wallRightX: number;
+      wallFrontZ: number;
+      roomCenterX: number;
+      roomCenterZ: number;
+      wallH: number;
+    };
+    finalPatch: { xCm?: number; zCm?: number; yCm?: number } | null;
+    pointerMoved: boolean;
+    startClientX: number;
+    startClientY: number;
+  } | null>;
+  roomItemGroupsRef: React.MutableRefObject<Map<string, THREE.Group>>;
+}) {
+  const { camera, gl, invalidate } = useThree();
+
+  useEffect(() => {
+    const domEl = gl?.domElement;
+    if (!domEl || !camera) return;
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const d = roomDragRef.current;
+      if (!d) return;
+      if (!d.pointerMoved) {
+        if (Math.hypot(ev.clientX - d.startClientX, ev.clientY - d.startClientY) <= 2) return;
+        d.pointerMoved = true;
+      }
+
+      const rect = domEl.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      _bridgeNdc.set(
+        ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+        -((ev.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      _bridgeRaycaster.setFromCamera(_bridgeNdc, camera);
+
+      const rb = d.roomBounds;
+      if (d.isWallItem) {
+        if (d.wall === "left") {
+          _roomDragNormal.set(1, 0, 0);
+          _roomDragPoint.set(rb.wallLeftX + d.inset, 0, 0);
+        } else if (d.wall === "right") {
+          _roomDragNormal.set(-1, 0, 0);
+          _roomDragPoint.set(rb.wallRightX - d.inset, 0, 0);
+        } else if (d.wall === "front") {
+          _roomDragNormal.set(0, 0, -1);
+          _roomDragPoint.set(0, 0, rb.wallFrontZ - d.inset);
+        } else {
+          _roomDragNormal.set(0, 0, 1);
+          _roomDragPoint.set(0, 0, rb.wallBackZ + d.inset);
+        }
+      } else {
+        _roomDragNormal.set(0, 1, 0);
+        _roomDragPoint.set(0, 0.002, 0);
+      }
+      _roomDragPlane.setFromNormalAndCoplanarPoint(_roomDragNormal, _roomDragPoint);
+
+      if (!_bridgeRaycaster.ray.intersectPlane(_roomDragPlane, _roomDragHit)) return;
+
+      const group = roomItemGroupsRef.current.get(d.id);
+      if (d.isWallItem) {
+        const wallSpanCm =
+          d.wall === "left" || d.wall === "right"
+            ? (rb.wallFrontZ - rb.wallBackZ) / CM_TO_M
+            : (rb.wallRightX - rb.wallLeftX) / CM_TO_M;
+        const alongCm =
+          d.wall === "left" || d.wall === "right"
+            ? (_roomDragHit.z - rb.roomCenterZ) / CM_TO_M
+            : (_roomDragHit.x - rb.roomCenterX) / CM_TO_M;
+        const minAlong = -wallSpanCm / 2 + d.halfWCm + 2;
+        const maxAlong = wallSpanCm / 2 - d.halfWCm - 2;
+        const clampedAlong =
+          minAlong <= maxAlong
+            ? Math.max(minAlong, Math.min(maxAlong, alongCm + d.offsetXCm))
+            : 0;
+        let clampedY = 0;
+        if (!d.isDoor) {
+          const wallHCm = rb.wallH / CM_TO_M;
+          const minY = d.heightCm / 2 + 4;
+          const maxY = wallHCm - d.heightCm / 2 - 4;
+          const rawY = _roomDragHit.y / CM_TO_M + d.offsetYCm;
+          clampedY = minY <= maxY ? Math.max(minY, Math.min(maxY, rawY)) : rawY;
+        }
+        if (group) {
+          const alongM = clampedAlong * CM_TO_M;
+          const yM = clampedY * CM_TO_M;
+          if (d.wall === "left") {
+            group.position.set(rb.wallLeftX + d.inset, yM, rb.roomCenterZ + alongM);
+          } else if (d.wall === "right") {
+            group.position.set(rb.wallRightX - d.inset, yM, rb.roomCenterZ + alongM);
+          } else if (d.wall === "front") {
+            group.position.set(rb.roomCenterX + alongM, yM, rb.wallFrontZ - d.inset);
+          } else {
+            group.position.set(rb.roomCenterX + alongM, yM, rb.wallBackZ + d.inset);
+          }
+        }
+        d.finalPatch = d.isDoor
+          ? { xCm: Math.round(clampedAlong), yCm: 0 }
+          : { xCm: Math.round(clampedAlong), yCm: Math.round(clampedY) };
+      } else {
+        const minX = rb.wallLeftX / CM_TO_M + d.halfWCm + 1;
+        const maxX = rb.wallRightX / CM_TO_M - d.halfWCm - 1;
+        const minZ = rb.wallBackZ / CM_TO_M + d.halfDCm + 1;
+        const maxZ = rb.wallFrontZ / CM_TO_M - d.halfDCm - 1;
+        const rawX = _roomDragHit.x / CM_TO_M + d.offsetXCm;
+        const rawZ = _roomDragHit.z / CM_TO_M + d.offsetZCm;
+        const clampedX = minX <= maxX ? Math.max(minX, Math.min(maxX, rawX)) : rawX;
+        const clampedZ = minZ <= maxZ ? Math.max(minZ, Math.min(maxZ, rawZ)) : rawZ;
+        if (group) {
+          group.position.set(clampedX * CM_TO_M, 0, clampedZ * CM_TO_M);
+        }
+        d.finalPatch = { xCm: Math.round(clampedX), zCm: Math.round(clampedZ) };
+      }
+      invalidate();
+    };
+
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+    };
+  }, [camera, gl, invalidate, roomDragRef, roomItemGroupsRef]);
+
+  return null;
+}
 
 function StagePointerBridge({
   itemPlane,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 
 import type { SharedScreenSource, SpanSlice } from "../../core/screenSpan";
@@ -145,6 +145,7 @@ export function MonitorModel({
   const portraitPivotY = Math.max(landscapePivotY, panelW * 0.5 + 0.045);
   const activePivotY = isPortrait ? portraitPivotY : landscapePivotY;
   const panelZ = -d * 0.08;
+  const invalidate = useThree((s) => s.invalidate);
 
   useFrame(({ clock }, delta) => {
     const grp = panelPivotRef.current;
@@ -158,6 +159,7 @@ export function MonitorModel({
         const dt = Math.min(delta, 0.05);
         grp.rotation.z = reducedMotion ? goalZ : THREE.MathUtils.damp(grp.rotation.z, goalZ, 10, dt);
         grp.position.y = reducedMotion ? goalY : THREE.MathUtils.damp(grp.position.y, goalY, 10, dt);
+        invalidate();
       } else {
         if (grp.rotation.z !== goalZ) grp.rotation.z = goalZ;
         if (grp.position.y !== goalY) grp.position.y = goalY;
@@ -937,6 +939,7 @@ export function LaptopModel({
   const closedRad = Math.PI / 2 - 0.02;
   const targetHingeRotX = isOpen ? clampedOpenAngle : Math.PI / 2 - 0.015;
   const hingeRotX = targetHingeRotX;
+  const invalidate = useThree((s) => s.invalidate);
 
   useFrame(({ clock }, delta) => {
     const target = rgbOn ? 1 : 0;
@@ -949,6 +952,7 @@ export function LaptopModel({
     rgbMixRef.current = curMix;
     const active = curMix > 0.005;
     const transitioning = Math.abs(curMix - prevMix) > 0.0001 || (settled && prevMix !== target);
+    if (transitioning) invalidate();
 
     if (transitioning || active) {
       if (rgbKeyMeshRef.current) rgbKeyMeshRef.current.visible = active;

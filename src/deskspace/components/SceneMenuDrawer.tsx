@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   Box,
   ChevronDown,
@@ -28,6 +28,7 @@ import { ROOM_MOOD_PRESETS } from "../core/presets";
 import { computeLayoutDiff, type DeskVersionEntry } from "../core/versionHistory";
 import type { CameraMode, DeskItem, DeskSpec, LightingMood, RenderStyle, RoomThemeSpec } from "../core/types";
 import type { LengthUnit } from "../core/units";
+import { RoomInspectorSection } from "./RoomInspectorSection";
 
 export function formatSunClock(val: number): string {
   const totalMins = Math.round(6 * 60 + (val / 100) * (17.5 * 60));
@@ -106,9 +107,11 @@ interface SceneMenuDrawerProps {
   onOpenPalette: () => void;
   onOpenShortcuts: () => void;
   onClose: () => void;
+  selectedRoomItemId?: string | null;
+  onSelectRoomItem?: (id: string | null) => void;
 }
 
-export function SceneMenuDrawer({
+export const SceneMenuDrawer = memo(function SceneMenuDrawer({
   panelSurface,
   sceneOffset,
   desktopOpen = true,
@@ -171,9 +174,18 @@ export function SceneMenuDrawer({
   onOpenPalette,
   onOpenShortcuts,
   onClose,
+  selectedRoomItemId = null,
+  onSelectRoomItem,
 }: SceneMenuDrawerProps) {
-  const [sceneTab, setSceneTab] = useState<"look" | "view" | "export">("look");
+  const [sceneTab, setSceneTab] = useState<"look" | "room" | "view" | "export">("look");
   const mobileSwipeYRef = useRef<number | null>(null);
+  const prevRoomItemRef = useRef<string | null>(null);
+  if (selectedRoomItemId && selectedRoomItemId !== prevRoomItemRef.current) {
+    prevRoomItemRef.current = selectedRoomItemId;
+    if (sceneTab !== "room") setSceneTab("room");
+  } else if (!selectedRoomItemId) {
+    prevRoomItemRef.current = null;
+  }
   const isSectionOpen = (id: string, fallbackOpen: boolean) =>
     sceneSectionsOpen[id] ?? fallbackOpen;
 
@@ -297,14 +309,25 @@ export function SceneMenuDrawer({
         onChange={(t) => setSceneTab(t)}
         options={[
           { id: "look", label: "Look" },
+          { id: "room", label: "Room" },
           { id: "view", label: "View" },
           { id: "export", label: "Export" },
         ]}
-        className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-white/10 bg-black/30 p-1"
+        className="grid shrink-0 grid-cols-4 gap-1 rounded-xl border border-white/10 bg-black/30 p-1"
         pillClassName="rounded-lg"
         buttonClassName="py-1 font-mono text-[10px] uppercase tracking-[0.08em]"
         inactiveClassName="text-white/60 hover:text-white"
       />
+
+      {sceneTab === "room" && (
+        <RoomInspectorSection
+          desk={currentDesk}
+          roomTheme={roomTheme}
+          onChangeRoomTheme={onChangeRoomTheme}
+          selectedRoomItemId={selectedRoomItemId}
+          onSelectRoomItem={onSelectRoomItem}
+        />
+      )}
 
       {/* TAB 1: LOOK (Render Style, Lite Mode, Lighting Mood, Sun/Time, Room Tone) */}
       {sceneTab === "look" && (
@@ -936,7 +959,7 @@ export function SceneMenuDrawer({
     </aside>
     </>
   );
-}
+});
 
 function HoldConfirmTrashButton({
   ariaLabel,

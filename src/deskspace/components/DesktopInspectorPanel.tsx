@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { memo, type PointerEvent as ReactPointerEvent } from "react";
 import {
   ChevronDown,
   Copy,
@@ -90,7 +90,7 @@ interface DesktopInspectorPanelProps {
   onSpanAllScreens?: (enabled: boolean) => void;
 }
 
-export function DesktopInspectorPanel({
+export const DesktopInspectorPanel = memo(function DesktopInspectorPanel({
   panelSurface,
   inspectOffset,
   desktopOpen = true,
@@ -2430,4 +2430,4 @@ export function DesktopInspectorPanel({
       )}
     </aside>
   );
-}
+});

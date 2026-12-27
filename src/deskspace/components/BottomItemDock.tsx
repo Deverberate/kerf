@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import {
   Archive,
   Armchair,
@@ -125,7 +125,7 @@ interface BottomItemDockProps {
   onDockItemDragCancel?: () => void;
 }
 
-export function BottomItemDock({
+export const BottomItemDock = memo(function BottomItemDock({
   panelSurface,
   renderStyle,
   dockOpen,
@@ -438,4 +438,4 @@ export function BottomItemDock({
       )}
     </div>
   );
-}
+});
