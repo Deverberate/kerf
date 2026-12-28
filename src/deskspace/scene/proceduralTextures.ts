@@ -2,6 +2,24 @@ import * as THREE from "three";
 
 const cache = new Map<string, THREE.CanvasTexture>();
 
+const IS_MOBILE_TEX =
+  typeof window !== "undefined" &&
+  (window.innerWidth < 900 ||
+    (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) ||
+    (typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)));
+
+const TEX_ANISOTROPY = IS_MOBILE_TEX ? 2 : 8;
+
+function createTexCanvas(logicalW: number, logicalH: number): {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D | null;
+} {
+  const scale = IS_MOBILE_TEX && Math.max(logicalW, logicalH) >= 512 ? 0.5 : 1;
+  const { canvas, ctx } = createTexCanvas(Math.max(64, Math.round(logicalW * scale)), Math.max(64, Math.round(logicalH * scale)));
+  if (ctx && scale !== 1) ctx.scale(scale, scale);
+  return { canvas, ctx };
+}
+
 function seededRng(seedText: string): () => number {
   let h = 2166136261;
   for (let i = 0; i < seedText.length; i++) {
@@ -20,10 +38,7 @@ export function getWoodGrainTexture(baseHex: string, grainHex: string): THREE.Ca
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(512, 512);
   if (ctx) {
     const rnd = seededRng(`wood:${baseHex}:${grainHex}`);
     ctx.fillStyle = baseHex;
@@ -94,7 +109,7 @@ export function getWoodGrainTexture(baseHex: string, grainHex: string): THREE.Ca
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -104,10 +119,7 @@ export function getWoodRoughnessTexture(): THREE.CanvasTexture {
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(256, 256);
   if (ctx) {
     const rnd = seededRng("wood:roughness:v1");
     ctx.fillStyle = "#909090";
@@ -141,10 +153,7 @@ export function getFabricTexture(): THREE.CanvasTexture {
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(256, 256);
   if (ctx) {
     const rnd = seededRng("fabric:deskmat");
     ctx.fillStyle = "#181c22";
@@ -173,7 +182,7 @@ export function getFabricTexture(): THREE.CanvasTexture {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(12, 6);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -183,10 +192,7 @@ export function getContactShadowTexture(): THREE.CanvasTexture {
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(128, 128);
   if (ctx) {
     const grad = ctx.createRadialGradient(64, 64, 10, 64, 64, 62);
     grad.addColorStop(0, "rgba(0, 0, 0, 0.72)");
@@ -448,10 +454,7 @@ export function getKeyboardTexture(variant: KeyboardTextureVariant): THREE.Canva
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 384;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(1024, 384);
 
   if (ctx) {
     const bgByVariant: Record<KeyboardTextureVariant, string> = {
@@ -603,7 +606,7 @@ export function getKeyboardTexture(variant: KeyboardTextureVariant): THREE.Canva
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -613,10 +616,7 @@ export function getKeyboardRgbGlowTexture(variant: KeyboardTextureVariant): THRE
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 384;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(1024, 384);
 
   if (ctx) {
     ctx.fillStyle = "#000000";
@@ -704,7 +704,7 @@ export function getKeyboardRgbGlowTexture(variant: KeyboardTextureVariant): THRE
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -719,10 +719,7 @@ export function getLidMarkTexture(
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(256, 256);
 
   if (ctx) {
     ctx.clearRect(0, 0, 256, 256);
@@ -779,10 +776,7 @@ export function getScreenPatternTexture(
   const isFlat = pattern === "off" || pattern === "solid";
   const W = isFlat ? 64 : 640;
   const H = isFlat ? 64 : 360;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(W, H);
 
   if (ctx) {
     if (pattern === "off") {
@@ -871,7 +865,7 @@ export function getScreenPatternTexture(
       grad.addColorStop(1, "#080c12");
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
-      const imgData = ctx.getImageData(0, 0, W, H);
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const data = imgData.data;
       let seed = 1337;
       for (let i = 0; i < data.length; i += 4) {
@@ -887,7 +881,7 @@ export function getScreenPatternTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = isFlat ? 1 : 4;
+  tex.anisotropy = isFlat ? 1 : Math.min(4, TEX_ANISOTROPY);
   tex.minFilter = isFlat ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = !isFlat;
@@ -906,10 +900,7 @@ export function getNotebookCoverTexture(
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 340;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(256, 340);
 
   if (ctx) {
     ctx.fillStyle = coverHex;
@@ -953,10 +944,7 @@ export function getToonHalftoneTexture(
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(128, 128);
   if (ctx) {
     ctx.fillStyle = baseHex;
     ctx.fillRect(0, 0, 128, 128);
@@ -990,10 +978,7 @@ export function getPatternedRugTexture(
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(256, 256);
   if (ctx) {
     const rnd = seededRng(`rug:${baseHex}:${borderHex}:${accentHex}`);
     ctx.fillStyle = baseHex;
@@ -1059,7 +1044,7 @@ export function getPatternedRugTexture(
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1069,10 +1054,7 @@ export function getArchitecturalWallTexture(baseHex: string): THREE.CanvasTextur
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(256, 256);
   if (ctx) {
     const rnd = seededRng(`wall:${baseHex}`);
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
@@ -1107,7 +1089,7 @@ export function getArchitecturalWallTexture(baseHex: string): THREE.CanvasTextur
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1117,10 +1099,7 @@ export function getPegboardTexture(baseHex: string): THREE.CanvasTexture {
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 192;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(256, 192);
   if (ctx) {
     const rnd = seededRng(`pegboard:${baseHex}`);
     ctx.fillStyle = baseHex;
@@ -1162,7 +1141,7 @@ export function getPegboardTexture(baseHex: string): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1172,10 +1151,7 @@ export function getSteamPuffTexture(): THREE.CanvasTexture {
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 64;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(64, 64);
   if (ctx) {
     const grad = ctx.createRadialGradient(32, 32, 3, 32, 32, 30);
     grad.addColorStop(0, "rgba(255, 255, 255, 0.48)");
@@ -1196,10 +1172,7 @@ export function getRgbGlowTexture(): THREE.CanvasTexture {
   const existing = cache.get(key);
   if (existing) return existing;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(128, 128);
   if (ctx) {
     const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
     grad.addColorStop(0, "rgba(255, 255, 255, 0.92)");
@@ -1223,10 +1196,7 @@ export function getSunsetSkyTexture(): THREE.CanvasTexture {
 
   const W = 512;
   const H = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(W, H);
   if (ctx) {
     const rnd = seededRng("scenery:sunset_sky:v1");
     const grad = ctx.createLinearGradient(0, 0, 0, H);
@@ -1273,7 +1243,7 @@ export function getSunsetSkyTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1285,10 +1255,7 @@ export function getSunbeamTexture(): THREE.CanvasTexture {
 
   const W = 128;
   const H = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(W, H);
   if (ctx) {
     const vGrad = ctx.createLinearGradient(0, 0, 0, H);
     vGrad.addColorStop(0.0, "rgba(255, 235, 185, 0.0)");
@@ -1324,10 +1291,7 @@ export function getCloudPuffTexture(): THREE.CanvasTexture {
 
   const W = 128;
   const H = 64;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(W, H);
   if (ctx) {
     ctx.clearRect(0, 0, W, H);
     const puffs: Array<[number, number, number, number, string]> = [
@@ -1360,10 +1324,7 @@ export function getMotherboardPcbTexture(accentHex = "#38bdf8"): THREE.CanvasTex
   if (existing) return existing;
 
   const S = 512;
-  const canvas = document.createElement("canvas");
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(S, S);
 
   if (ctx) {
     const rnd = seededRng(`mobo:${accentHex}`);
@@ -1629,7 +1590,7 @@ export function getMotherboardPcbTexture(accentHex = "#38bdf8"): THREE.CanvasTex
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1641,10 +1602,7 @@ export function getGpuShroudTexture(accentHex = "#38bdf8"): THREE.CanvasTexture 
 
   const W = 512;
   const H = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(W, H);
 
   if (ctx) {
     // Dark anodized aluminum shroud body
@@ -1708,7 +1666,7 @@ export function getGpuShroudTexture(accentHex = "#38bdf8"): THREE.CanvasTexture 
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1722,10 +1680,7 @@ export function getCaseMeshTexture(
   if (existing) return existing;
 
   const S = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(S, S);
 
   if (ctx) {
     ctx.fillStyle = baseHex;
@@ -1778,7 +1733,7 @@ export function getCaseMeshTexture(
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2, 3);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1790,10 +1745,7 @@ export function getPsuShroudTexture(accentHex = "#38bdf8"): THREE.CanvasTexture 
 
   const W = 512;
   const H = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(W, H);
 
   if (ctx) {
     ctx.fillStyle = "#131720";
@@ -1833,7 +1785,7 @@ export function getPsuShroudTexture(accentHex = "#38bdf8"): THREE.CanvasTexture 
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1844,10 +1796,7 @@ export function getAioLcdTexture(accentHex = "#38bdf8"): THREE.CanvasTexture {
   if (existing) return existing;
 
   const S = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(S, S);
 
   if (ctx) {
     ctx.fillStyle = "#05070b";
@@ -1889,7 +1838,7 @@ export function getAioLcdTexture(accentHex = "#38bdf8"): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1900,10 +1849,7 @@ export function getSpeakerConeTexture(coneHex = "#d4a63a"): THREE.CanvasTexture 
   if (existing) return existing;
 
   const S = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(S, S);
 
   if (ctx) {
     ctx.fillStyle = "#0a0c10";
@@ -1957,7 +1903,7 @@ export function getSpeakerConeTexture(coneHex = "#d4a63a"): THREE.CanvasTexture 
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -1968,10 +1914,7 @@ export function getMicMeshTexture(): THREE.CanvasTexture {
   if (existing) return existing;
 
   const S = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(S, S);
 
   if (ctx) {
     ctx.fillStyle = "#11151d";
@@ -2006,10 +1949,7 @@ export function getAudioMeterTexture(accentHex = "#38bdf8"): THREE.CanvasTexture
 
   const W = 256;
   const H = 96;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(W, H);
 
   if (ctx) {
     ctx.fillStyle = "#06090e";
@@ -2040,7 +1980,7 @@ export function getAudioMeterTexture(accentHex = "#38bdf8"): THREE.CanvasTexture
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }
@@ -2051,10 +1991,7 @@ export function getPeiBedTexture(): THREE.CanvasTexture {
   if (existing) return existing;
 
   const S = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext("2d");
+  const { canvas, ctx } = createTexCanvas(S, S);
 
   if (ctx) {
     ctx.fillStyle = "#1d222b";
@@ -2081,7 +2018,7 @@ export function getPeiBedTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = TEX_ANISOTROPY;
   cache.set(key, tex);
   return tex;
 }

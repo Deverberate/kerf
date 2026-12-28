@@ -12,16 +12,20 @@
       name="description"
       content="Plan your desk setup in interactive 3D before you buy or rearrange. Enter exact centimetre dimensions, place generic peripherals, and spot overlaps or overhangs instantly."
     />
-    <meta name="theme-color" content="#07090d" />
+    <meta name="theme-color" content="#06080c" />
+    <link rel="canonical" href="https://kerf.embarko.app/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Kerf" />
+    <meta property="og:url" content="https://kerf.embarko.app/" />
     <meta property="og:title" content="Kerf — 3D Desk Setup &amp; Fit Planner" />
     <meta
       property="og:description"
       content="Know it fits before you buy it. Interactive 3D desk planner with centimetre clearance checks, overlap detection, and time-of-day studio lighting."
     />
-    <meta property="og:image" content="/og-kerf.png" />
+    <meta property="og:image" content="https://kerf.embarko.app/og-kerf.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -30,18 +34,61 @@
       name="twitter:description"
       content="Know it fits before you buy it. Interactive 3D desk planner with centimetre clearance checks and time-of-day studio lighting."
     />
-    <meta name="twitter:image" content="/og-kerf.png" />
+    <meta name="twitter:image" content="https://kerf.embarko.app/og-kerf.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Kerf",
+        "applicationCategory": "DesignApplication",
+        "operatingSystem": "Web",
+        "url": "https://kerf.embarko.app/",
+        "image": "https://kerf.embarko.app/og-kerf.png",
+        "description": "Plan your desk setup in interactive 3D before you buy or rearrange. Enter exact centimetre dimensions, place generic peripherals, and spot overlaps or overhangs instantly.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+    <style>
+      @keyframes kerf-scan {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(260%); }
+      }
+      @keyframes kerf-breathe {
+        0%, 100% { opacity: 0.72; transform: scale(1); }
+        50% { opacity: 1; transform: scale(1.04); }
+      }
+    </style>
   </head>
-  <body style="margin:0;background:#07090d;color:#f3f4f6;">
+  <body style="margin:0;background:#06080c;color:#f3f4f6;">
     <div id="root">
       <div
         role="status"
-        aria-label="Loading Kerf 3D Studio"
-        style="min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 42%,rgba(229,143,60,0.12),#07090d 55%);font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;"
+        aria-label="Initializing Kerf Spatial Studio"
+        style="position:relative;min-height:100dvh;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:radial-gradient(ellipse 68% 54% at 50% 46%,rgba(229,143,60,0.1),#06080c 68%);font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;"
       >
-        <div style="width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,#0ea5e9 50%,#e58f3c 50%);box-shadow:0 0 28px rgba(229,143,60,0.28);"></div>
-        <div style="font-size:15px;font-weight:700;letter-spacing:0.22em;color:#f8fafc;">KERF</div>
-        <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:0.08em;color:rgba(226,232,240,0.62);">LOADING 3D STUDIO…</div>
+        <div
+          aria-hidden="true"
+          style="position:absolute;inset:0;opacity:0.22;background-image:linear-gradient(to right,rgba(255,255,255,0.06) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,0.06) 1px,transparent 1px);background-size:48px 48px;mask-image:radial-gradient(circle at 50% 50%,black 20%,transparent 72%);-webkit-mask-image:radial-gradient(circle at 50% 50%,black 20%,transparent 72%);"
+        ></div>
+        <div style="position:relative;display:flex;flex-direction:column;align-items:center;gap:16px;">
+          <div style="width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:rgba(13,16,23,0.9);display:flex;align-items:center;justify-content:center;box-shadow:0 16px 40px -10px rgba(0,0,0,0.85),0 0 32px -6px rgba(229,143,60,0.3);animation:kerf-breathe 2.2s ease-in-out infinite;">
+            <svg viewBox="0 0 64 64" width="22" height="22" fill="none" aria-hidden="true">
+              <path d="M10.41 10.41H50.41L10.41 50.41Z" fill="#e58f3c" />
+              <path d="M53.59 13.59V53.59H13.59Z" fill="#f8fafc" />
+            </svg>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+            <div style="font-size:15px;font-weight:700;letter-spacing:0.34em;padding-left:0.34em;color:#f8fafc;">KERF</div>
+            <div style="width:148px;height:2px;border-radius:999px;background:rgba(255,255,255,0.1);overflow:hidden;">
+              <div style="width:42%;height:100%;border-radius:999px;background:linear-gradient(90deg,transparent,#e58f3c,#f8fafc,transparent);animation:kerf-scan 1.35s cubic-bezier(0.4,0,0.2,1) infinite;"></div>
+            </div>
+            <div style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;letter-spacing:0.2em;text-transform:uppercase;color:rgba(226,232,240,0.5);">CALIBRATING MILLIMETER STAGE</div>
+          </div>
+        </div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

@@ -179,13 +179,6 @@ export const SceneMenuDrawer = memo(function SceneMenuDrawer({
 }: SceneMenuDrawerProps) {
   const [sceneTab, setSceneTab] = useState<"look" | "room" | "view" | "export">("look");
   const mobileSwipeYRef = useRef<number | null>(null);
-  const prevRoomItemRef = useRef<string | null>(null);
-  if (selectedRoomItemId && selectedRoomItemId !== prevRoomItemRef.current) {
-    prevRoomItemRef.current = selectedRoomItemId;
-    if (sceneTab !== "room") setSceneTab("room");
-  } else if (!selectedRoomItemId) {
-    prevRoomItemRef.current = null;
-  }
   const isSectionOpen = (id: string, fallbackOpen: boolean) =>
     sceneSectionsOpen[id] ?? fallbackOpen;
 
@@ -322,6 +315,7 @@ export const SceneMenuDrawer = memo(function SceneMenuDrawer({
       {sceneTab === "room" && (
         <RoomInspectorSection
           desk={currentDesk}
+          deskItems={currentItems}
           roomTheme={roomTheme}
           onChangeRoomTheme={onChangeRoomTheme}
           selectedRoomItemId={selectedRoomItemId}

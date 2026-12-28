@@ -340,6 +340,8 @@ export interface RoomItem {
   curtains?: boolean;
   curtainsOpen?: boolean;
   doorOpen?: boolean;
+  /** Lock room item position/rotation against dragging and rotation */
+  locked?: boolean;
 }
 
 export interface RoomThemeSpec {

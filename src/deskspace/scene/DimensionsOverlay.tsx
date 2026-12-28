@@ -27,6 +27,8 @@ export interface SelectedPillBoxSpec {
   halfWCm: number;
   halfDCm: number;
   rotDeg: number;
+  /** When true, coordinates are already in room world space (used for RoomItems). */
+  worldSpace?: boolean;
 }
 
 export function buildDimensionLabels(params: {
@@ -468,6 +470,7 @@ export function DimensionsProjectionBridge({
         let maxSx = -Infinity;
         let validCount = 0;
 
+        const isWorld = Boolean(selectedBox.worldSpace);
         for (let yi = 0; yi < 2; yi++) {
           const yCm = yi === 0 ? selectedBox.yBottomCm : selectedBox.yTopCm;
           for (let xi = -1; xi <= 1; xi += 2) {
@@ -478,9 +481,11 @@ export function DimensionsProjectionBridge({
               const dzCm = selectedBox.zCm + lx * sinR + lz * cosR;
 
               _projVec.set(dxCm * CM_TO_M, yCm * CM_TO_M, dzCm * CM_TO_M);
-              _projVec.applyAxisAngle(_upAxis, deskRotY);
-              _projVec.x += desk.xCm * CM_TO_M;
-              _projVec.z += desk.zCm * CM_TO_M;
+              if (!isWorld) {
+                _projVec.applyAxisAngle(_upAxis, deskRotY);
+                _projVec.x += desk.xCm * CM_TO_M;
+                _projVec.z += desk.zCm * CM_TO_M;
+              }
               _projVec.project(camera);
 
               if (_projVec.z <= 1 && _projVec.z >= -1) {
@@ -497,9 +502,11 @@ export function DimensionsProjectionBridge({
 
         // Also project the visual top-center so X tracks the center cleanly.
         _projVec.set(selectedBox.xCm * CM_TO_M, selectedBox.yTopCm * CM_TO_M, selectedBox.zCm * CM_TO_M);
-        _projVec.applyAxisAngle(_upAxis, deskRotY);
-        _projVec.x += desk.xCm * CM_TO_M;
-        _projVec.z += desk.zCm * CM_TO_M;
+        if (!isWorld) {
+          _projVec.applyAxisAngle(_upAxis, deskRotY);
+          _projVec.x += desk.xCm * CM_TO_M;
+          _projVec.z += desk.zCm * CM_TO_M;
+        }
         _projVec.project(camera);
 
         if (validCount === 0 || _projVec.z > 1 || _projVec.z < -1) {

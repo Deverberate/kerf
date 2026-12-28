@@ -14,6 +14,7 @@ import {
   LocateFixed,
   MessageSquare,
   MoreHorizontal,
+  Hand,
   Move,
   Orbit,
   Radar,
@@ -55,7 +56,14 @@ import {
   ITEM_TEMPLATES,
   ROOM_MOOD_PRESETS,
 } from "./core/presets";
-import { resolveRoomItems } from "./core/roomConfig";
+import {
+  buildRoomItemsForSetup,
+  createRoomItem,
+  findFreeRoomItemSpot,
+  resolveRoomDimensions,
+  resolveRoomItems,
+  ROOM_SCENE_PRESETS,
+} from "./core/roomConfig";
 import type {
   CameraMode,
   DeskItem,
@@ -71,9 +79,13 @@ import {
   playDeleteSound,
   playDropSound,
   playLockSound,
+  playModeSwitchSound,
   playNudgeTick,
+  playPickupSound,
   playRotateSound,
+  playSelectSound,
   playSnapSound,
+  playUiClickSound,
   playWooshSound,
   unlockAudioFromGesture,
   useTypewriterText,
@@ -274,7 +286,7 @@ export function DeskSpaceApp() {
   const [unit, setUnit] = useState<LengthUnit>("cm");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileSheetExpanded, setMobileSheetExpanded] = useState(false);
-  const [touchInteractionMode, setTouchInteractionMode] = useState<"orbit" | "move">("orbit");
+  const [touchInteractionMode, setTouchInteractionMode] = useState<"orbit" | "pan" | "move">("orbit");
   const [showMobileTouchHint, setShowMobileTouchHint] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     try {
@@ -328,27 +340,93 @@ export function DeskSpaceApp() {
       accentColor: preset.accentColor,
     };
   });
+  const roomThemeRef = useRef(roomTheme);
+  roomThemeRef.current = roomTheme;
   const [roomPanelOpen, setRoomPanelOpen] = useState(false);
   const [selectedRoomItemId, setSelectedRoomItemId] = useState<string | null>(null);
-  const handleSelectRoomItem = useCallback((roomItemId: string) => {
+  const selectedRoomItem = useMemo(() => {
+    if (!selectedRoomItemId) return null;
+    return resolveRoomItems(roomTheme, desk, items).find((it) => it.id === selectedRoomItemId) ?? null;
+  }, [roomTheme, desk, items, selectedRoomItemId]);
+  const soundMutedRef = useRef(false);
+  const handleSelectRoomItem = useCallback((roomItemId: string | null) => {
+    if (!roomItemId) {
+      setSelectedRoomItemId(null);
+      return;
+    }
+    const target = resolveRoomItems(roomThemeRef.current, deskRef.current, itemsRef.current).find(
+      (it) => it.id === roomItemId,
+    );
+    const pan = target ? target.xCm / 220 : 0;
+    playSelectSound(soundMutedRef.current, target?.kind, pan);
     setSelectedId(null);
     setSelectedRoomItemId(roomItemId);
-    setRightRailTab("scene");
+    setRightRailTab("inspector");
     setDesktopRailOpen(true);
-    setSceneMenuOpen(true);
+    setSceneMenuOpen(false);
   }, []);
   const handleMoveRoomItem = useCallback(
     (id: string, patch: { xCm?: number; zCm?: number; yCm?: number }) => {
+      const target = resolveRoomItems(roomThemeRef.current, desk, items).find((it) => it.id === id);
+      const pan = (patch.xCm ?? target?.xCm ?? 0) / 220;
+      playDropSound(soundMutedRef.current, "floor", pan, target?.kind);
       setRoomTheme((prev) => {
-        const nextItems = resolveRoomItems(prev);
+        const nextItems = resolveRoomItems(prev, desk, items);
         return {
           ...prev,
           items: nextItems.map((it) => (it.id === id ? { ...it, ...patch } : it)),
         };
       });
     },
-    [],
+    [desk, items],
   );
+  const handleUpdateSelectedRoomItem = useCallback(
+    (patch: Partial<import("./core/types").RoomItem>) => {
+      if (!selectedRoomItemId) return;
+      if (patch.locked === undefined && patch.rotationDeg === undefined) {
+        playUiClickSound(soundMutedRef.current, "swatch");
+      }
+      setRoomTheme((prev) => ({
+        ...prev,
+        items: resolveRoomItems(prev, desk, items).map((it) =>
+          it.id === selectedRoomItemId ? { ...it, ...patch } : it,
+        ),
+      }));
+    },
+    [selectedRoomItemId, desk, items],
+  );
+  const handleDuplicateSelectedRoomItem = useCallback(() => {
+    if (!selectedRoomItem) return;
+    const rawCopy = createRoomItem(selectedRoomItem.kind, {
+      ...selectedRoomItem,
+      id: undefined,
+      locked: false,
+      label: `${selectedRoomItem.label} copy`,
+      xCm: selectedRoomItem.xCm + 28,
+      zCm: selectedRoomItem.zCm + 20,
+    });
+    const dims = resolveRoomDimensions(roomTheme, desk);
+    const existing = resolveRoomItems(roomTheme, desk, items);
+    const placedCopy = findFreeRoomItemSpot(rawCopy, existing, desk, items, dims);
+    setRoomTheme((prev) => ({
+      ...prev,
+      items: [...resolveRoomItems(prev, desk, items), placedCopy],
+    }));
+    setSelectedRoomItemId(placedCopy.id);
+    playDropSound(soundMutedRef.current, "floor", placedCopy.xCm / 220, placedCopy.kind);
+  }, [selectedRoomItem, roomTheme, desk, items]);
+  const handleDeleteSelectedRoomItem = useCallback(() => {
+    if (!selectedRoomItemId) return;
+    const target = resolveRoomItems(roomThemeRef.current, desk, items).find(
+      (it) => it.id === selectedRoomItemId,
+    );
+    playDeleteSound(soundMutedRef.current, target ? target.xCm / 220 : 0);
+    setRoomTheme((prev) => ({
+      ...prev,
+      items: resolveRoomItems(prev, desk, items).filter((it) => it.id !== selectedRoomItemId),
+    }));
+    setSelectedRoomItemId(null);
+  }, [selectedRoomItemId, desk, items]);
   const [sceneMenuOpen, setSceneMenuOpen] = useState(false);
   const [rightRailTab, setRightRailTab] = useState<"inspector" | "scene">("inspector");
   const [desktopRailOpen, setDesktopRailOpen] = useState(false);
@@ -358,6 +436,7 @@ export function DeskSpaceApp() {
   // Auto-open contextual Inspector when user clicks an item in 3D
   useEffect(() => {
     if (selectedId) {
+      setSelectedRoomItemId(null);
       setRightRailTab("inspector");
       setDesktopRailOpen(true);
     }
@@ -511,12 +590,21 @@ export function DeskSpaceApp() {
           }
         } else {
           if (monitors.length === 1) {
+            const primary = monitors[0]!;
+            const secWidth = 61;
+            const bezelGap = 4.5;
+            const toeDeg = -10;
+            const secHalfProj = (secWidth / 2) * Math.cos((Math.abs(toeDeg) * Math.PI) / 180);
             const restored = savedExtraMonitorRef.current ?? {
-              ...monitors[0]!,
+              ...primary,
               id: `dir-mon-2-${Date.now()}`,
-              xCm: (monitors[0]!.xCm || -20) + 64,
-              zCm: monitors[0]!.zCm + 4,
-              rotationDeg: -14,
+              label: '27" Display',
+              widthCm: secWidth,
+              depthCm: 22,
+              heightCm: 44,
+              xCm: primary.xCm + primary.widthCm / 2 + bezelGap + secHalfProj,
+              zCm: primary.zCm + 1.5,
+              rotationDeg: toeDeg,
             };
             savedExtraMonitorRef.current = null;
             setItems((prev) => [...prev, restored]);
@@ -542,6 +630,67 @@ export function DeskSpaceApp() {
       },
       setHideItems(hidden) {
         setHideItems(hidden);
+      },
+      setLiteMode(enabled) {
+        setLiteMode(enabled);
+      },
+      setRoomSceneMode(mode) {
+        const preset = ROOM_SCENE_PRESETS[mode];
+        if (!preset) return;
+        const nextThemeBase: RoomThemeSpec = {
+          mood: preset.mood,
+          sceneMode: preset.id,
+          wallColor: preset.wallColor,
+          floorColor: preset.floorColor,
+          accentColor: preset.accentColor,
+          dimensions: { ...preset.dimensions },
+        };
+        const resolvedDims = resolveRoomDimensions(nextThemeBase, deskRef.current);
+        const resolvedItems = buildRoomItemsForSetup(
+          mode,
+          deskRef.current,
+          itemsRef.current,
+          resolvedDims,
+        );
+        setTimeOfDay(null);
+        setSelectedRoomItemId(null);
+        setRoomTheme({
+          ...nextThemeBase,
+          dimensions: resolvedDims,
+          items: resolvedItems,
+        });
+      },
+      patchRoomTheme(patch) {
+        setRoomTheme((prev) => ({ ...prev, ...patch }));
+      },
+      getRoomItems() {
+        return resolveRoomItems(roomThemeRef.current, deskRef.current, itemsRef.current);
+      },
+      patchRoomItemsByKind(kind, patch) {
+        setRoomTheme((prev) => ({
+          ...prev,
+          items: resolveRoomItems(prev, deskRef.current, itemsRef.current).map((it) =>
+            it.kind === kind ? { ...it, ...patch } : it,
+          ),
+        }));
+      },
+      selectRoomItem(id) {
+        setSelectedId(null);
+        setSelectedRoomItemId(id);
+      },
+      setDeskSize(widthCm, depthCm) {
+        setDesk((prev) => ({
+          ...prev,
+          widthCm,
+          ...(typeof depthCm === "number" ? { depthCm } : {}),
+        }));
+      },
+      setFitCheckOpen(open) {
+        setFitCheckOpen(open);
+      },
+      setRightRail(open, tab) {
+        if (tab) setRightRailTab(tab);
+        setDesktopRailOpen(open);
       },
     };
     return () => {
@@ -581,6 +730,7 @@ export function DeskSpaceApp() {
   const pulseTimerRef = useRef<number | null>(null);
   const [actionPopup, setActionPopup] = useState<{ label: string; color: string; seq: number } | null>(null);
   const [soundMuted, setSoundMuted] = useState(false);
+  soundMutedRef.current = soundMuted;
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const renderNowRef = useRef<(() => void) | null>(null);
   const orbitHintShownRef = useRef(false);
@@ -647,6 +797,7 @@ export function DeskSpaceApp() {
   const triggerStyleTransition = useCallback(
     (nextStyle: RenderStyle, origin?: { x: number; y: number }) => {
       if (nextStyle === renderStyleRef.current) return;
+      playModeSwitchSound(soundMutedRef.current, nextStyle);
       if (styleRevealRafRef.current !== null) {
         cancelAnimationFrame(styleRevealRafRef.current);
         styleRevealRafRef.current = null;
@@ -886,6 +1037,7 @@ export function DeskSpaceApp() {
       rotationDeg: spot.rotationDeg,
     };
     setItems((prev) => [...prev, newItem]);
+    playDropSound(soundMuted, desk.material, spot.xCm / Math.max(40, desk.widthCm * 0.65), newItem.kind);
     setSelectedId(id);
     setFitCheckOpen(false);
     toast.success(`Placed ${newItem.label}`);
@@ -989,10 +1141,17 @@ export function DeskSpaceApp() {
 
   const handleDuplicateSelected = useCallback(() => {
     const cur = selectedId ? itemsRef.current.find((it) => it.id === selectedId) : null;
-    if (!cur) return;
-    copiedItemRef.current = { item: { ...cur }, pasteCount: 1 };
-    spawnClonedItem(cur, cur.xCm + 4, cur.zCm + 4);
-  }, [selectedId, spawnClonedItem]);
+    if (cur) {
+      copiedItemRef.current = { item: { ...cur }, pasteCount: 1 };
+      spawnClonedItem(cur, cur.xCm + 4, cur.zCm + 4);
+      return;
+    }
+    if (selectedRoomItem) {
+      handleDuplicateSelectedRoomItem();
+      playSnapSound(soundMuted);
+      toast(`Duplicated ${selectedRoomItem.label}`);
+    }
+  }, [selectedId, spawnClonedItem, selectedRoomItem, handleDuplicateSelectedRoomItem, soundMuted]);
 
   const nudgeStartSnapshotRef = useRef<{ desk: DeskSpec; items: DeskItem[] } | null>(null);
   const nudgePendingRef = useRef<{ id: string; dx: number; dz: number } | null>(null);
@@ -1355,16 +1514,22 @@ export function DeskSpaceApp() {
     const movingCur = cur.find((it) => it.id === id);
     if (!movingCur || movingCur.locked) return;
 
+    let snappedToStand = false;
     if (movingCur.kind === "laptop") {
       const stand = cur.find(
         (it) => it.kind === "laptop_stand" && Math.hypot(xCm - it.xCm, zCm - it.zCm) <= 10,
       );
       if (stand && (movingCur.xCm !== stand.xCm || movingCur.zCm !== stand.zCm)) {
+        snappedToStand = true;
         triggerSnapBurst(stand.xCm, stand.zCm, deskRef.current.heightCm + 12, "#5ec79a");
         triggerActionPopup("STACKED ON STAND", "#5ec79a");
-        playSnapSound(soundMuted);
+        playSnapSound(soundMuted, stand.xCm / Math.max(40, deskRef.current.widthCm * 0.65));
         navigator.vibrate?.(10);
       }
+    }
+    if (!snappedToStand && (movingCur.xCm !== xCm || movingCur.zCm !== zCm)) {
+      const pan = xCm / Math.max(40, deskRef.current.widthCm * 0.65);
+      playDropSound(soundMuted, deskRef.current.material, pan, movingCur.kind);
     }
 
     setItems((prev) => {
@@ -1408,6 +1573,8 @@ export function DeskSpaceApp() {
   const handleMoveItems = useCallback(
     (moves: ReadonlyArray<{ id: string; xCm: number; zCm: number }>) => {
       if (moves.length === 0) return;
+      const lead = itemsRef.current.find((it) => it.id === moves[0]?.id);
+      playDropSound(soundMutedRef.current, deskRef.current.material, 0, lead?.kind);
       setItems((prev) =>
         prev.map((it) => {
           const m = moves.find((mv) => mv.id === it.id);
@@ -1419,6 +1586,9 @@ export function DeskSpaceApp() {
   );
 
   const handleMoveDesk = useCallback((xCm: number, zCm: number) => {
+    if (!deskRef.current.locked && (deskRef.current.xCm !== xCm || deskRef.current.zCm !== zCm)) {
+      playDropSound(soundMutedRef.current, "floor", 0, "desk");
+    }
     setDesk((d) => (d.locked || (d.xCm === xCm && d.zCm === zCm) ? d : { ...d, xCm, zCm }));
   }, []);
 
@@ -1447,14 +1617,15 @@ export function DeskSpaceApp() {
   const handleDragMotion = useCallback(() => {
     setMobileSheetExpanded(false);
     // Sound is user-feedback (not motion) — respect mute, not reduced-motion.
-    playWooshSound(soundMuted);
-  }, [soundMuted]);
+    playPickupSound(soundMuted, selectedItem?.kind ?? selectedRoomItem?.kind);
+  }, [soundMuted, selectedItem?.kind, selectedRoomItem?.kind]);
 
   const handleFocusSelected = useCallback(() => {
-    if (!selectedItem) return;
+    const targetId = selectedItem?.id ?? selectedRoomItem?.id;
+    if (!targetId) return;
     playWooshSound(soundMuted);
-    setFocusItemSignal((prev) => ({ itemId: selectedItem.id, seq: (prev?.seq ?? 0) + 1 }));
-  }, [selectedItem, soundMuted]);
+    setFocusItemSignal((prev) => ({ itemId: targetId, seq: (prev?.seq ?? 0) + 1 }));
+  }, [selectedItem, selectedRoomItem, soundMuted]);
 
   const handleSpanAllScreens = useCallback(
     (enabled: boolean) => {
@@ -1472,14 +1643,22 @@ export function DeskSpaceApp() {
   );
 
   const handleToggleLockSelected = useCallback(() => {
-    if (!selectedItem) return;
-    const nextLocked = !selectedItem.locked;
-    setItems((prev) =>
-      prev.map((it) => (it.id === selectedItem.id ? { ...it, locked: nextLocked } : it)),
-    );
-    playLockSound(soundMuted, nextLocked, selectedItem.xCm / Math.max(40, desk.widthCm * 0.65));
-    toast(nextLocked ? `Locked ${selectedItem.label}` : `Unlocked ${selectedItem.label}`);
-  }, [selectedItem, setItems, soundMuted, desk.widthCm]);
+    if (selectedItem) {
+      const nextLocked = !selectedItem.locked;
+      setItems((prev) =>
+        prev.map((it) => (it.id === selectedItem.id ? { ...it, locked: nextLocked } : it)),
+      );
+      playLockSound(soundMuted, nextLocked, selectedItem.xCm / Math.max(40, desk.widthCm * 0.65));
+      toast(nextLocked ? `Locked ${selectedItem.label}` : `Unlocked ${selectedItem.label}`);
+      return;
+    }
+    if (selectedRoomItem) {
+      const nextLocked = !selectedRoomItem.locked;
+      handleUpdateSelectedRoomItem({ locked: nextLocked });
+      playLockSound(soundMuted, nextLocked, 0);
+      toast(nextLocked ? `Locked ${selectedRoomItem.label}` : `Unlocked ${selectedRoomItem.label}`);
+    }
+  }, [selectedItem, selectedRoomItem, setItems, handleUpdateSelectedRoomItem, soundMuted, desk.widthCm]);
 
   const ergoHudOpen = cameraMode === "seated" ? !ergoHudDismissed : ergoHudManual;
   const ergoReport = useMemo(
@@ -1492,7 +1671,26 @@ export function DeskSpaceApp() {
   );
 
   const handleRotateSelected = useCallback(() => {
-    if (!selectedItem) return;
+    if (!selectedItem) {
+      if (!selectedRoomItem) return;
+      if (selectedRoomItem.locked) {
+        toast("Item is locked — unlock to rotate");
+        return;
+      }
+      if (
+        selectedRoomItem.kind === "mirror" ||
+        selectedRoomItem.kind === "slat_panel" ||
+        selectedRoomItem.kind === "wall_art" ||
+        selectedRoomItem.kind === "door" ||
+        selectedRoomItem.kind === "window"
+      ) {
+        return;
+      }
+      const nextRot = (selectedRoomItem.rotationDeg + 90) % 360;
+      playRotateSound(soundMuted, 0);
+      handleUpdateSelectedRoomItem({ rotationDeg: nextRot });
+      return;
+    }
     if (selectedItem.locked) {
       toast("Item is locked — unlock to rotate");
       return;
@@ -1513,7 +1711,7 @@ export function DeskSpaceApp() {
         return it;
       }),
     );
-  }, [selectedItem, setItems, soundMuted, desk.widthCm]);
+  }, [selectedItem, selectedRoomItem, setItems, handleUpdateSelectedRoomItem, soundMuted, desk.widthCm]);
 
   const handleSetTiltDeg = (deg: number) => {
     if (!selectedItem || !Number.isFinite(deg)) return;
@@ -1544,6 +1742,7 @@ export function DeskSpaceApp() {
 
   const handleUpdateSelected = (patch: Partial<DeskItem>) => {
     if (!selectedItem) return;
+    playUiClickSound(soundMuted, "swatch");
     setItems((prev) =>
       prev.map((it) => (it.id === selectedItem.id ? { ...it, ...patch } : it)),
     );
@@ -1562,6 +1761,7 @@ export function DeskSpaceApp() {
     }
     setItems((prev) => prev.map((it) => (it.id === itemId ? { ...it, xCm, zCm } : it)));
     setSelectedId(itemId);
+    playSnapSound(soundMuted, xCm / Math.max(40, desk.widthCm * 0.65));
     toast.success("Adjusted placement");
   };
 
@@ -1740,7 +1940,7 @@ export function DeskSpaceApp() {
       ...getCategoryItemDefaults(kind),
     };
     setItems((prev) => [...prev, newItem]);
-    playDropSound(soundMuted, desk.material, newItem.xCm / Math.max(40, desk.widthCm * 0.65));
+    playDropSound(soundMuted, desk.material, newItem.xCm / Math.max(40, desk.widthCm * 0.65), kind);
     setSelectedId(id);
     if (kind === "monitor" || kind === "laptop") {
       const nextItems = [...itemsRef.current, newItem];
@@ -1783,13 +1983,20 @@ export function DeskSpaceApp() {
   };
 
   const handleDeleteSelected = useCallback(() => {
-    if (!selectedItem) return;
-    const label = selectedItem.label;
-    playDeleteSound(soundMuted, selectedItem.xCm / Math.max(40, desk.widthCm * 0.65));
-    setItems((prev) => prev.filter((it) => it.id !== selectedItem.id));
-    setSelectedId(null);
-    toast(`Removed ${label}`);
-  }, [selectedItem, setItems, soundMuted, desk.widthCm]);
+    if (selectedItem) {
+      const label = selectedItem.label;
+      playDeleteSound(soundMuted, selectedItem.xCm / Math.max(40, desk.widthCm * 0.65));
+      setItems((prev) => prev.filter((it) => it.id !== selectedItem.id));
+      setSelectedId(null);
+      toast(`Removed ${label}`);
+      return;
+    }
+    if (selectedRoomItem) {
+      const label = selectedRoomItem.label;
+      handleDeleteSelectedRoomItem();
+      toast(`Removed ${label}`);
+    }
+  }, [selectedItem, selectedRoomItem, setItems, handleDeleteSelectedRoomItem, soundMuted, desk.widthCm]);
 
 
   const handleDockItemDragStart = useCallback(
@@ -2200,6 +2407,11 @@ export function DeskSpaceApp() {
   }, []);
   const handleSelectItemStage = useCallback(
     (id: string | null) => {
+      if (id) {
+        const target = itemsRef.current.find((it) => it.id === id);
+        const pan = target ? target.xCm / Math.max(40, deskRef.current.widthCm * 0.65) : 0;
+        playSelectSound(soundMutedRef.current, target?.kind, pan);
+      }
       setSelectedId(id);
       if (id && typeof window !== "undefined" && window.innerWidth < 900) {
         dismissMobileTouchHint();
@@ -2241,19 +2453,39 @@ export function DeskSpaceApp() {
         >
           <Suspense
             fallback={
-              <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#07090d]">
+              <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#06080c]">
                 <div
-                  className="pointer-events-none absolute inset-0 opacity-20"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 opacity-25"
                   style={{
                     backgroundImage:
-                      "linear-gradient(to right, rgba(125,211,252,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(125,211,252,0.18) 1px, transparent 1px)",
-                    backgroundSize: "40px 40px",
+                      "linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)",
+                    backgroundSize: "48px 48px",
+                    maskImage: "radial-gradient(circle at 50% 50%, black 22%, transparent 72%)",
+                    WebkitMaskImage: "radial-gradient(circle at 50% 50%, black 22%, transparent 72%)",
                   }}
                 />
-                <div className="relative flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-[#0d1118]/80 px-6 py-5 backdrop-blur-md">
-                  <div className="h-10 w-24 animate-pulse rounded-lg border border-sky-400/40 bg-sky-400/10" />
-                  <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-sky-200/80">
-                    Preparing 3D Stage
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_62%_50%_at_50%_46%,rgba(229,143,60,0.1),transparent_70%)]"
+                />
+                <div className="relative flex flex-col items-center gap-4">
+                  <div className="flex size-11 items-center justify-center rounded-xl border border-white/14 bg-[#0d1017]/90 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.85),0_0_32px_-6px_rgba(229,143,60,0.28)]">
+                    <svg viewBox="0 0 64 64" className="size-5.5 text-white" aria-hidden="true" fill="none">
+                      <path d="M10.41 10.41H50.41L10.41 50.41Z" fill="#e58f3c" />
+                      <path d="M53.59 13.59V53.59H13.59Z" fill="currentColor" />
+                    </svg>
+                  </div>
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="h-[2px] w-36 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full w-2/5 rounded-full bg-gradient-to-r from-transparent via-[#e58f3c] to-transparent"
+                        style={{ animation: "kerf-scan 1.35s cubic-bezier(0.4,0,0.2,1) infinite" }}
+                      />
+                    </div>
+                    <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/55">
+                      Calibrating Millimeter Stage
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2323,22 +2555,38 @@ export function DeskSpaceApp() {
         <div
           aria-hidden="true"
           className={cx(
-            "pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#07090d] transition-opacity duration-300 ease-out",
+            "pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#06080c] transition-opacity duration-300 ease-out",
             stageReady ? "opacity-0" : "opacity-100",
           )}
         >
           <div
-            className="absolute inset-0 opacity-20"
+            className="absolute inset-0 opacity-25"
             style={{
               backgroundImage:
-                "linear-gradient(to right, rgba(125,211,252,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(125,211,252,0.18) 1px, transparent 1px)",
-              backgroundSize: "40px 40px",
+                "linear-gradient(to right, rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.06) 1px, transparent 1px)",
+              backgroundSize: "48px 48px",
+              maskImage: "radial-gradient(circle at 50% 50%, black 22%, transparent 72%)",
+              WebkitMaskImage: "radial-gradient(circle at 50% 50%, black 22%, transparent 72%)",
             }}
           />
-          <div className="relative flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-[#0d1118]/80 px-6 py-5 backdrop-blur-md">
-            <div className="h-10 w-24 animate-pulse rounded-lg border border-sky-400/40 bg-sky-400/10" />
-            <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-sky-200/80">
-              Preparing 3D Stage
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_62%_50%_at_50%_46%,rgba(229,143,60,0.1),transparent_70%)]" />
+          <div className="relative flex flex-col items-center gap-4">
+            <div className="flex size-11 items-center justify-center rounded-xl border border-white/14 bg-[#0d1017]/90 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.85),0_0_32px_-6px_rgba(229,143,60,0.28)]">
+              <svg viewBox="0 0 64 64" className="size-5.5 text-white" aria-hidden="true" fill="none">
+                <path d="M10.41 10.41H50.41L10.41 50.41Z" fill="#e58f3c" />
+                <path d="M53.59 13.59V53.59H13.59Z" fill="currentColor" />
+              </svg>
+            </div>
+            <div className="flex flex-col items-center gap-2">
+              <div className="h-[2px] w-36 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full w-2/5 rounded-full bg-gradient-to-r from-transparent via-[#e58f3c] to-transparent"
+                  style={{ animation: "kerf-scan 1.35s cubic-bezier(0.4,0,0.2,1) infinite" }}
+                />
+              </div>
+              <div className="font-mono text-[10px] uppercase tracking-[0.22em] text-white/55">
+                Calibrating Millimeter Stage
+              </div>
             </div>
           </div>
         </div>
@@ -2655,6 +2903,7 @@ export function DeskSpaceApp() {
               ariaLabel="Camera angle"
               value={cameraMode}
               onChange={(cam) => {
+                playWooshSound(soundMuted);
                 setCameraMode(cam);
                 setResetRevision((n) => n + 1);
               }}
@@ -2909,7 +3158,7 @@ export function DeskSpaceApp() {
                 aria-pressed={touchInteractionMode === "orbit"}
                 onClick={() => {
                   setTouchInteractionMode("orbit");
-                  triggerActionPopup("ORBIT MODE", "#38bdf8");
+                  triggerActionPopup("ORBIT · 1-finger rotate", "#38bdf8");
                 }}
                 className={cx(
                   "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
@@ -2923,10 +3172,27 @@ export function DeskSpaceApp() {
               </button>
               <button
                 type="button"
+                aria-pressed={touchInteractionMode === "pan"}
+                onClick={() => {
+                  setTouchInteractionMode("pan");
+                  triggerActionPopup("PAN · 1-finger slide", "#5ec79a");
+                }}
+                className={cx(
+                  "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
+                  touchInteractionMode === "pan"
+                    ? "bg-[#5ec79a] font-semibold text-[#090b0e]"
+                    : "text-white/70 hover:text-white",
+                )}
+              >
+                <Hand className="size-3" aria-hidden="true" />
+                <span>Pan</span>
+              </button>
+              <button
+                type="button"
                 aria-pressed={touchInteractionMode === "move"}
                 onClick={() => {
                   setTouchInteractionMode("move");
-                  triggerActionPopup("MOVE MODE", "#e58f3c");
+                  triggerActionPopup("MOVE · Drag items", "#e58f3c");
                 }}
                 className={cx(
                   "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
@@ -2958,6 +3224,20 @@ export function DeskSpaceApp() {
               )}
             >
               Top
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCameraMode("hero");
+                setResetRevision((n) => n + 1);
+                triggerActionPopup("VIEW RESET", "#38bdf8");
+              }}
+              aria-label="Reset camera view"
+              className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2 py-1 font-mono text-[10px] text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              <RotateCcw className="size-3" aria-hidden="true" />
+              <span>Reset</span>
             </button>
 
             <button
@@ -3087,9 +3367,9 @@ export function DeskSpaceApp() {
               type="button"
               aria-pressed={showDimensions}
               onClick={() => {
-                playSnapSound(soundMuted);
                 setShowDimensions((v) => {
                   const next = !v;
+                  playUiClickSound(soundMuted, next ? "toggle_on" : "toggle_off");
                   triggerActionPopup(next ? "RULERS ON" : "RULERS OFF", "#e58f3c");
                   return next;
                 });
@@ -3110,9 +3390,9 @@ export function DeskSpaceApp() {
               type="button"
               aria-pressed={showClearances}
               onClick={() => {
-                playSnapSound(soundMuted);
                 setShowClearances((v) => {
                   const next = !v;
+                  playUiClickSound(soundMuted, next ? "toggle_on" : "toggle_off");
                   triggerActionPopup(next ? "CLEARANCES ON" : "CLEARANCES OFF", "#38bdf8");
                   return next;
                 });
@@ -3133,9 +3413,9 @@ export function DeskSpaceApp() {
               type="button"
               aria-pressed={showCables}
               onClick={() => {
-                playSnapSound(soundMuted);
                 setShowCables((v) => {
                   const next = !v;
+                  playUiClickSound(soundMuted, next ? "toggle_on" : "toggle_off");
                   triggerActionPopup(next ? "WIRES ON" : "WIRES OFF", "#5ec79a");
                   return next;
                 });
@@ -3207,12 +3487,14 @@ export function DeskSpaceApp() {
           inspectOffset={inspectOffset}
           rightRailTab={rightRailTab}
           onSelectRightRailTab={(tab) => {
+            playUiClickSound(soundMuted, "tab");
             setRightRailTab(tab);
             setDesktopRailOpen(true);
           }}
             desk={desk}
             items={items}
             selectedItem={selectedItem}
+            selectedRoomItem={selectedRoomItem}
             selectedFit={selectedFit}
             selectedAdjustment={adjustments.find((a) => a.itemId === selectedItem?.id)}
             selectedClearance={selectedClearance}
@@ -3228,17 +3510,29 @@ export function DeskSpaceApp() {
             onPanelDragMove={onPanelDragMove}
             onPanelDragEnd={onPanelDragEnd}
             onResetInspectOffset={() => setInspectOffset({ x: 0, y: 0 })}
-            onSetInspectorTab={setInspectorTab}
-            onToggleClearanceEditor={() => setClearanceEditorOpen((v) => !v)}
+            onSetInspectorTab={(tab) => {
+              playUiClickSound(soundMuted, "tab");
+              setInspectorTab(tab);
+            }}
+            onToggleClearanceEditor={() => {
+              setClearanceEditorOpen((v) => {
+                const next = !v;
+                playUiClickSound(soundMuted, next ? "toggle_on" : "toggle_off");
+                return next;
+              });
+            }}
             onToggleSoundMuted={() => {
               unlockAudioFromGesture();
               setSoundMuted((m) => {
                 const next = !m;
-                if (!next) playWooshSound(false);
+                if (!next) playUiClickSound(false, "confirm");
                 return next;
               });
             }}
-            onUpdateDesk={(updater) => setDesk(updater)}
+            onUpdateDesk={(updater) => {
+              playUiClickSound(soundMuted, "swatch");
+              setDesk(updater);
+            }}
             onUpdateSelected={handleUpdateSelected}
             onRotateSelected={handleRotateSelected}
             onPlacePerfectly={handlePlacePerfectly}
@@ -3251,6 +3545,9 @@ export function DeskSpaceApp() {
           onApplySuggestion={handleApplySuggestion}
           onAddTable={handleAddTable}
           onSpanAllScreens={handleSpanAllScreens}
+          onUpdateRoomItem={handleUpdateSelectedRoomItem}
+          onDuplicateRoomItem={handleDuplicateSelectedRoomItem}
+          onDeleteRoomItem={handleDeleteSelectedRoomItem}
         />
 
         <SceneMenuDrawer
@@ -3270,7 +3567,7 @@ export function DeskSpaceApp() {
             roomPanelOpen={roomPanelOpen}
             roomTheme={roomTheme}
             selectedRoomItemId={selectedRoomItemId}
-            onSelectRoomItem={setSelectedRoomItemId}
+            onSelectRoomItem={handleSelectRoomItem}
             timeOfDay={timeOfDay}
             cameraMode={cameraMode}
             unit={unit}
@@ -3314,9 +3611,16 @@ export function DeskSpaceApp() {
             onSelectCompareSlot={setCompareSlotId}
             onRestoreSlot={handleRestoreSlot}
             onClearSlot={handleClearSlot}
-            onToggleRoomPanel={() => setRoomPanelOpen((o) => !o)}
+            onToggleRoomPanel={() => {
+              setRoomPanelOpen((o) => {
+                const next = !o;
+                playUiClickSound(soundMuted, next ? "toggle_on" : "toggle_off");
+                return next;
+              });
+            }}
             onSelectMood={(mood, origin) => {
               const preset = ROOM_MOOD_PRESETS[mood];
+              playModeSwitchSound(soundMuted, "room");
               runViewTransitionFromOrigin(
                 origin,
                 () => {
@@ -3332,8 +3636,26 @@ export function DeskSpaceApp() {
               );
             }}
             onChangeTimeOfDay={setTimeOfDay}
-            onChangeRoomTheme={(updater) => setRoomTheme(updater)}
+            onChangeRoomTheme={(updater) => {
+              setRoomTheme((prev) => {
+                const next = typeof updater === "function" ? updater(prev) : updater;
+                const prevItems = prev.items ?? [];
+                const nextItems = next.items ?? [];
+                if (next.sceneMode !== prev.sceneMode) {
+                  playModeSwitchSound(soundMutedRef.current, "room");
+                } else if (nextItems.length > prevItems.length) {
+                  const added = nextItems[nextItems.length - 1];
+                  playDropSound(soundMutedRef.current, "floor", (added?.xCm ?? 0) / 220, added?.kind);
+                } else if (nextItems.length < prevItems.length) {
+                  playDeleteSound(soundMutedRef.current, 0);
+                } else {
+                  playUiClickSound(soundMutedRef.current, "swatch");
+                }
+                return next;
+              });
+            }}
             onSelectCameraMode={(mode) => {
+              playWooshSound(soundMuted);
               setCameraMode(mode);
               setResetRevision((n) => n + 1);
             }}
@@ -3404,12 +3726,13 @@ export function DeskSpaceApp() {
           />
 
         {/* Mobile Collapsible Bottom-Sheet Inspector (supports both Desk & Item editing below 900px) */}
-        {!fitCheckOpen && (selectedItem || !dockOpen) && (
+        {!fitCheckOpen && (selectedItem || selectedRoomItem || !dockOpen) && (
           <MobileInspectorSheet
             panelSurface={panelSurface}
             desk={desk}
             items={items}
             selectedItem={selectedItem}
+            selectedRoomItem={selectedRoomItem}
             selectedFit={selectedFit}
             selectedAdjustment={adjustments.find((a) => a.itemId === selectedItem?.id)}
             selectedClearance={selectedClearance}
@@ -3432,11 +3755,17 @@ export function DeskSpaceApp() {
             onPlacePerfectly={handlePlacePerfectly}
             onSetTiltDeg={handleSetTiltDeg}
             onDeleteSelected={handleDeleteSelected}
-            onClearSelection={() => setSelectedId(null)}
+            onClearSelection={() => {
+              setSelectedId(null);
+              setSelectedRoomItemId(null);
+            }}
           onSpanAllScreens={handleSpanAllScreens}
             onLocalMediaSelected={handleLocalMediaSelected}
             onApplySuggestion={handleApplySuggestion}
             onAddTable={handleAddTable}
+            onUpdateRoomItem={handleUpdateSelectedRoomItem}
+            onDuplicateRoomItem={handleDuplicateSelectedRoomItem}
+            onDeleteRoomItem={handleDeleteSelectedRoomItem}
           />
         )}
 
@@ -3530,6 +3859,7 @@ export function DeskSpaceApp() {
           freeAreaPct={fitReport.freeAreaPct}
           allFit={fitReport.allFit}
           onSelectTemplate={(tpl) => {
+            playUiClickSound(soundMuted, "template");
             setHeroTemplateId(tpl.id);
             handleApplyTemplate(tpl);
           }}

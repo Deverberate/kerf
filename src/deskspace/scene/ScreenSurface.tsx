@@ -21,6 +21,13 @@ const STYLE_INDEX: Record<AnimatedWallpaperKind, number> = {
   starfield: 4,
 };
 
+// Monotonic wall-clock origin so animated wallpapers never reset when R3F toggles
+// frameloop between "demand" and "always" during object clicks, drags, or placements.
+const WALLPAPER_CLOCK_ORIGIN_MS = typeof performance !== "undefined" ? performance.now() : 0;
+function getMonotonicWallpaperTime(): number {
+  return 2.4 + (typeof performance !== "undefined" ? performance.now() - WALLPAPER_CLOCK_ORIGIN_MS : 0) * 0.001;
+}
+
 const VERT_SHADER = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -264,15 +271,22 @@ function buildCurvedScreenGeometry(
   return geo;
 }
 
+const IS_MOBILE_SCREEN =
+  typeof window !== "undefined" &&
+  (window.innerWidth < 900 ||
+    (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) ||
+    (typeof navigator !== "undefined" && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)));
+
 let cachedNoSignalTexture: THREE.CanvasTexture | null = null;
 function getNoSignalTexture(): THREE.CanvasTexture {
   if (cachedNoSignalTexture) return cachedNoSignalTexture;
+  const scale = IS_MOBILE_SCREEN ? 1 : 2;
   const canvas = document.createElement("canvas");
-  canvas.width = 1024;
-  canvas.height = 576;
+  canvas.width = 512 * scale;
+  canvas.height = 288 * scale;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.scale(2, 2);
+    ctx.scale(scale, scale);
     ctx.fillStyle = "#080b11";
     ctx.fillRect(0, 0, 512, 288);
 
@@ -306,7 +320,7 @@ function getNoSignalTexture(): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = IS_MOBILE_SCREEN ? 2 : 8;
   tex.needsUpdate = true;
   cachedNoSignalTexture = tex;
   return tex;
@@ -481,7 +495,7 @@ function StaticPatternScreen({
 
 let _sharedScreenLastAt = 0;
 let _sharedScreenTimer: number | null = null;
-const SHARED_SCREEN_INTERVAL_MS = 42;
+const SHARED_SCREEN_INTERVAL_MS = IS_MOBILE_SCREEN ? 95 : 42;
 
 /** Consolidates all animated screen invalidate() calls onto a single synchronized ~24fps tick. */
 function requestSharedScreenInvalidate(invalidate: () => void): void {
@@ -524,7 +538,7 @@ function AnimatedShaderScreen({
   const matRef = useRef<THREE.ShaderMaterial>(null);
   const uniforms = useMemo(
     () => ({
-      uTime: { value: 2.4 },
+      uTime: { value: getMonotonicWallpaperTime() },
       uColor: { value: new THREE.Color(colorHex) },
       uBrightness: { value: brightness * 0.95 },
       uAspect: { value: aspect },
@@ -543,9 +557,9 @@ function AnimatedShaderScreen({
     invalidate();
   }, [colorHex, brightness, aspect, style, invalidate]);
 
-  useFrame(({ clock }) => {
+  useFrame(() => {
     if (!matRef.current || reducedMotion) return;
-    matRef.current.uniforms.uTime!.value = 2.4 + clock.getElapsedTime();
+    matRef.current.uniforms.uTime!.value = getMonotonicWallpaperTime();
     requestSharedScreenInvalidate(invalidate);
   });
 

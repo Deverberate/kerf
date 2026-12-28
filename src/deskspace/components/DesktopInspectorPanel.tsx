@@ -38,6 +38,7 @@ import type {
   DeskSpec,
   ItemFitStatus,
   LidMarkKind,
+  RoomItem,
   ScreenModeKind,
   ScreenPatternKind,
   SurfaceFinishStyle,
@@ -45,6 +46,7 @@ import type {
 import { cmToDisplay, displayToCm, formatLen, type LengthUnit } from "../core/units";
 import { ComponentStylePicker, getPresetStylePatch } from "./ComponentStylePicker";
 import { ReplaceItemPicker } from "./ReplaceItemPicker";
+import { RoomItemInspectorBody } from "./RoomItemInspectorBody";
 import { StepperNumberInput } from "./StepperNumberInput";
 import { StudioSelect } from "./StudioSelect";
 
@@ -55,6 +57,7 @@ interface DesktopInspectorPanelProps {
   desk: DeskSpec;
   items: DeskItem[];
   selectedItem: DeskItem | null;
+  selectedRoomItem?: RoomItem | null;
   selectedFit: ItemFitStatus | undefined;
   selectedAdjustment?: AdjustmentSuggestion;
   selectedClearance: ItemClearanceStatus | undefined;
@@ -88,6 +91,9 @@ interface DesktopInspectorPanelProps {
   onApplySuggestion: (itemId: string, xCm: number | null, zCm: number | null) => void;
   onAddTable?: () => void;
   onSpanAllScreens?: (enabled: boolean) => void;
+  onUpdateRoomItem?: (patch: Partial<RoomItem>) => void;
+  onDuplicateRoomItem?: () => void;
+  onDeleteRoomItem?: () => void;
 }
 
 export const DesktopInspectorPanel = memo(function DesktopInspectorPanel({
@@ -97,6 +103,7 @@ export const DesktopInspectorPanel = memo(function DesktopInspectorPanel({
   desk,
   items,
   selectedItem,
+  selectedRoomItem = null,
   selectedFit,
   selectedAdjustment,
   selectedClearance,
@@ -130,6 +137,9 @@ export const DesktopInspectorPanel = memo(function DesktopInspectorPanel({
   onApplySuggestion,
   onAddTable,
   onSpanAllScreens,
+  onUpdateRoomItem,
+  onDuplicateRoomItem,
+  onDeleteRoomItem,
 }: DesktopInspectorPanelProps) {
   return (
     <aside
@@ -146,12 +156,15 @@ export const DesktopInspectorPanel = memo(function DesktopInspectorPanel({
       className={cx(
         panelSurface,
         "thin-scrollbar absolute right-4 top-[4.75rem] z-20 hidden max-h-[calc(100dvh-195px)] w-72 origin-top cursor-grab flex-col gap-3 overflow-y-auto rounded-2xl p-4 transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:cursor-grabbing min-[900px]:flex",
-        selectedItem &&
-          (selectedFit && !selectedFit.fits
+        selectedItem
+          ? selectedFit && !selectedFit.fits
             ? "border-t-2 border-t-[#eb7366]"
             : selectedClearance?.hasConflict
               ? "border-t-2 border-t-[#e0b354]"
-              : "border-t-2 border-t-[#5ec79a]"),
+              : "border-t-2 border-t-[#5ec79a]"
+          : selectedRoomItem
+            ? "border-t-2 border-t-[#38bdf8]"
+            : undefined,
         desktopOpen
           ? "pointer-events-auto visible opacity-100"
           : "pointer-events-none invisible opacity-0",
@@ -2183,6 +2196,14 @@ export const DesktopInspectorPanel = memo(function DesktopInspectorPanel({
             </div>
           )}
         </>
+      ) : selectedRoomItem && onUpdateRoomItem && onDeleteRoomItem ? (
+        <RoomItemInspectorBody
+          item={selectedRoomItem}
+          unit={unit}
+          onUpdate={onUpdateRoomItem}
+          onDuplicate={onDuplicateRoomItem}
+          onDelete={onDeleteRoomItem}
+        />
       ) : (
         <>
           <div className="flex items-start justify-between gap-2">

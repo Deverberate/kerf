@@ -8,7 +8,7 @@ describe("Kerf App", () => {
     window.history.replaceState({}, "", "/");
     render(<App />);
 
-    expect(screen.getByText(/KERF/i)).toBeTruthy();
+    expect(screen.getAllByText(/KERF/i).length).toBeGreaterThan(0);
     const sceneBtn = screen.getByRole("button", { name: /Scene/i });
     expect(sceneBtn).toBeTruthy();
     fireEvent.click(sceneBtn);

@@ -830,6 +830,42 @@
   }
 }
 
+/* Mobile GPU optimization: skip expensive backdrop-filter readbacks over live WebGL canvas */
+@media (max-width: 899px), (pointer: coarse) {
+  .liquid-glass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-color: rgb(14 17 22 / 0.92);
+  }
+  :root[data-theme="light"] .liquid-glass {
+    background-color: rgb(252 252 250 / 0.94);
+  }
+  .studio-glass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: linear-gradient(
+      180deg,
+      rgb(20 25 34 / 0.94) 0%,
+      rgb(11 14 20 / 0.96) 100%
+    );
+  }
+  .cta-fit-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: linear-gradient(
+      135deg,
+      rgb(24 44 38 / 0.94) 0%,
+      rgb(46 33 22 / 0.94) 100%
+    );
+  }
+}
+
+@media (hover: none) {
+  .cta-sheen::after {
+    display: none;
+  }
+}
+
 @keyframes hud-pill-pop {
   0% {
     opacity: 0;

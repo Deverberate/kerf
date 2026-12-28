@@ -208,7 +208,9 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
     if (
       currentMat instanceof THREE.ShaderMaterial ||
       currentMat instanceof THREE.MeshBasicMaterial ||
-      (currentMat as THREE.Material).transparent
+      (currentMat as THREE.Material).transparent ||
+      (currentMat as THREE.Material).colorWrite === false ||
+      (currentMat as THREE.Material).opacity === 0
     ) {
       return;
     }
@@ -231,7 +233,14 @@ export function applyRenderStyleToGroup(root: THREE.Object3D | null, style: Rend
       return;
     }
 
-    if (obj.userData.skipOutline) return;
+    // Never attach non-instanced outline/hull children to an InstancedMesh:
+    // child meshes do not inherit instanceMatrix and would render a single
+    // unscaled unit-geometry black box at the local origin.
+    if (obj.userData.skipOutline || obj instanceof THREE.InstancedMesh) {
+      if (outline) outline.visible = false;
+      if (hull) hull.visible = false;
+      return;
+    }
 
     // Skip outline/hull generation on tiny decorative sub-meshes (screws, knobs, LEDs, keycaps)
     // so multi-model Toon/Blueprint scenes don't double/triple draw calls on invisible details.

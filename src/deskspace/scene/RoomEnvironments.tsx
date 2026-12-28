@@ -1914,6 +1914,55 @@ const RoomItemInstance = memo(function RoomItemInstance({
   }
 
   const visualGroupRef = useRef<THREE.Group>(null);
+  const invalidate = useThree((s) => s.invalidate);
+  const wiggleRef = useRef<{ active: boolean; elapsed: number }>({ active: false, elapsed: 0 });
+  const prevSelectedRef = useRef(isSelected);
+  const prevRotRef = useRef(item.rotationDeg);
+  const canWiggle = item.kind !== "door" && item.kind !== "window" && item.kind !== "rug";
+
+  // Trigger a crisp damped spring wiggle on select or rotate
+  useLayoutEffect(() => {
+    if (!canWiggle) return;
+    const justSelected = isSelected && !prevSelectedRef.current;
+    const justRotated = item.rotationDeg !== prevRotRef.current;
+    prevSelectedRef.current = isSelected;
+    prevRotRef.current = item.rotationDeg;
+    if (justSelected || justRotated) {
+      wiggleRef.current.active = true;
+      wiggleRef.current.elapsed = 0;
+      invalidate();
+    }
+  }, [canWiggle, isSelected, item.rotationDeg, invalidate]);
+
+  useFrame((_, delta) => {
+    const wState = wiggleRef.current;
+    const g = visualGroupRef.current;
+    if (!wState.active || !g) return;
+    if (isDragging) {
+      wState.active = false;
+      g.position.y = 0;
+      g.rotation.z = 0;
+      g.scale.set(1, 1, 1);
+      return;
+    }
+    wState.elapsed += Math.min(delta, 0.05);
+    const t = wState.elapsed;
+    if (t >= 0.48) {
+      wState.active = false;
+      g.position.y = 0;
+      g.rotation.z = 0;
+      g.scale.set(1, 1, 1);
+      return;
+    }
+    const env = Math.exp(-t * 9.5);
+    g.rotation.z = Math.sin(t * 28) * env * 0.055;
+    g.position.y = Math.max(0, Math.sin(t * 16) * env * 0.024);
+    const sy = 1 + Math.sin(t * 22) * env * 0.032;
+    const sxz = 1 / Math.sqrt(sy);
+    g.scale.set(sxz, sy, sxz);
+    invalidate();
+  });
+
   // Disable raycasting on all high-poly visual child meshes — only the single 12-triangle proxy hitbox below is raycasted
   useLayoutEffect(() => {
     visualGroupRef.current?.traverse((obj) => {
@@ -1928,9 +1977,9 @@ const RoomItemInstance = memo(function RoomItemInstance({
       ? 0
       : h / 2;
 
-  const hitW = Math.max(0.18, w);
-  const hitH = Math.max(item.kind === "rug" ? 0.04 : 0.18, h);
-  const hitD = Math.max(isWallItem ? 0.12 : 0.18, d);
+  const hitW = Math.max(0.02, w);
+  const hitH = Math.max(0.01, h);
+  const hitD = Math.max(isWallItem ? 0.04 : 0.02, d);
 
   return (
     <group
@@ -1944,30 +1993,36 @@ const RoomItemInstance = memo(function RoomItemInstance({
       name={`room-item-${item.id}`}
       userData={{ isSelectableRoomItem: true }}
     >
-      {/* Lightweight 12-triangle proxy hitbox (zero GPU fillrate via colorWrite=false, depthWrite=false) */}
-      <mesh
-        geometry={SHARED_UNIT_BOX}
-        position={[0, highlightCenterY, isWallItem ? 0.035 : 0]}
-        scale={[hitW, hitH, hitD]}
-        userData={{ skipOutline: true, skipToon: true, isSelectableRoomItem: true }}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          if (onDragStart) {
-            onDragStart(item.id, e);
-          } else {
-            onSelect?.(item.id);
-          }
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          document.body.style.cursor = isDragging ? "grabbing" : "grab";
-        }}
-        onPointerOut={() => {
-          if (!isDragging) document.body.style.cursor = "";
-        }}
-      >
-        <meshBasicMaterial colorWrite={false} depthWrite={false} />
-      </mesh>
+      {/* Lightweight 12-triangle proxy hitbox matching exact component dimensions (omitted for fixed door/window) */}
+      {item.kind !== "door" && item.kind !== "window" && (
+        <mesh
+          geometry={SHARED_UNIT_BOX}
+          position={[0, highlightCenterY, isWallItem ? hitD / 2 : 0]}
+          scale={[hitW, hitH, hitD]}
+          userData={{ skipOutline: true, skipToon: true, isSelectableRoomItem: true }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (onDragStart) {
+              onDragStart(item.id, e);
+            } else {
+              onSelect?.(item.id);
+            }
+          }}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            document.body.style.cursor = item.locked
+              ? "pointer"
+              : isDragging
+                ? "grabbing"
+                : "grab";
+          }}
+          onPointerOut={() => {
+            if (!isDragging) document.body.style.cursor = "";
+          }}
+        >
+          <meshBasicMaterial colorWrite={false} depthWrite={false} />
+        </mesh>
+      )}
 
       {/* Crisp 12-edge architectural selection box (no diagonal triangle wireframe!) */}
       {isSelected && (
@@ -1979,7 +2034,7 @@ const RoomItemInstance = memo(function RoomItemInstance({
           raycast={NOOP_RAYCAST}
         >
           <lineBasicMaterial
-            color={isBlueprint ? "#7dd3fc" : "#f59e0b"}
+            color={item.locked ? "#4ade80" : isBlueprint ? "#7dd3fc" : "#f59e0b"}
             transparent
             opacity={0.88}
             depthWrite={false}

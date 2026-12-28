@@ -6,6 +6,10 @@ import type {
   DeskSurfaceMaterial,
   LightingMood,
   RenderStyle,
+  RoomItem,
+  RoomItemKind,
+  RoomSceneMode,
+  RoomThemeSpec,
 } from "./core/types";
 
 export interface DirectorCameraOverride {
@@ -63,6 +67,15 @@ export interface KerfDirectorAPI {
   patchItemsByKind: (kind: DeskItem["kind"], patch: Partial<DeskItem>) => void;
   setShowCables: (enabled: boolean) => void;
   setHideItems: (hidden: boolean) => void;
+  setLiteMode: (enabled: boolean) => void;
+  setRoomSceneMode: (mode: RoomSceneMode) => void;
+  patchRoomTheme: (patch: Partial<RoomThemeSpec>) => void;
+  getRoomItems: () => RoomItem[];
+  patchRoomItemsByKind: (kind: RoomItemKind, patch: Partial<RoomItem>) => void;
+  selectRoomItem: (id: string | null) => void;
+  setDeskSize: (widthCm: number, depthCm?: number) => void;
+  setFitCheckOpen: (open: boolean) => void;
+  setRightRail: (open: boolean, tab?: "inspector" | "scene") => void;
 }
 
 declare global {

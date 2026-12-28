@@ -1,4 +1,5 @@
 import type {
+  DeskItem,
   DeskSpec,
   LightingMood,
   RoomDimensions,
@@ -295,6 +296,7 @@ export function createRoomItem(kind: RoomItemKind, overrides: Partial<RoomItem> 
     curtains: kind === "window" ? true : undefined,
     curtainsOpen: kind === "window" ? true : undefined,
     doorOpen: kind === "door" ? false : undefined,
+    locked: true,
     ...overrides,
   };
 }
@@ -318,11 +320,11 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
     wallColor: "#1b2230",
     floorColor: "#111620",
     accentColor: "#38bdf8",
-    dimensions: { widthCm: 480, depthCm: 360, heightCm: 280 },
+    dimensions: { widthCm: 580, depthCm: 420, heightCm: 280 },
     buildDefaultItems: () => [
       createRoomItem("slat_panel", {
         id: "ds-slat",
-        xCm: -45,
+        xCm: -35,
         widthCm: 222,
         heightCm: 210,
         yCm: 124,
@@ -333,16 +335,16 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("credenza", {
         id: "ds-credenza",
-        xCm: 150,
-        zCm: -115,
+        xCm: 205,
+        zCm: -148,
         mod: "credenza",
         color: "#3c2a1e",
         accentColor: "#38bdf8",
       }),
       createRoomItem("lounge_chair", {
         id: "ds-chair",
-        xCm: 155,
-        zCm: 15,
+        xCm: 220,
+        zCm: 132,
         rotationDeg: -38,
         mod: "armchair",
         color: "#232a36",
@@ -350,23 +352,23 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("floor_lamp", {
         id: "ds-lamp",
-        xCm: -175,
-        zCm: -95,
+        xCm: -242,
+        zCm: -136,
         mod: "drum",
         color: "#1e2430",
         accentColor: "#ffbd73",
       }),
       createRoomItem("plant", {
         id: "ds-plant",
-        xCm: 215,
-        zCm: -110,
+        xCm: -242,
+        zCm: 145,
         mod: "fiddle",
         color: "#1e2430",
         accentColor: "#2e6e52",
       }),
       createRoomItem("door", {
         id: "ds-door",
-        xCm: 150,
+        xCm: 160,
         wall: "front",
         doorOpen: false,
         color: "#2a2f3a",
@@ -374,8 +376,8 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("rug", {
         id: "ds-rug",
-        xCm: 8,
-        zCm: 24,
+        xCm: 0,
+        zCm: 22,
         widthCm: 235,
         depthCm: 172,
         heightCm: 1,
@@ -392,20 +394,20 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
     wallColor: "#3a2a24",
     floorColor: "#2a1f1a",
     accentColor: "#ffbf7a",
-    dimensions: { widthCm: 500, depthCm: 380, heightCm: 280 },
+    dimensions: { widthCm: 640, depthCm: 440, heightCm: 280 },
     buildDefaultItems: () => [
       createRoomItem("bed", {
         id: "br-bed",
-        xCm: 165,
-        zCm: -45,
+        xCm: 254,
+        zCm: -76,
         mod: "slatted",
         color: "#755138",
         accentColor: "#9e5038",
       }),
       createRoomItem("nightstand", {
         id: "br-nightstand",
-        xCm: 80,
-        zCm: -125,
+        xCm: 160,
+        zCm: -156,
         mod: "with_lamp",
         color: "#755138",
         accentColor: "#ffba6b",
@@ -419,23 +421,23 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("plant", {
         id: "br-plant",
-        xCm: -180,
-        zCm: 75,
+        xCm: -265,
+        zCm: 135,
         mod: "fiddle",
         color: "#b36a4b",
         accentColor: "#3d7d59",
       }),
       createRoomItem("door", {
         id: "br-door",
-        xCm: 140,
+        xCm: 150,
         wall: "front",
         color: "#5b402d",
         accentColor: "#d4a55b",
       }),
       createRoomItem("rug", {
         id: "br-rug",
-        xCm: 8,
-        zCm: 24,
+        xCm: 0,
+        zCm: 22,
         widthCm: 235,
         depthCm: 172,
         heightCm: 1,
@@ -452,11 +454,11 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
     wallColor: "#31394a",
     floorColor: "#1e2430",
     accentColor: "#dbe6f5",
-    dimensions: { widthCm: 500, depthCm: 380, heightCm: 295 },
+    dimensions: { widthCm: 580, depthCm: 420, heightCm: 295 },
     buildDefaultItems: () => [
       createRoomItem("window", {
         id: "dl-win",
-        xCm: -115,
+        xCm: -125,
         yCm: 152,
         wall: "back",
         widthCm: 148,
@@ -469,7 +471,7 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("slat_panel", {
         id: "dl-slat",
-        xCm: 15,
+        xCm: 25,
         widthCm: 108,
         heightCm: 192,
         yCm: 138,
@@ -480,16 +482,16 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("bookshelf", {
         id: "dl-shelf",
-        xCm: 162,
-        zCm: -128,
+        xCm: 215,
+        zCm: -152,
         mod: "open",
         color: "#9a7652",
         accentColor: "#27303f",
       }),
       createRoomItem("lounge_chair", {
         id: "dl-bench",
-        xCm: -182,
-        zCm: 80,
+        xCm: -230,
+        zCm: 130,
         rotationDeg: 90,
         mod: "armchair",
         color: "#d8dde4",
@@ -497,16 +499,16 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("plant", {
         id: "dl-plant",
-        xCm: -185,
-        zCm: -102,
+        xCm: -242,
+        zCm: -138,
         mod: "fiddle",
         color: "#dce2ea",
         accentColor: "#438a63",
       }),
       createRoomItem("rug", {
         id: "dl-rug",
-        xCm: 8,
-        zCm: 24,
+        xCm: 0,
+        zCm: 22,
         widthCm: 235,
         depthCm: 172,
         heightCm: 1,
@@ -523,7 +525,7 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
     wallColor: "#574d44",
     floorColor: "#3a322b",
     accentColor: "#e8b882",
-    dimensions: { widthCm: 480, depthCm: 360, heightCm: 280 },
+    dimensions: { widthCm: 580, depthCm: 420, heightCm: 280 },
     buildDefaultItems: () => [
       createRoomItem("window", {
         id: "wm-win",
@@ -540,8 +542,8 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("credenza", {
         id: "wm-cred",
-        xCm: 140,
-        zCm: -120,
+        xCm: 205,
+        zCm: -148,
         mod: "drawers",
         color: "#b89b7a",
         accentColor: "#e8b882",
@@ -555,8 +557,8 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("plant", {
         id: "wm-plant",
-        xCm: 205,
-        zCm: -105,
+        xCm: -242,
+        zCm: 135,
         mod: "snake",
         color: "#dfd7cb",
         accentColor: "#4f7f60",
@@ -571,8 +573,8 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("rug", {
         id: "wm-rug",
-        xCm: 8,
-        zCm: 24,
+        xCm: 0,
+        zCm: 22,
         widthCm: 235,
         depthCm: 172,
         heightCm: 1,
@@ -589,11 +591,11 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
     wallColor: "#141826",
     floorColor: "#0c0f18",
     accentColor: "#a855f7",
-    dimensions: { widthCm: 460, depthCm: 360, heightCm: 270 },
+    dimensions: { widthCm: 580, depthCm: 420, heightCm: 270 },
     buildDefaultItems: () => [
       createRoomItem("slat_panel", {
         id: "gd-slat",
-        xCm: -35,
+        xCm: -25,
         widthCm: 230,
         heightCm: 200,
         yCm: 120,
@@ -604,32 +606,32 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("floor_lamp", {
         id: "gd-led-l",
-        xCm: -185,
-        zCm: -105,
+        xCm: -248,
+        zCm: -146,
         mod: "led_bar",
         color: "#141824",
         accentColor: "#38bdf8",
       }),
       createRoomItem("floor_lamp", {
         id: "gd-led-r",
-        xCm: 185,
-        zCm: -105,
+        xCm: 258,
+        zCm: -146,
         mod: "led_bar",
         color: "#141824",
         accentColor: "#a855f7",
       }),
       createRoomItem("lounge_chair", {
         id: "gd-bean",
-        xCm: 135,
-        zCm: 25,
+        xCm: 220,
+        zCm: 132,
         mod: "beanbag",
         color: "#2a2042",
         accentColor: "#a855f7",
       }),
       createRoomItem("credenza", {
         id: "gd-fridge",
-        xCm: 145,
-        zCm: -115,
+        xCm: 192,
+        zCm: -144,
         widthCm: 54,
         depthCm: 50,
         heightCm: 84,
@@ -647,8 +649,8 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("rug", {
         id: "gd-rug",
-        xCm: 8,
-        zCm: 24,
+        xCm: 0,
+        zCm: 22,
         widthCm: 235,
         depthCm: 172,
         heightCm: 1,
@@ -665,20 +667,20 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
     wallColor: "#26332e",
     floorColor: "#1d1814",
     accentColor: "#d9a05b",
-    dimensions: { widthCm: 520, depthCm: 380, heightCm: 300 },
+    dimensions: { widthCm: 600, depthCm: 440, heightCm: 300 },
     buildDefaultItems: () => [
       createRoomItem("bookshelf", {
         id: "hl-shelf-1",
-        xCm: 155,
-        zCm: -130,
+        xCm: 220,
+        zCm: -160,
         mod: "wood",
         color: "#4a3324",
         accentColor: "#2b1d14",
       }),
       createRoomItem("bookshelf", {
         id: "hl-shelf-2",
-        xCm: -190,
-        zCm: -130,
+        xCm: -230,
+        zCm: -160,
         widthCm: 86,
         mod: "wood",
         color: "#4a3324",
@@ -686,8 +688,8 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("lounge_chair", {
         id: "hl-chair",
-        xCm: 145,
-        zCm: 20,
+        xCm: 224,
+        zCm: 132,
         rotationDeg: -42,
         mod: "armchair",
         color: "#523226",
@@ -695,8 +697,8 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("floor_lamp", {
         id: "hl-lamp",
-        xCm: 205,
-        zCm: -15,
+        xCm: 266,
+        zCm: 52,
         mod: "arc",
         color: "#3d2f22",
         accentColor: "#ffca80",
@@ -711,16 +713,16 @@ export const ROOM_SCENE_PRESETS: Record<RoomSceneMode, RoomScenePreset> = {
       }),
       createRoomItem("plant", {
         id: "hl-plant",
-        xCm: -195,
-        zCm: 75,
+        xCm: -245,
+        zCm: 135,
         mod: "bonsai",
         color: "#3b2c22",
         accentColor: "#3b6e52",
       }),
       createRoomItem("rug", {
         id: "hl-rug",
-        xCm: 8,
-        zCm: 24,
+        xCm: 0,
+        zCm: 22,
         widthCm: 235,
         depthCm: 172,
         heightCm: 1,
@@ -759,8 +761,306 @@ export function resolveRoomDimensions(
   };
 }
 
-export function resolveRoomItems(roomTheme: RoomThemeSpec): RoomItem[] {
-  if (roomTheme.items) return roomTheme.items;
+interface Box2D {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+const WALL_MOUNTED_KINDS = new Set<RoomItemKind>([
+  "door",
+  "window",
+  "mirror",
+  "slat_panel",
+  "wall_art",
+]);
+
+function isWallMountedKind(kind: RoomItemKind): boolean {
+  return WALL_MOUNTED_KINDS.has(kind);
+}
+
+function rotatedHalfExtents(
+  widthCm: number,
+  depthCm: number,
+  rotationDeg: number,
+): { hw: number; hd: number } {
+  const rad = (rotationDeg * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  return {
+    hw: (widthCm * c + depthCm * s) / 2,
+    hd: (widthCm * s + depthCm * c) / 2,
+  };
+}
+
+function makeBox(xCm: number, zCm: number, hw: number, hd: number, pad = 0): Box2D {
+  return {
+    minX: xCm - hw - pad,
+    maxX: xCm + hw + pad,
+    minZ: zCm - hd - pad,
+    maxZ: zCm + hd + pad,
+  };
+}
+
+function boxesOverlap(a: Box2D, b: Box2D): boolean {
+  return a.minX < b.maxX && a.maxX > b.minX && a.minZ < b.maxZ && a.maxZ > b.minZ;
+}
+
+function getRoomWallBoundsCm(dims: RoomDimensions, desk: DeskSpec) {
+  const wallBackZ = -Math.max(desk.depthCm / 2 + 55, dims.depthCm * 0.42);
+  const wallFrontZ = wallBackZ + dims.depthCm;
+  const wallLeftX = -dims.widthCm / 2;
+  const wallRightX = dims.widthCm / 2;
+  return { wallBackZ, wallFrontZ, wallLeftX, wallRightX };
+}
+
+function deskLocalToWorld(desk: DeskSpec, lx: number, lz: number): { x: number; z: number } {
+  const rotY = (-(desk.rotationDeg ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(rotY);
+  const sin = Math.sin(rotY);
+  return {
+    x: (desk.xCm ?? 0) + lx * cos + lz * sin,
+    z: (desk.zCm ?? 0) - lx * sin + lz * cos,
+  };
+}
+
+function buildDeskObstacleBoxes(
+  desk: DeskSpec,
+  deskItems: readonly DeskItem[],
+  padCm = 16,
+): Box2D[] {
+  const boxes: Box2D[] = [];
+  const deskRot = desk.rotationDeg ?? 0;
+  const deskExt = rotatedHalfExtents(desk.widthCm, desk.depthCm, deskRot);
+  boxes.push(makeBox(desk.xCm ?? 0, desk.zCm ?? 0, deskExt.hw, deskExt.hd, padCm));
+
+  let hasChair = false;
+  for (const item of deskItems) {
+    if (item.kind === "chair") hasChair = true;
+    const isFloorOrSide =
+      item.placement === "under_desk" ||
+      item.kind === "side_extension" ||
+      item.kind === "chair" ||
+      item.kind === "drawer_unit";
+    const world = deskLocalToWorld(desk, item.xCm, item.zCm);
+    const ext = rotatedHalfExtents(
+      item.widthCm,
+      item.depthCm,
+      deskRot + (item.rotationDeg ?? 0),
+    );
+    if (isFloorOrSide) {
+      boxes.push(makeBox(world.x, world.z, ext.hw, ext.hd, padCm));
+    } else {
+      // Also block if an item overhangs outside the desk footprint
+      const itemBox = makeBox(world.x, world.z, ext.hw, ext.hd, 0);
+      const deskRaw = makeBox(desk.xCm ?? 0, desk.zCm ?? 0, deskExt.hw, deskExt.hd, 0);
+      if (
+        itemBox.minX < deskRaw.minX ||
+        itemBox.maxX > deskRaw.maxX ||
+        itemBox.minZ < deskRaw.minZ ||
+        itemBox.maxZ > deskRaw.maxZ
+      ) {
+        boxes.push(makeBox(world.x, world.z, ext.hw, ext.hd, padCm));
+      }
+    }
+  }
+
+  if (!hasChair) {
+    const chairWorld = deskLocalToWorld(desk, 0, desk.depthCm / 2 + 42);
+    const chairExt = rotatedHalfExtents(68, 68, deskRot);
+    boxes.push(makeBox(chairWorld.x, chairWorld.z, chairExt.hw, chairExt.hd, padCm));
+  }
+
+  return boxes;
+}
+
+function isBoxInsideWalls(
+  box: Box2D,
+  walls: { wallBackZ: number; wallFrontZ: number; wallLeftX: number; wallRightX: number },
+  wallMargin = 6,
+): boolean {
+  return (
+    box.minX >= walls.wallLeftX + wallMargin &&
+    box.maxX <= walls.wallRightX - wallMargin &&
+    box.minZ >= walls.wallBackZ + wallMargin &&
+    box.maxZ <= walls.wallFrontZ - wallMargin
+  );
+}
+
+export function findFreeRoomItemSpot(
+  item: RoomItem,
+  placedItems: readonly RoomItem[],
+  desk: DeskSpec,
+  deskItems: readonly DeskItem[],
+  dims: RoomDimensions,
+): RoomItem {
+  if (isWallMountedKind(item.kind)) {
+    const walls = getRoomWallBoundsCm(dims, desk);
+    const span = item.wall === "left" || item.wall === "right" ? dims.depthCm : dims.widthCm;
+    const maxAlong = Math.max(0, span / 2 - item.widthCm / 2 - 8);
+    const clampedAlong = Math.max(-maxAlong, Math.min(maxAlong, item.xCm));
+    void walls;
+    return clampedAlong === item.xCm ? item : { ...item, xCm: Math.round(clampedAlong) };
+  }
+
+  const walls = getRoomWallBoundsCm(dims, desk);
+  if (item.kind === "rug") {
+    const target = deskLocalToWorld(desk, 0, 22);
+    const ext = rotatedHalfExtents(item.widthCm, item.depthCm, item.rotationDeg);
+    const minX = walls.wallLeftX + ext.hw + 8;
+    const maxX = walls.wallRightX - ext.hw - 8;
+    const minZ = walls.wallBackZ + ext.hd + 8;
+    const maxZ = walls.wallFrontZ - ext.hd - 8;
+    const cx = minX <= maxX ? Math.max(minX, Math.min(maxX, target.x)) : 0;
+    const cz = minZ <= maxZ ? Math.max(minZ, Math.min(maxZ, target.z)) : (walls.wallBackZ + walls.wallFrontZ) / 2;
+    return { ...item, xCm: Math.round(cx), zCm: Math.round(cz) };
+  }
+
+  const obstacles = buildDeskObstacleBoxes(desk, deskItems, 16);
+  const placedBoxes: Box2D[] = [];
+  for (const other of placedItems) {
+    if (other.id === item.id || other.kind === "rug" || isWallMountedKind(other.kind)) continue;
+    const oExt = rotatedHalfExtents(other.widthCm, other.depthCm, other.rotationDeg);
+    placedBoxes.push(makeBox(other.xCm, other.zCm, oExt.hw, oExt.hd, 12));
+  }
+  const allBlocked = [...obstacles, ...placedBoxes];
+
+  const isValid = (x: number, z: number, rotDeg: number): boolean => {
+    const ext = rotatedHalfExtents(item.widthCm, item.depthCm, rotDeg);
+    const box = makeBox(x, z, ext.hw, ext.hd, 0);
+    if (!isBoxInsideWalls(box, walls, 6)) return false;
+    return !allBlocked.some((b) => boxesOverlap(box, b));
+  };
+
+  // Keep designer-chosen spot if completely clear
+  if (isValid(item.xCm, item.zCm, item.rotationDeg)) {
+    return item;
+  }
+
+  const candidates: Array<{ x: number; z: number; rot: number }> = [];
+  const wallGap = 12;
+
+  // Special pairing: keep nightstand tucked next to a placed bed if possible
+  if (item.kind === "nightstand") {
+    const bed = placedItems.find((p) => p.kind === "bed");
+    if (bed) {
+      const bedExt = rotatedHalfExtents(bed.widthCm, bed.depthCm, bed.rotationDeg);
+      const nExt = rotatedHalfExtents(item.widthCm, item.depthCm, bed.rotationDeg);
+      const sideOffset = bedExt.hw + nExt.hw + 16;
+      const backZ = bed.zCm - bedExt.hd + nExt.hd;
+      candidates.push(
+        { x: bed.xCm - sideOffset, z: backZ, rot: bed.rotationDeg },
+        { x: bed.xCm + sideOffset, z: backZ, rot: bed.rotationDeg },
+      );
+    }
+  }
+
+  // Wall-hugging perimeter candidates (back, right, left, front) with inward-facing rotations
+  const step = 20;
+  const wallConfigs: Array<{ rot: number; gen: (hw: number, hd: number) => void }> = [
+    {
+      rot: 0,
+      gen: (hw, hd) => {
+        const z = walls.wallBackZ + hd + wallGap;
+        for (let x = walls.wallLeftX + hw + wallGap; x <= walls.wallRightX - hw - wallGap; x += step) {
+          candidates.push({ x, z, rot: 0 });
+        }
+      },
+    },
+    {
+      rot: -90,
+      gen: (hw, hd) => {
+        const x = walls.wallRightX - hw - wallGap;
+        for (let z = walls.wallBackZ + hd + wallGap; z <= walls.wallFrontZ - hd - wallGap; z += step) {
+          candidates.push({ x, z, rot: -90 });
+        }
+      },
+    },
+    {
+      rot: 90,
+      gen: (hw, hd) => {
+        const x = walls.wallLeftX + hw + wallGap;
+        for (let z = walls.wallBackZ + hd + wallGap; z <= walls.wallFrontZ - hd - wallGap; z += step) {
+          candidates.push({ x, z, rot: 90 });
+        }
+      },
+    },
+    {
+      rot: 180,
+      gen: (hw, hd) => {
+        const z = walls.wallFrontZ - hd - wallGap;
+        for (let x = walls.wallLeftX + hw + wallGap; x <= walls.wallRightX - hw - wallGap; x += step) {
+          candidates.push({ x, z, rot: 180 });
+        }
+      },
+    },
+  ];
+
+  for (const wc of wallConfigs) {
+    const ext = rotatedHalfExtents(item.widthCm, item.depthCm, wc.rot);
+    wc.gen(ext.hw, ext.hd);
+  }
+
+  // Also allow original rotation along a coarse grid fallback
+  const origExt = rotatedHalfExtents(item.widthCm, item.depthCm, item.rotationDeg);
+  for (let x = walls.wallLeftX + origExt.hw + wallGap; x <= walls.wallRightX - origExt.hw - wallGap; x += 28) {
+    for (let z = walls.wallBackZ + origExt.hd + wallGap; z <= walls.wallFrontZ - origExt.hd - wallGap; z += 28) {
+      candidates.push({ x, z, rot: item.rotationDeg });
+    }
+  }
+
+  let best: { x: number; z: number; rot: number; score: number } | null = null;
+  for (const c of candidates) {
+    if (!isValid(c.x, c.z, c.rot)) continue;
+    const dx = c.x - item.xCm;
+    const dz = c.z - item.zCm;
+    const rotPenalty = c.rot === item.rotationDeg ? 0 : 12;
+    const score = Math.hypot(dx, dz) + rotPenalty;
+    if (!best || score < best.score) {
+      best = { ...c, score };
+    }
+  }
+
+  if (best) {
+    return {
+      ...item,
+      xCm: Math.round(best.x),
+      zCm: Math.round(best.z),
+      rotationDeg: best.rot,
+    };
+  }
+  return item;
+}
+
+export function buildRoomItemsForSetup(
+  mode: RoomSceneMode,
+  desk: DeskSpec,
+  deskItems: readonly DeskItem[],
+  dims: RoomDimensions,
+): RoomItem[] {
+  const raw = ROOM_SCENE_PRESETS[mode].buildDefaultItems();
+  const placed: RoomItem[] = [];
+  for (const item of raw) {
+    const resolved = findFreeRoomItemSpot(item, placed, desk, deskItems, dims);
+    placed.push(resolved);
+  }
+  return placed;
+}
+
+export function resolveRoomItems(
+  roomTheme: RoomThemeSpec,
+  desk?: DeskSpec,
+  deskItems?: readonly DeskItem[],
+): RoomItem[] {
+  if (roomTheme.items) {
+    if (roomTheme.items.every((it) => it.locked !== undefined)) return roomTheme.items;
+    return roomTheme.items.map((it) => (it.locked === undefined ? { ...it, locked: true } : it));
+  }
   const mode = roomTheme.sceneMode ?? moodToDefaultSceneMode(roomTheme.mood);
+  if (desk) {
+    const dims = resolveRoomDimensions(roomTheme, desk);
+    return buildRoomItemsForSetup(mode, desk, deskItems ?? [], dims);
+  }
   return ROOM_SCENE_PRESETS[mode].buildDefaultItems();
 }

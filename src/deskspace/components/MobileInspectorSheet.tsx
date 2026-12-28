@@ -41,12 +41,14 @@ import type {
   DeskSpec,
   ItemFitStatus,
   LidMarkKind,
+  RoomItem,
   ScreenModeKind,
   ScreenPatternKind,
 } from "../core/types";
 import { cmToDisplay, displayToCm, formatDims, formatLen, type LengthUnit } from "../core/units";
 import { ComponentStylePicker, getPresetStylePatch } from "./ComponentStylePicker";
 import { ReplaceItemPicker } from "./ReplaceItemPicker";
+import { RoomItemInspectorBody } from "./RoomItemInspectorBody";
 import { StepperNumberInput } from "./StepperNumberInput";
 
 interface MobileInspectorSheetProps {
@@ -54,6 +56,7 @@ interface MobileInspectorSheetProps {
   desk: DeskSpec;
   items: readonly DeskItem[];
   selectedItem: DeskItem | null;
+  selectedRoomItem?: RoomItem | null;
   selectedFit: ItemFitStatus | undefined;
   selectedAdjustment?: AdjustmentSuggestion;
   selectedClearance: ItemClearanceStatus | undefined;
@@ -77,6 +80,9 @@ interface MobileInspectorSheetProps {
   onLocalMediaSelected: (file: File) => void;
   onApplySuggestion: (itemId: string, xCm: number | null, zCm: number | null) => void;
   onAddTable?: () => void;
+  onUpdateRoomItem?: (patch: Partial<RoomItem>) => void;
+  onDuplicateRoomItem?: () => void;
+  onDeleteRoomItem?: () => void;
 }
 
 export const MobileInspectorSheet = memo(function MobileInspectorSheet({
@@ -84,6 +90,7 @@ export const MobileInspectorSheet = memo(function MobileInspectorSheet({
   desk,
   items,
   selectedItem,
+  selectedRoomItem = null,
   selectedFit,
   selectedAdjustment,
   selectedClearance,
@@ -107,6 +114,9 @@ export const MobileInspectorSheet = memo(function MobileInspectorSheet({
   onLocalMediaSelected,
   onApplySuggestion,
   onAddTable,
+  onUpdateRoomItem,
+  onDuplicateRoomItem,
+  onDeleteRoomItem,
 }: MobileInspectorSheetProps) {
   const [tab, setTab] = useState<"size" | "mods" | "mark">("size");
   const [nudgeStep, setNudgeStep] = useState<1 | 5>(1);
@@ -223,6 +233,77 @@ export const MobileInspectorSheet = memo(function MobileInspectorSheet({
     setIsDraggingSheet(false);
     setDragOffsetY(0);
   };
+
+  // Room item inspector sheet on <900px viewports (same unified UX as on-desk items)
+  if (!selectedItem && selectedRoomItem && onUpdateRoomItem && onDeleteRoomItem) {
+    return (
+      <div
+        style={{
+          transform: dragOffsetY !== 0 ? `translate3d(0, ${Math.round(dragOffsetY * 0.6)}px, 0)` : undefined,
+          transition: isDraggingSheet ? "none" : "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
+        className={cx(
+          panelSurface,
+          "pointer-events-auto fixed inset-x-2.5 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-20 flex flex-col gap-2 rounded-2xl border-t-2 border-t-[#38bdf8] p-2.5 min-[900px]:hidden",
+        )}
+      >
+        <div
+          onPointerDown={handleHeaderPointerDown}
+          onPointerMove={handleHeaderPointerMove}
+          onPointerUp={handleHeaderPointerUp}
+          onPointerCancel={handleHeaderPointerCancel}
+          className="touch-none flex flex-col gap-1"
+        >
+          <div className="mx-auto h-1 w-9 rounded-full bg-white/25" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onToggleExpanded}
+              className="flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left"
+            >
+              {expanded ? (
+                <ChevronDown className="size-4 shrink-0 text-[#38bdf8]" />
+              ) : (
+                <ChevronUp className="size-4 shrink-0 text-[#38bdf8]" />
+              )}
+              <span className="truncate text-xs font-semibold text-white">{selectedRoomItem.label}</span>
+              <span className="shrink-0 rounded-full bg-[#38bdf8]/18 px-1.5 py-0.5 font-mono text-[9px] uppercase text-[#7dd3fc]">
+                Room
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={onDeleteRoomItem}
+              aria-label="Remove room item"
+              className="flex size-8 items-center justify-center rounded-full text-white/60 hover:bg-[#eb7366]/15 hover:text-[#eb7366]"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onClearSelection}
+              aria-label="Close room item inspector"
+              className="flex size-8 items-center justify-center rounded-full text-white/60 hover:bg-white/10 hover:text-white"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+        {expanded && (
+          <div className="thin-scrollbar max-h-[52dvh] overflow-y-auto pt-1">
+            <RoomItemInspectorBody
+              item={selectedRoomItem}
+              unit={unit}
+              compact
+              onUpdate={onUpdateRoomItem}
+              onDuplicate={onDuplicateRoomItem}
+              onDelete={onDeleteRoomItem}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // Compact Desk trigger + sheet when no item is selected on <900px viewports
   if (!selectedItem) {

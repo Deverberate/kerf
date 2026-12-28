@@ -3,13 +3,16 @@ import { Copy, LocateFixed, Lock, RotateCw, Trash2, Unlock } from "lucide-react"
 
 import { cx } from "@/lib/cx";
 import { effectiveBaseDimensions } from "../core/fitMath";
-import type { DeskItem } from "../core/types";
+import type { DeskItem, RoomItem } from "../core/types";
 import { formatLen, type LengthUnit } from "../core/units";
 
+export type FloatingActionTarget = DeskItem | RoomItem;
+
 interface FloatingItemActionPillProps {
-  item: DeskItem | null;
+  item: FloatingActionTarget | null;
   unit: LengthUnit;
   fits: boolean;
+  canRotate?: boolean;
   pillRef: RefObject<HTMLDivElement | null>;
   onRotate: () => void;
   onDuplicate: () => void;
@@ -18,10 +21,24 @@ interface FloatingItemActionPillProps {
   onDelete: () => void;
 }
 
+function getEffectivePillDims(item: FloatingActionTarget): { w: number; d: number } {
+  if ("placement" in item) {
+    return effectiveBaseDimensions(item);
+  }
+  const rad = (item.rotationDeg * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  return {
+    w: item.widthCm * c + item.depthCm * s,
+    d: item.widthCm * s + item.depthCm * c,
+  };
+}
+
 export function FloatingItemActionPill({
   item,
   unit,
   fits,
+  canRotate = true,
   pillRef,
   onRotate,
   onDuplicate,
@@ -30,7 +47,7 @@ export function FloatingItemActionPill({
   onDelete,
 }: FloatingItemActionPillProps) {
   if (!item) return null;
-  const eff = effectiveBaseDimensions(item);
+  const eff = getEffectivePillDims(item);
 
   const statusTone = !fits
     ? {
@@ -93,19 +110,21 @@ export function FloatingItemActionPill({
 
         <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-white/12" />
 
-        <button
-          type="button"
-          disabled={Boolean(item.locked)}
-          onClick={onRotate}
-          title={item.locked ? "Unlock to rotate" : "Rotate 90° (R)"}
-          aria-label="Rotate 90 degrees"
-          className="group spring-pill inline-flex size-7 items-center justify-center rounded-full text-white/75 transition-all duration-150 hover:bg-white/12 hover:text-white active:scale-90 disabled:cursor-not-allowed disabled:opacity-35"
-        >
-          <RotateCw
-            className="size-3.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-90"
-            aria-hidden="true"
-          />
-        </button>
+        {canRotate && (
+          <button
+            type="button"
+            disabled={Boolean(item.locked)}
+            onClick={onRotate}
+            title={item.locked ? "Unlock to rotate" : "Rotate 90° (R)"}
+            aria-label="Rotate 90 degrees"
+            className="group spring-pill inline-flex size-7 items-center justify-center rounded-full text-white/75 transition-all duration-150 hover:bg-white/12 hover:text-white active:scale-90 disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            <RotateCw
+              className="size-3.5 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:rotate-90"
+              aria-hidden="true"
+            />
+          </button>
+        )}
 
         <button
           type="button"
