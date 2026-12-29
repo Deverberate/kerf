@@ -15,7 +15,10 @@ function createTexCanvas(logicalW: number, logicalH: number): {
   ctx: CanvasRenderingContext2D | null;
 } {
   const scale = IS_MOBILE_TEX && Math.max(logicalW, logicalH) >= 512 ? 0.5 : 1;
-  const { canvas, ctx } = createTexCanvas(Math.max(64, Math.round(logicalW * scale)), Math.max(64, Math.round(logicalH * scale)));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(64, Math.round(logicalW * scale));
+  canvas.height = Math.max(64, Math.round(logicalH * scale));
+  const ctx = canvas.getContext("2d");
   if (ctx && scale !== 1) ctx.scale(scale, scale);
   return { canvas, ctx };
 }
