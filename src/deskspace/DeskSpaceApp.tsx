@@ -98,6 +98,7 @@ import type { FeedbackItem } from "./components/FeedbackModal";
 import { GUIDED_TOUR_STEPS, GuidedTourBar } from "./components/GuidedTourBar";
 import { HeroLandingOverlay } from "./components/HeroLandingOverlay";
 import { MobileInspectorSheet } from "./components/MobileInspectorSheet";
+import { QualityModeToggle } from "./components/QualityModeToggle";
 import {
   formatRenderStyleLabel,
   formatSunClock,
@@ -1086,6 +1087,20 @@ export function DeskSpaceApp() {
   useEffect(() => {
     saveLiteModePreference(liteMode);
   }, [liteMode]);
+
+  const handleToggleLiteMode = useCallback(() => {
+    setLiteMode((prev) => {
+      const nextLite = !prev;
+      playModeSwitchSound(soundMutedRef.current, nextLite ? "blueprint" : "studio");
+      triggerActionPopup(nextLite ? "LITE MODE" : "HIGH QUALITY", nextLite ? "#5ec79a" : "#e58f3c");
+      toast(
+        nextLite
+          ? "Lite mode on — faster & smoother on phones"
+          : "High Quality mode on — full lighting & shadows",
+      );
+      return nextLite;
+    });
+  }, [triggerActionPopup]);
 
   const spawnClonedItem = useCallback(
     (source: DeskItem, targetXCm: number, targetZCm: number) => {
@@ -2888,6 +2903,12 @@ export function DeskSpaceApp() {
               </section>
             </div>
 
+            <QualityModeToggle
+              variant="hud"
+              liteMode={liteMode}
+              onToggle={handleToggleLiteMode}
+              className="hidden md:grid"
+            />
           </div>
 
           {/* Center Floating Camera Pill (Desktop >= 1080px) */}
@@ -3126,12 +3147,23 @@ export function DeskSpaceApp() {
         </header>
         )}
 
+        {/* Mobile Floating Animated High Quality <-> Lite Pill (always noticeable on phones) */}
+        {!zenMode && !heroOpen && !dockOpen && !mobileSheetExpanded && (
+          <div className="pointer-events-auto fixed right-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+3.15rem)] z-20 md:hidden">
+            <QualityModeToggle
+              variant="hud"
+              liteMode={liteMode}
+              onToggle={handleToggleLiteMode}
+            />
+          </div>
+        )}
+
         {/* Mobile/Tablet Thumb-Zone Quick-Bar (< 1080px): Touch Mode Toggle + 1-Tap Viewport Controls */}
         {showMobileTouchHint && !zenMode && !heroOpen && !dockOpen && !mobileSheetExpanded && (
           <button
             type="button"
             onClick={dismissMobileTouchHint}
-            className="pointer-events-auto fixed left-1/2 top-[calc(max(0.625rem,env(safe-area-inset-top))+3.35rem)] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-sky-400/35 bg-[#080c13]/88 px-3 py-1 font-mono text-[9.5px] text-sky-200/90 shadow-lg backdrop-blur-md min-[900px]:hidden"
+            className="pointer-events-auto fixed left-1/2 top-[calc(max(0.625rem,env(safe-area-inset-top))+5.75rem)] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-sky-400/35 bg-[#080c13]/88 px-3 py-1 font-mono text-[9.5px] text-sky-200/90 shadow-lg backdrop-blur-md min-[900px]:hidden"
           >
             Tap item to select · Drag to move · 2 fingers to pan
           </button>
@@ -3865,16 +3897,7 @@ export function DeskSpaceApp() {
             handleApplyTemplate(tpl);
           }}
           onSelectRenderStyle={(style, origin) => triggerStyleTransition(style, origin)}
-          onToggleLiteMode={() => {
-            const nextLite = !liteMode;
-            playModeSwitchSound(soundMuted, nextLite ? "blueprint" : "studio");
-            setLiteMode(nextLite);
-            toast(
-              nextLite
-                ? "Lite mode on — faster & smoother on phones"
-                : "High Quality mode on — full lighting & shadows",
-            );
-          }}
+          onToggleLiteMode={handleToggleLiteMode}
           onEnterStudio={dismissHero}
           onOpenFitCheck={() => {
             dismissHero();

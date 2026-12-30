@@ -1,10 +1,10 @@
-import { type CSSProperties, useState } from "react";
-import { ArrowUpRight, Check, Layers, Sparkles, Zap } from "lucide-react";
+import { ArrowUpRight, Check, Layers, Sparkles } from "lucide-react";
 
 import { cx } from "@/lib/cx";
 import { APP_WORDMARK } from "../brand";
 import type { DeskLayoutTemplate } from "../core/layoutTemplates";
 import type { RenderStyle } from "../core/types";
+import { QualityModeToggle } from "./QualityModeToggle";
 
 interface HeroLandingOverlayProps {
   open: boolean;
@@ -41,14 +41,7 @@ export function HeroLandingOverlay({
   onEnterStudio,
   onOpenFitCheck,
 }: HeroLandingOverlayProps) {
-  const [pulseKey, setPulseKey] = useState(0);
-
   if (!open) return null;
-
-  const handleQualityToggle = () => {
-    setPulseKey((k) => k + 1);
-    onToggleLiteMode?.();
-  };
 
   const heroTemplates = HERO_PRESET_IDS.map((id) => templates.find((t) => t.id === id)).filter(
     (t): t is DeskLayoutTemplate => Boolean(t),
@@ -177,79 +170,11 @@ export function HeroLandingOverlay({
           {/* Animated High Quality <-> Lite Performance Toggle (prominent on mobile & desktop) */}
           {onToggleLiteMode ? (
             <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={liteMode}
-                aria-label={liteMode ? "Switch to High Quality mode" : "Switch to Lite mode"}
-                onClick={handleQualityToggle}
-                className={cx(
-                  "group relative grid w-full max-w-[272px] grid-cols-2 items-center rounded-full border p-1 font-mono text-[10.5px] transition-all duration-300 active:scale-[0.97] sm:w-auto sm:min-w-[254px]",
-                  liteMode
-                    ? "border-[#5ec79a]/55 bg-[#091410]/90 shadow-[0_10px_28px_-10px_rgba(94,199,154,0.48),inset_0_1px_0_rgba(255,255,255,0.1)]"
-                    : "border-[#e58f3c]/45 bg-[#120e09]/90 shadow-[0_10px_28px_-10px_rgba(229,143,60,0.42),inset_0_1px_0_rgba(255,255,255,0.1)]",
-                )}
-              >
-                {/* Keyed ripple ring on toggle so button stays mounted for smooth capsule glide */}
-                {pulseKey > 0 ? (
-                  <span
-                    key={pulseKey}
-                    aria-hidden="true"
-                    style={
-                      {
-                        "--pulse-color": liteMode
-                          ? "rgb(94 199 154 / 0.58)"
-                          : "rgb(229 143 60 / 0.58)",
-                      } as CSSProperties
-                    }
-                    className="toggle-pulse pointer-events-none absolute inset-0 rounded-full"
-                  />
-                ) : null}
-
-                {/* Spring-sliding active capsule */}
-                <span
-                  aria-hidden="true"
-                  className={cx(
-                    "pointer-events-none absolute bottom-1 top-1 left-1 w-[calc(50%-4px)] rounded-full transition-all duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-                    liteMode
-                      ? "translate-x-full bg-gradient-to-r from-[#7ae0b5] to-[#5ec79a] shadow-[0_4px_16px_-2px_rgba(94,199,154,0.65)]"
-                      : "translate-x-0 bg-gradient-to-r from-[#f6b16a] to-[#e58f3c] shadow-[0_4px_16px_-2px_rgba(229,143,60,0.65)]",
-                  )}
-                />
-
-                <span
-                  className={cx(
-                    "relative z-10 inline-flex min-h-[30px] items-center justify-center gap-1.5 px-3 transition-colors duration-200",
-                    !liteMode ? "font-semibold text-[#080a0f]" : "text-white/60 group-hover:text-white/85",
-                  )}
-                >
-                  <Sparkles
-                    className={cx(
-                      "size-3 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-                      !liteMode ? "scale-110 rotate-0" : "scale-90 -rotate-12 opacity-70",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span>High Quality</span>
-                </span>
-
-                <span
-                  className={cx(
-                    "relative z-10 inline-flex min-h-[30px] items-center justify-center gap-1.5 px-3 transition-colors duration-200",
-                    liteMode ? "font-semibold text-[#06140e]" : "text-white/60 group-hover:text-white/85",
-                  )}
-                >
-                  <Zap
-                    className={cx(
-                      "size-3 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
-                      liteMode ? "scale-110 rotate-0 fill-current" : "scale-90 rotate-12 opacity-70",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <span>Lite</span>
-                </span>
-              </button>
-
+              <QualityModeToggle
+                variant="hero"
+                liteMode={liteMode}
+                onToggle={onToggleLiteMode}
+              />
               <span className="inline-flex items-center gap-1.5 font-mono text-[10px] tracking-[0.04em] text-white/60">
                 <span
                   aria-hidden="true"
