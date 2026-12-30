@@ -202,13 +202,6 @@ export const SceneMenuDrawer = memo(function SceneMenuDrawer({
 
   return (
     <>
-      {mobileOpen && (
-        <div
-          aria-hidden="true"
-          onClick={onClose}
-          className="fixed inset-0 z-30 bg-black/45 backdrop-blur-[2px] min-[900px]:hidden"
-        />
-      )}
       <aside
         aria-hidden={!desktopOpen && !mobileOpen}
         style={{
@@ -222,7 +215,7 @@ export const SceneMenuDrawer = memo(function SceneMenuDrawer({
         onPointerCancel={onPanelDragEnd}
         className={cx(
           panelSurface,
-          "thin-scrollbar absolute right-4 top-[4.75rem] z-20 flex max-h-[calc(100dvh-195px)] w-72 origin-top cursor-grab flex-col gap-3 overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl p-4 transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:cursor-grabbing max-[899px]:fixed max-[899px]:inset-x-2.5 max-[899px]:bottom-[max(0.625rem,env(safe-area-inset-bottom))] max-[899px]:top-auto max-[899px]:z-40 max-[899px]:w-auto max-[899px]:max-h-[72dvh] max-[899px]:cursor-default max-[899px]:p-3.5 max-[899px]:!transform-none",
+          "thin-scrollbar absolute right-4 top-[4.75rem] z-20 flex max-h-[calc(100dvh-195px)] w-72 origin-top cursor-grab flex-col gap-3 overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl p-4 transition-[opacity,transform,visibility] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:cursor-grabbing max-[899px]:fixed max-[899px]:inset-x-2.5 max-[899px]:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-[899px]:top-auto max-[899px]:z-40 max-[899px]:w-auto max-[899px]:max-h-[45dvh] max-[899px]:cursor-default max-[899px]:p-3 max-[899px]:!transform-none",
           desktopOpen
             ? "min-[900px]:pointer-events-auto min-[900px]:visible min-[900px]:opacity-100"
             : "min-[900px]:pointer-events-none min-[900px]:invisible min-[900px]:opacity-0",

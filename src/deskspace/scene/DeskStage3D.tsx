@@ -543,7 +543,7 @@ export const DeskStage3D = memo(function DeskStage3D({
 
   const handleRoomItemDragStart = useCallback(
     (id: string, e: ThreeEvent<PointerEvent>) => {
-      if (e.nativeEvent?.pointerType === "touch" && touchInteractionMode !== "move") {
+      if (e.nativeEvent?.pointerType === "touch" && touchInteractionMode === "pan") {
         return;
       }
       const roomList = resolveRoomItems(roomTheme, desk, items);
@@ -887,7 +887,7 @@ export const DeskStage3D = memo(function DeskStage3D({
 
   const handleItemDragStart = useCallback(
     (id: string, e: ThreeEvent<PointerEvent>) => {
-      if (e.nativeEvent?.pointerType === "touch" && touchInteractionMode !== "move") {
+      if (e.nativeEvent?.pointerType === "touch" && touchInteractionMode === "pan") {
         return;
       }
       const item = itemsByIdRef.current.get(id);
@@ -3609,6 +3609,8 @@ function CameraRig({
   const shiftHeldRef = useRef(false);
   const altPanRef = useRef(false);
   const clampBoundsRef = useRef({ minX: -2.4, maxX: 2.4, maxY: 2.35, minZ: -1.6, maxZ: 2.0 });
+  const touchInteractionModeRef = useRef(touchInteractionMode);
+  touchInteractionModeRef.current = touchInteractionMode;
   const deskTopY = desk.heightCm * CM_TO_M;
   const prevSheetOffsetRef = useRef(sheetOpenOffset);
 
@@ -3945,6 +3947,19 @@ function CameraRig({
     };
     domEl.addEventListener("wheel", onWheelCapture, { passive: false, capture: true });
 
+    // BGMI/PUBG-style split-screen touch controls: right half rotates, left half drags/pans
+    const onTouchZonePointerDown = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return;
+      if (touchInteractionModeRef.current === "pan") {
+        controls.touches.ONE = THREE.TOUCH.PAN;
+        return;
+      }
+      const rect = domEl.getBoundingClientRect();
+      const isRightHalf = e.clientX >= rect.left + rect.width * 0.5;
+      controls.touches.ONE = isRightHalf ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN;
+    };
+    domEl.addEventListener("pointerdown", onTouchZonePointerDown, { capture: true });
+
     if (isDirectorMode()) {
       window.__kerfDirectorCamera = {
         set(pos, target, fov) {
@@ -3984,6 +3999,7 @@ function CameraRig({
 
     return () => {
       domEl.removeEventListener("wheel", onWheelCapture, true);
+      domEl.removeEventListener("pointerdown", onTouchZonePointerDown, true);
       if (isDirectorMode()) {
         delete window.__kerfDirectorCamera;
         directorCameraOverride.active = false;

@@ -59,11 +59,11 @@ export function FitCheckModal({
         : { label: "Optimal zone — comfortable clearance", barPct: 100, color: "bg-[#5ec79a] text-[#86efac]" };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center px-3 sm:justify-end sm:px-5">
+    <div className="pointer-events-none fixed inset-x-2.5 bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-40 flex justify-center sm:inset-x-0 sm:bottom-auto sm:top-16 sm:justify-end sm:px-5">
       <div
         className={cx(
           panelSurface,
-          "pointer-events-auto w-full max-w-sm rounded-2xl p-3.5 shadow-2xl",
+          "thin-scrollbar pointer-events-auto max-h-[45dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl p-3 shadow-2xl sm:max-h-none sm:overflow-visible sm:p-3.5",
         )}
       >
         <div className="flex items-center justify-between border-b border-white/10 pb-2">

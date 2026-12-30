@@ -734,7 +734,6 @@ export function DeskSpaceApp() {
   soundMutedRef.current = soundMuted;
   const canvasElementRef = useRef<HTMLCanvasElement | null>(null);
   const renderNowRef = useRef<(() => void) | null>(null);
-  const orbitHintShownRef = useRef(false);
   const stageProjectorRef = useRef<StageProjectionHandle | null>(null);
   const copiedItemRef = useRef<{ item: DeskItem; pasteCount: number } | null>(null);
   const [dockDrag, setDockDrag] = useState<{
@@ -2431,13 +2430,9 @@ export function DeskSpaceApp() {
       if (id && typeof window !== "undefined" && window.innerWidth < 900) {
         dismissMobileTouchHint();
         setDockOpen(false);
-        if (touchInteractionMode === "orbit" && !orbitHintShownRef.current) {
-          orbitHintShownRef.current = true;
-          toast.info("Orbit mode active — tap Move below to drag items", { duration: 2800 });
-        }
       }
     },
-    [touchInteractionMode],
+    [dismissMobileTouchHint],
   );
   const handlePerfDegradeStage = useCallback(() => {
     if (!perfDegradeWarnedRef.current) {
@@ -2536,7 +2531,7 @@ export function DeskSpaceApp() {
               nudging={nudging}
               eyeHorizonCm={ergoHudOpen ? ergoReport.eyeHeightCm : null}
               eyeHorizonRef={eyeHorizonRef}
-              sheetOpenOffset={mobileSheetExpanded}
+              sheetOpenOffset={mobileSheetExpanded || sceneMenuOpen || fitCheckOpen}
               hasSelection={Boolean(selectedId)}
               cameraKeyboardEnabled={!selectedId && !paletteOpen && !fitCheckOpen && !feedbackOpen && !shortcutsOpen && !heroOpen}
               cameraShortcutsEnabled={!paletteOpen && !fitCheckOpen && !feedbackOpen && !shortcutsOpen && !heroOpen}
@@ -2733,6 +2728,10 @@ export function DeskSpaceApp() {
                 onClick={() => {
                   setAdjustmentsOpen((o) => !o);
                   setSceneMenuOpen(false);
+                  setFitCheckOpen(false);
+                  setMoreMenuOpen(false);
+                  setMobileSheetExpanded(false);
+                  setDockOpen(false);
                 }}
                 className={cx(
                   panelSurface,
@@ -3009,6 +3008,8 @@ export function DeskSpaceApp() {
                 setSceneMenuOpen(false);
                 setAdjustmentsOpen(false);
                 setMoreMenuOpen(false);
+                setMobileSheetExpanded(false);
+                setDockOpen(false);
               }}
               className={cx(
                 renderStyle === "toon" ? panelSurface : "cta-fit-pill",
@@ -3028,6 +3029,11 @@ export function DeskSpaceApp() {
                 aria-expanded={sceneMenuOpen || (desktopRailOpen && rightRailTab === "scene")}
                 onClick={() => {
                   setMoreMenuOpen(false);
+                  setFitCheckOpen(false);
+                  setAdjustmentsOpen(false);
+                  setRoomPanelOpen(false);
+                  setMobileSheetExpanded(false);
+                  setDockOpen(false);
                   if (typeof window !== "undefined" && window.innerWidth >= 900) {
                     if (desktopRailOpen && rightRailTab === "scene") {
                       setDesktopRailOpen(false);
@@ -3035,12 +3041,9 @@ export function DeskSpaceApp() {
                       setRightRailTab("scene");
                       setDesktopRailOpen(true);
                     }
-                    setFitCheckOpen(false);
                   } else {
                     setSceneMenuOpen((o) => !o);
                   }
-                  setAdjustmentsOpen(false);
-                  setRoomPanelOpen(false);
                 }}
                 className={cx(
                   panelSurface,
@@ -3068,7 +3071,10 @@ export function DeskSpaceApp() {
                 onClick={() => {
                   setMoreMenuOpen((o) => !o);
                   setSceneMenuOpen(false);
+                  setFitCheckOpen(false);
                   setAdjustmentsOpen(false);
+                  setMobileSheetExpanded(false);
+                  setDockOpen(false);
                 }}
                 className={cx(
                   panelSurface,
@@ -3147,28 +3153,91 @@ export function DeskSpaceApp() {
         </header>
         )}
 
-        {/* Mobile Floating Animated High Quality <-> Lite Pill (always noticeable on phones) */}
-        {!zenMode && !heroOpen && !dockOpen && !mobileSheetExpanded && (
-          <div className="pointer-events-auto fixed right-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+3.15rem)] z-20 md:hidden">
-            <QualityModeToggle
-              variant="hud"
-              liteMode={liteMode}
-              onToggle={handleToggleLiteMode}
-            />
+        {/* Mobile/Tablet Upper Control Row (< 1080px): Orbit/Pan/Move on Left, HQ/Lite on Right */}
+        {!zenMode && !heroOpen && !dockOpen && !mobileSheetExpanded && !sceneMenuOpen && !fitCheckOpen && !adjustmentsOpen && !moreMenuOpen && (
+          <div className="pointer-events-none fixed inset-x-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+3.15rem)] z-20 flex items-center justify-between gap-2 md:top-[calc(max(0.625rem,env(safe-area-inset-top))+3.85rem)] min-[1080px]:hidden">
+            <div
+              role="group"
+              aria-label="Touch interaction mode"
+              className={cx(
+                panelSurface,
+                "pointer-events-auto flex shrink-0 items-center rounded-full p-0.5",
+              )}
+            >
+              <button
+                type="button"
+                aria-pressed={touchInteractionMode === "orbit"}
+                onClick={() => {
+                  setTouchInteractionMode("orbit");
+                  triggerActionPopup("SPLIT · L drag · R rotate", "#38bdf8");
+                }}
+                className={cx(
+                  "inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-colors sm:min-h-8 sm:px-2.5 sm:text-[10px]",
+                  touchInteractionMode === "orbit"
+                    ? "bg-white font-semibold text-[#090b0e]"
+                    : "text-white/70 hover:text-white",
+                )}
+              >
+                <Orbit className="size-2.5 sm:size-3" aria-hidden="true" />
+                <span>Orbit</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={touchInteractionMode === "pan"}
+                onClick={() => {
+                  setTouchInteractionMode("pan");
+                  triggerActionPopup("PAN · 1-finger drag", "#5ec79a");
+                }}
+                className={cx(
+                  "inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-colors sm:min-h-8 sm:px-2.5 sm:text-[10px]",
+                  touchInteractionMode === "pan"
+                    ? "bg-[#5ec79a] font-semibold text-[#090b0e]"
+                    : "text-white/70 hover:text-white",
+                )}
+              >
+                <Hand className="size-2.5 sm:size-3" aria-hidden="true" />
+                <span>Pan</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={touchInteractionMode === "move"}
+                onClick={() => {
+                  setTouchInteractionMode("move");
+                  triggerActionPopup("MOVE · Drag items & desk", "#e58f3c");
+                }}
+                className={cx(
+                  "inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-colors sm:min-h-8 sm:px-2.5 sm:text-[10px]",
+                  touchInteractionMode === "move"
+                    ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
+                    : "text-white/70 hover:text-white",
+                )}
+              >
+                <Move className="size-2.5 sm:size-3" aria-hidden="true" />
+                <span>Move</span>
+              </button>
+            </div>
+
+            <div className="pointer-events-auto md:hidden">
+              <QualityModeToggle
+                variant="hud"
+                liteMode={liteMode}
+                onToggle={handleToggleLiteMode}
+              />
+            </div>
           </div>
         )}
 
-        {/* Mobile/Tablet Thumb-Zone Quick-Bar (< 1080px): Touch Mode Toggle + 1-Tap Viewport Controls */}
-        {showMobileTouchHint && !zenMode && !heroOpen && !dockOpen && !mobileSheetExpanded && (
+        {/* Mobile/Tablet Thumb-Zone Quick-Bar (< 1080px): 1-Tap Viewport Controls */}
+        {showMobileTouchHint && !zenMode && !heroOpen && !dockOpen && !mobileSheetExpanded && !sceneMenuOpen && !fitCheckOpen && !adjustmentsOpen && !moreMenuOpen && (
           <button
             type="button"
             onClick={dismissMobileTouchHint}
             className="pointer-events-auto fixed left-1/2 top-[calc(max(0.625rem,env(safe-area-inset-top))+5.75rem)] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-sky-400/35 bg-[#080c13]/88 px-3 py-1 font-mono text-[9.5px] text-sky-200/90 shadow-lg backdrop-blur-md min-[900px]:hidden"
           >
-            Tap item to select · Drag to move · 2 fingers to pan
+            Drag gear to move · Left half pans · Right half rotates
           </button>
         )}
-        {!zenMode && !heroOpen && !mobileSheetExpanded && !dockOpen && (
+        {!zenMode && !heroOpen && !mobileSheetExpanded && !dockOpen && !sceneMenuOpen && !fitCheckOpen && !adjustmentsOpen && !moreMenuOpen && (
         <div
           role="toolbar"
           aria-label="Mobile viewport quick controls"
@@ -3180,65 +3249,6 @@ export function DeskSpaceApp() {
               "pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full px-1.5 py-1 no-scrollbar",
             )}
           >
-            <div
-              role="group"
-              aria-label="Touch interaction mode"
-              className="flex shrink-0 items-center rounded-full bg-black/35 p-0.5"
-            >
-              <button
-                type="button"
-                aria-pressed={touchInteractionMode === "orbit"}
-                onClick={() => {
-                  setTouchInteractionMode("orbit");
-                  triggerActionPopup("ORBIT · 1-finger rotate", "#38bdf8");
-                }}
-                className={cx(
-                  "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
-                  touchInteractionMode === "orbit"
-                    ? "bg-white font-semibold text-[#090b0e]"
-                    : "text-white/70 hover:text-white",
-                )}
-              >
-                <Orbit className="size-3" aria-hidden="true" />
-                <span>Orbit</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={touchInteractionMode === "pan"}
-                onClick={() => {
-                  setTouchInteractionMode("pan");
-                  triggerActionPopup("PAN · 1-finger slide", "#5ec79a");
-                }}
-                className={cx(
-                  "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
-                  touchInteractionMode === "pan"
-                    ? "bg-[#5ec79a] font-semibold text-[#090b0e]"
-                    : "text-white/70 hover:text-white",
-                )}
-              >
-                <Hand className="size-3" aria-hidden="true" />
-                <span>Pan</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={touchInteractionMode === "move"}
-                onClick={() => {
-                  setTouchInteractionMode("move");
-                  triggerActionPopup("MOVE · Drag items", "#e58f3c");
-                }}
-                className={cx(
-                  "inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[10px] transition-colors",
-                  touchInteractionMode === "move"
-                    ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
-                    : "text-white/70 hover:text-white",
-                )}
-              >
-                <Move className="size-3" aria-hidden="true" />
-                <span>Move</span>
-              </button>
-            </div>
-
-            <span aria-hidden="true" className="h-4 w-px shrink-0 bg-white/15" />
 
             <button
               type="button"
@@ -3758,7 +3768,7 @@ export function DeskSpaceApp() {
           />
 
         {/* Mobile Collapsible Bottom-Sheet Inspector (supports both Desk & Item editing below 900px) */}
-        {!fitCheckOpen && (selectedItem || selectedRoomItem || !dockOpen) && (
+        {!fitCheckOpen && !sceneMenuOpen && (selectedItem || selectedRoomItem || !dockOpen) && (
           <MobileInspectorSheet
             panelSurface={panelSurface}
             desk={desk}
@@ -3777,10 +3787,28 @@ export function DeskSpaceApp() {
             onOpenDock={() => {
               setSelectedId(null);
               setMobileSheetExpanded(false);
+              setSceneMenuOpen(false);
+              setFitCheckOpen(false);
+              setAdjustmentsOpen(false);
+              setMoreMenuOpen(false);
               setDockOpen(true);
             }}
-            onToggleExpanded={() => setMobileSheetExpanded((v) => !v)}
-            onSetExpanded={setMobileSheetExpanded}
+            onToggleExpanded={() => {
+              setSceneMenuOpen(false);
+              setFitCheckOpen(false);
+              setAdjustmentsOpen(false);
+              setMoreMenuOpen(false);
+              setMobileSheetExpanded((v) => !v);
+            }}
+            onSetExpanded={(next) => {
+              if (next) {
+                setSceneMenuOpen(false);
+                setFitCheckOpen(false);
+                setAdjustmentsOpen(false);
+                setMoreMenuOpen(false);
+              }
+              setMobileSheetExpanded(next);
+            }}
             onUpdateDesk={(updater) => setDesk(updater)}
             onUpdateSelected={handleUpdateSelected}
             onRotateSelected={handleRotateSelected}
