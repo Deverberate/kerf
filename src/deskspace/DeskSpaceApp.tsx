@@ -3853,6 +3853,7 @@ export function DeskSpaceApp() {
           open={heroOpen}
           activeTemplateId={heroTemplateId}
           renderStyle={renderStyle}
+          liteMode={liteMode}
           templates={LAYOUT_TEMPLATES}
           deskWidthCm={desk.widthCm}
           deskDepthCm={desk.depthCm}
@@ -3864,6 +3865,16 @@ export function DeskSpaceApp() {
             handleApplyTemplate(tpl);
           }}
           onSelectRenderStyle={(style, origin) => triggerStyleTransition(style, origin)}
+          onToggleLiteMode={() => {
+            const nextLite = !liteMode;
+            playModeSwitchSound(soundMuted, nextLite ? "blueprint" : "studio");
+            setLiteMode(nextLite);
+            toast(
+              nextLite
+                ? "Lite mode on — faster & smoother on phones"
+                : "High Quality mode on — full lighting & shadows",
+            );
+          }}
           onEnterStudio={dismissHero}
           onOpenFitCheck={() => {
             dismissHero();

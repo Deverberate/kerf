@@ -52,4 +52,23 @@ describe("HeroLandingOverlay", () => {
     fireEvent.click(screen.getByRole("button", { name: /Test My Desk Size/i }));
     expect(props.onOpenFitCheck).toHaveBeenCalledTimes(1);
   });
+
+  it("toggles between High Quality and Lite mode from the landing area", () => {
+    const onToggleLiteMode = vi.fn();
+    const { rerender } = render(
+      <HeroLandingOverlay {...makeProps({ liteMode: false, onToggleLiteMode })} />,
+    );
+
+    const qualitySwitch = screen.getByRole("switch", { name: /Switch to Lite mode/i });
+    expect(qualitySwitch.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByText(/Full lighting & shadows/i)).toBeTruthy();
+
+    fireEvent.click(qualitySwitch);
+    expect(onToggleLiteMode).toHaveBeenCalledTimes(1);
+
+    rerender(<HeroLandingOverlay {...makeProps({ liteMode: true, onToggleLiteMode })} />);
+    const liteSwitch = screen.getByRole("switch", { name: /Switch to High Quality mode/i });
+    expect(liteSwitch.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByText(/Fast · phone-friendly/i)).toBeTruthy();
+  });
 });
