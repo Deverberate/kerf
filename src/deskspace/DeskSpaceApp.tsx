@@ -291,7 +291,7 @@ export function DeskSpaceApp() {
   const [showMobileTouchHint, setShowMobileTouchHint] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     try {
-      return window.localStorage.getItem("deskspace.touchHint.v1") !== "1";
+      return window.localStorage.getItem("deskspace.touchHint.v3") !== "1";
     } catch {
       return false;
     }
@@ -299,7 +299,7 @@ export function DeskSpaceApp() {
   const dismissMobileTouchHint = useCallback(() => {
     setShowMobileTouchHint(false);
     try {
-      window.localStorage.setItem("deskspace.touchHint.v1", "1");
+      window.localStorage.setItem("deskspace.touchHint.v3", "1");
     } catch {
       // Ignore private-mode storage errors
     }
@@ -3153,67 +3153,81 @@ export function DeskSpaceApp() {
         </header>
         )}
 
-        {/* Mobile/Tablet Upper Control Row (< 1080px): Orbit/Pan/Move on Left, HQ/Lite on Right */}
+        {/* Mobile/Tablet Upper Control Row (< 1080px): Orbit/Pan/Move + ? Guide on Left, HQ/Lite on Right */}
         {!zenMode && !heroOpen && !dockOpen && !mobileSheetExpanded && !sceneMenuOpen && !fitCheckOpen && !adjustmentsOpen && !moreMenuOpen && (
           <div className="pointer-events-none fixed inset-x-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+3.15rem)] z-20 flex items-center justify-between gap-2 md:top-[calc(max(0.625rem,env(safe-area-inset-top))+3.85rem)] min-[1080px]:hidden">
-            <div
-              role="group"
-              aria-label="Touch interaction mode"
-              className={cx(
-                panelSurface,
-                "pointer-events-auto flex shrink-0 items-center rounded-full p-0.5",
-              )}
-            >
-              <button
-                type="button"
-                aria-pressed={touchInteractionMode === "orbit"}
-                onClick={() => {
-                  setTouchInteractionMode("orbit");
-                  triggerActionPopup("SPLIT · L drag · R rotate", "#38bdf8");
-                }}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1">
+              <div
+                role="group"
+                aria-label="Touch interaction mode"
                 className={cx(
-                  "inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-colors sm:min-h-8 sm:px-2.5 sm:text-[10px]",
-                  touchInteractionMode === "orbit"
-                    ? "bg-white font-semibold text-[#090b0e]"
-                    : "text-white/70 hover:text-white",
+                  panelSurface,
+                  "flex shrink-0 items-center rounded-full p-0.5",
                 )}
               >
-                <Orbit className="size-2.5 sm:size-3" aria-hidden="true" />
-                <span>Orbit</span>
-              </button>
+                <button
+                  type="button"
+                  aria-pressed={touchInteractionMode === "orbit"}
+                  onClick={() => {
+                    setTouchInteractionMode("orbit");
+                    triggerActionPopup("SPLIT · L drag · R rotate", "#38bdf8");
+                  }}
+                  className={cx(
+                    "inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-colors sm:min-h-8 sm:px-2.5 sm:text-[10px]",
+                    touchInteractionMode === "orbit"
+                      ? "bg-white font-semibold text-[#090b0e]"
+                      : "text-white/70 hover:text-white",
+                  )}
+                >
+                  <Orbit className="size-2.5 sm:size-3" aria-hidden="true" />
+                  <span>Orbit</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={touchInteractionMode === "pan"}
+                  onClick={() => {
+                    setTouchInteractionMode("pan");
+                    triggerActionPopup("PAN · 1-finger drag", "#5ec79a");
+                  }}
+                  className={cx(
+                    "inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-colors sm:min-h-8 sm:px-2.5 sm:text-[10px]",
+                    touchInteractionMode === "pan"
+                      ? "bg-[#5ec79a] font-semibold text-[#090b0e]"
+                      : "text-white/70 hover:text-white",
+                  )}
+                >
+                  <Hand className="size-2.5 sm:size-3" aria-hidden="true" />
+                  <span>Pan</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={touchInteractionMode === "move"}
+                  onClick={() => {
+                    setTouchInteractionMode("move");
+                    triggerActionPopup("MOVE · Drag items & desk", "#e58f3c");
+                  }}
+                  className={cx(
+                    "inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-colors sm:min-h-8 sm:px-2.5 sm:text-[10px]",
+                    touchInteractionMode === "move"
+                      ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
+                      : "text-white/70 hover:text-white",
+                  )}
+                >
+                  <Move className="size-2.5 sm:size-3" aria-hidden="true" />
+                  <span>Move</span>
+                </button>
+              </div>
               <button
                 type="button"
-                aria-pressed={touchInteractionMode === "pan"}
-                onClick={() => {
-                  setTouchInteractionMode("pan");
-                  triggerActionPopup("PAN · 1-finger drag", "#5ec79a");
-                }}
+                aria-label="Show touch controls guide"
+                title="Touch controls guide"
+                onClick={() => setShowMobileTouchHint(true)}
                 className={cx(
-                  "inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-colors sm:min-h-8 sm:px-2.5 sm:text-[10px]",
-                  touchInteractionMode === "pan"
-                    ? "bg-[#5ec79a] font-semibold text-[#090b0e]"
-                    : "text-white/70 hover:text-white",
+                  panelSurface,
+                  "flex size-7 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-semibold text-white/75 transition-colors hover:text-white sm:size-8",
                 )}
               >
-                <Hand className="size-2.5 sm:size-3" aria-hidden="true" />
-                <span>Pan</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={touchInteractionMode === "move"}
-                onClick={() => {
-                  setTouchInteractionMode("move");
-                  triggerActionPopup("MOVE · Drag items & desk", "#e58f3c");
-                }}
-                className={cx(
-                  "inline-flex min-h-7 items-center gap-1 rounded-full px-2 py-1 font-mono text-[9.5px] transition-colors sm:min-h-8 sm:px-2.5 sm:text-[10px]",
-                  touchInteractionMode === "move"
-                    ? "bg-[#e58f3c] font-semibold text-[#090b0e]"
-                    : "text-white/70 hover:text-white",
-                )}
-              >
-                <Move className="size-2.5 sm:size-3" aria-hidden="true" />
-                <span>Move</span>
+                ?
               </button>
             </div>
 
@@ -3227,16 +3241,99 @@ export function DeskSpaceApp() {
           </div>
         )}
 
-        {/* Mobile/Tablet Thumb-Zone Quick-Bar (< 1080px): 1-Tap Viewport Controls */}
+        {/* Mobile/Tablet Touch Controls Guide (Modes + Split-Screen Left/Right) */}
         {showMobileTouchHint && !zenMode && !heroOpen && !dockOpen && !mobileSheetExpanded && !sceneMenuOpen && !fitCheckOpen && !adjustmentsOpen && !moreMenuOpen && (
-          <button
-            type="button"
-            onClick={dismissMobileTouchHint}
-            className="pointer-events-auto fixed left-1/2 top-[calc(max(0.625rem,env(safe-area-inset-top))+5.75rem)] z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-sky-400/35 bg-[#080c13]/88 px-3 py-1 font-mono text-[9.5px] text-sky-200/90 shadow-lg backdrop-blur-md min-[900px]:hidden"
+          <div
+            role="dialog"
+            aria-label="Touch controls guide"
+            onPointerDown={dismissMobileTouchHint}
+            className="pointer-events-auto fixed inset-0 z-30 flex flex-col justify-between gap-2.5 bg-black/40 px-3 pb-[calc(max(0.75rem,env(safe-area-inset-bottom))+8rem)] pt-[calc(max(0.75rem,env(safe-area-inset-top))+5.85rem)] min-[1080px]:hidden"
           >
-            Drag gear to move · Left half pans · Right half rotates
-          </button>
+            {/* Dashed center divider splitting Left vs Right touch zones */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+10.25rem)] left-1/2 top-[calc(max(0.75rem,env(safe-area-inset-top))+14.25rem)] -translate-x-1/2 border-l border-dashed border-white/25"
+            />
+
+            {/* Top Legend Card: Orbit / Pan / Move Modes */}
+            <div className="relative z-10 mx-auto w-full max-w-sm rounded-2xl border border-white/15 bg-[#0a0f18]/92 p-3 shadow-2xl backdrop-blur-md">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-mono text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/60">
+                  Touch Modes
+                </span>
+                <span className="font-mono text-[9px] text-white/45">Top-left toggle</span>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex w-16 shrink-0 items-center justify-center gap-1 rounded-full bg-white px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[#090b0e]">
+                    <Orbit className="size-2.5" aria-hidden="true" />
+                    <span>Orbit</span>
+                  </span>
+                  <span className="font-mono text-[10px] leading-snug text-white/85">
+                    Split-screen camera + drag any gear
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex w-16 shrink-0 items-center justify-center gap-1 rounded-full bg-[#5ec79a] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[#090b0e]">
+                    <Hand className="size-2.5" aria-hidden="true" />
+                    <span>Pan</span>
+                  </span>
+                  <span className="font-mono text-[10px] leading-snug text-white/85">
+                    Full-screen camera drag (won&apos;t move gear)
+                  </span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex w-16 shrink-0 items-center justify-center gap-1 rounded-full bg-[#e58f3c] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[#090b0e]">
+                    <Move className="size-2.5" aria-hidden="true" />
+                    <span>Move</span>
+                  </span>
+                  <span className="font-mono text-[10px] leading-snug text-white/85">
+                    Drag gear &amp; the desk freely
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Middle Split-Screen Cards: Left = Drag/Pan, Right = Rotate */}
+            <div className="relative z-10 my-auto grid grid-cols-2 items-center gap-3.5">
+              <div className="flex flex-col items-center gap-1 rounded-2xl border border-[#5ec79a]/45 bg-[#091410]/90 px-3 py-2.5 text-center shadow-[0_12px_28px_-10px_rgba(94,199,154,0.45)]">
+                <span className="flex size-7 items-center justify-center rounded-full bg-[#5ec79a]/20 text-[#5ec79a]">
+                  <Hand className="size-3.5" aria-hidden="true" />
+                </span>
+                <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-[#5ec79a]">
+                  Left Side
+                </span>
+                <span className="text-xs font-semibold text-white">Drag / Pan</span>
+                <span className="font-mono text-[9.5px] leading-snug text-white/65">
+                  Slide camera view
+                </span>
+              </div>
+
+              <div className="flex flex-col items-center gap-1 rounded-2xl border border-[#e58f3c]/45 bg-[#120e09]/90 px-3 py-2.5 text-center shadow-[0_12px_28px_-10px_rgba(229,143,60,0.45)]">
+                <span className="flex size-7 items-center justify-center rounded-full bg-[#e58f3c]/20 text-[#e58f3c]">
+                  <Orbit className="size-3.5" aria-hidden="true" />
+                </span>
+                <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-[#e58f3c]">
+                  Right Side
+                </span>
+                <span className="text-xs font-semibold text-white">Rotate View</span>
+                <span className="font-mono text-[9.5px] leading-snug text-white/65">
+                  Spin around desk
+                </span>
+              </div>
+            </div>
+
+            <div className="relative z-10 mx-auto flex flex-col items-center gap-1.5">
+              <div className="rounded-full border border-white/15 bg-[#080c13]/92 px-3.5 py-1.5 font-mono text-[10px] text-white/85 shadow-xl">
+                Pinch to zoom · Tap ? anytime to reopen
+              </div>
+              <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-white/65">
+                Tap anywhere to start
+              </span>
+            </div>
+          </div>
         )}
+        {/* Mobile/Tablet Thumb-Zone Quick-Bar (< 1080px): 1-Tap Viewport Controls */}
         {!zenMode && !heroOpen && !mobileSheetExpanded && !dockOpen && !sceneMenuOpen && !fitCheckOpen && !adjustmentsOpen && !moreMenuOpen && (
         <div
           role="toolbar"
